@@ -31,15 +31,26 @@ jobs:
       - run: npm run check
       - run: npm run build
       - name: Pack and write the release notes
+        shell: bash
         run: |
-          node scripts/pack.ts "$TAG" out | tee pack.txt
+          set -e
+          node scripts/pack.ts "$TAG" out > pack.txt
+          cat pack.txt
           SHA="$(sed -n 's/^SHA-256: //p' pack.txt)"
+          TARSHA="$(sed -n 's/^TAR-SHA-256: //p' pack.txt)"
+          for h in "$SHA" "$TARSHA"; do
+            if [[ ! "$h" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "pack did not print two valid checksums"
+              exit 1
+            fi
+          done
           {
             echo "Release $TAG"
             echo
             echo "Compiled map files for the Globeyear game: the contents of dist/ and the LICENSE."
             echo
             echo "SHA-256: $SHA"
+            echo "TAR-SHA-256: $TARSHA"
           } > notes.md
       - name: Create the release
         env:

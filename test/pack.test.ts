@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { archiveName, pack } from "../src/pack.ts";
 
@@ -60,6 +61,17 @@ describe("pack", () => {
     expect(r.bytes).toBeGreaterThan(0);
   });
 
+  it("sets the gzip OS byte to 255 and hashes the tar inside", async () => {
+    const { dist, licence, dir } = await fake();
+    const out = join(dir, "o.tgz");
+    const r = await pack(dist, licence, out);
+    const file = await readFile(out);
+    expect(file[9]).toBe(255);
+    expect(r.tarSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.tarSha256).not.toBe(r.sha256);
+    expect(r.tarSha256).toBe(createHash("sha256").update(gunzipSync(file)).digest("hex"));
+  });
+
   it("is reproducible: same bytes twice, and after every input's mtime changes", async () => {
     const { dist, licence, dir } = await fake();
     const one = await pack(dist, licence, join(dir, "1.tgz"));
@@ -71,6 +83,8 @@ describe("pack", () => {
     const three = await pack(dist, licence, join(dir, "3.tgz"));
     expect(two.sha256).toBe(one.sha256);
     expect(three.sha256).toBe(one.sha256);
+    expect(two.tarSha256).toBe(one.tarSha256);
+    expect(three.tarSha256).toBe(one.tarSha256);
     expect(await readFile(join(dir, "3.tgz"))).toEqual(await readFile(join(dir, "1.tgz")));
   });
 
@@ -88,12 +102,14 @@ describe("pack", () => {
     const ra = await pack(a.dist, a.licence, join(a.dir, "x.tgz"));
     const rb = await pack(b.dist, b.licence, join(b.dir, "x.tgz"));
     expect(rb.sha256).not.toBe(ra.sha256);
+    expect(rb.tarSha256).not.toBe(ra.tarSha256);
   });
 
   it("unpacks with the system tar to the same bytes, with fixed owner and time", async () => {
     const { dist, licence, dir } = await fake();
     const out = join(dir, "u.tgz");
     await pack(dist, licence, out);
+    expect((await readFile(out))[9]).toBe(255);
     const listing = (await run("tar", ["-tzf", out])).stdout.trim().split("\n");
     expect(listing).toEqual(["LICENSE", "index.json", "maps/a.play.json", "maps/a.reveal.json"]);
     const into = join(dir, "unpacked");
@@ -120,5 +136,21 @@ describe("pack", () => {
     const { dist, licence, dir } = await fake();
     await rm(licence);
     await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/licence/i);
+  });
+
+  it("refuses a dist that already holds a LICENSE", async () => {
+    const { dist, licence, dir } = await fake({ ...FILES, LICENSE: "other" });
+    await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/own LICENSE/);
+  });
+
+  it("refuses a path longer than the format can store", async () => {
+    const long = "maps/" + "a".repeat(100) + ".json";
+    const { dist, licence, dir } = await fake({ ...FILES, [long]: "{}" });
+    await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/path not storable/);
+  });
+
+  it("refuses a non-ASCII file name", async () => {
+    const { dist, licence, dir } = await fake({ ...FILES, "maps/caf\u00e9.json": "{}" });
+    await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/path not storable/);
   });
 });

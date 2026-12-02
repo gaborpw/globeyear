@@ -1,6 +1,7 @@
 // Packs the build output into the release archive the game's site downloads, pinned by tag and SHA-256.
-// The archive is reproducible (the same files give the same bytes) so a checksum pinned from one run stays true: entries sorted by
-// name, one fixed mtime, owner 0, no gzip name or timestamp. The tar is written here rather than by the system `tar`: bsdtar (macOS)
+// The tar inside is reproducible (the same files give the same tar bytes on any machine): entries sorted by name, one fixed mtime,
+// owner 0. The gzip wrapper is not promised identical across machines (Node's bundled zlib may differ by CPU or Node version), so
+// the .tgz's SHA-256 is what a downloader checks and the site pins, and `tarSha256` is what to compare for a rebuild. The tar is written here rather than by the system `tar`: bsdtar (macOS)
 // and GNU tar (the release runner) have no flags in common for sorting and fixing owner and time, and a ustar writer is short.
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -63,7 +64,7 @@ export async function pack(
   distDir: string,
   licenceFile: string,
   outFile: string,
-): Promise<{ sha256: string; bytes: number; entries: string[] }> {
+): Promise<{ sha256: string; tarSha256: string; bytes: number; entries: string[] }> {
   let names: string[];
   try {
     names = await filesUnder(distDir);
@@ -85,8 +86,12 @@ export async function pack(
   const blocks: Buffer[] = [];
   for (const name of sorted) blocks.push(entry(name, name === "LICENSE" ? licence : await readFile(join(distDir, name))));
   blocks.push(Buffer.alloc(1024)); // the tar's end: two empty blocks
-  // gzipSync writes no file name and a zero timestamp, so nothing about this machine or this minute is in the bytes.
-  const bytes = gzipSync(Buffer.concat(blocks), { level: 9 });
+  const tar = Buffer.concat(blocks);
+  // gzipSync writes no file name and a zero timestamp. Its OS byte (offset 9) is the platform's (0x13 on macOS, 3 on Linux),
+  // so it is set to 255, "unknown", to remove that known difference.
+  const bytes = gzipSync(tar, { level: 9 });
+  bytes[9] = 255;
   await writeFile(outFile, bytes);
-  return { sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length, entries: sorted };
+  const hex = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  return { sha256: hex(bytes), tarSha256: hex(tar), bytes: bytes.length, entries: sorted };
 }
