@@ -71,6 +71,16 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
     expect(holder(1992, "A0:KAB")?.polity).toBe("kazakhstan");
   });
 
+  test("Crimea is Soviet, then Ukrainian, then Russian from 2014; the rest of Russia and Ukraine stay put", () => {
+    expect(holder(1985, "A1:RUS:UA-43")?.polity).toBe("ussr");
+    expect(holder(2013, "A1:RUS:UA-43")?.polity).toBe("ukraine");
+    expect(holder(2014, "A1:RUS:UA-43")?.polity).toBe("russia");
+    expect(holder(1995, "A1:RUS:RU-MOW")?.polity).toBe("russia");
+    expect(holder(2013, "A1:RUS:RU-MOW")?.polity).toBe("russia");
+    expect(holder(2013, "A0:UKR")?.polity).toBe("ukraine");
+    expect(holder(2014, "A0:UKR")?.polity).toBe("ukraine");
+  });
+
   test("the region is covered on every 31 December", () => {
     expect(regionCoverage("europe-ussr")).toEqual([]);
   });

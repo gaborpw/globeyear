@@ -9,7 +9,8 @@
     "CAN",
     "CMR",
     "CHN",
-    "MAR"
+    "MAR",
+    "RUS"
   ],
   "why": {
     "DEU": "East and West Germany are built from the German states.",
@@ -21,6 +22,7 @@
     "CAN": "Newfoundland is assigned separately from the rest of Canada.",
     "CMR": "The British and French parts of Cameroon are assigned separately.",
     "CHN": "Tibet is assigned separately from the rest of China.",
-    "MAR": "The Spanish and French zones of Morocco are assigned separately."
+    "MAR": "The Spanish and French zones of Morocco are assigned separately.",
+    "RUS": "Crimea and Sevastopol are assigned separately from the rest of Russia."
   }
 }
