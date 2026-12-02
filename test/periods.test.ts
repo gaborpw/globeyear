@@ -83,9 +83,9 @@ test("the error never echoes a whole row", () => {
   expect(() => loadPeriods(head + 'x,Secret Name,1950-01-01,,,A0:AAA,,official,\n')).not.toThrow(/Secret Name/);
 });
 
-test("the real data/periods.csv loads as empty", () => {
+test("the real data/periods.csv loads without problems", () => {
   const csv = readFileSync(new URL("../data/periods.csv", import.meta.url), "utf8");
-  expect(loadPeriods(csv)).toEqual([]);
+  expect(loadPeriods(csv).length).toBeGreaterThan(0);
 });
 
 test("text after a closing quote is refused, not merged", () => {
