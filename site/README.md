@@ -19,6 +19,11 @@ npm run dev                   # the site on http://localhost:3000
 `.env.example` shows the local database's address in a comment above `DATABASE_URL`; copy it there. `.env` is
 git-ignored; never commit a real value. `docker compose down` stops the database and keeps its data.
 
+`PLAYER_COOKIE_SECRET` signs the anonymous player cookie. `npm run dev` and `npm run start` check it when the server
+starts (`src/instrumentation.ts`). If it is unset or under 32 characters, both print why: `npm run dev` then stops, and
+`npm run start` keeps running but answers every request with an error. `openssl rand -base64 32` makes a good one. `npm run build` does not need it, and the browser tests
+(`npm run test:e2e`) make a random one for their server when it is not set.
+
 ## Database
 
 The tables are declared in `src/server/db/schema.ts` (Drizzle). `npm run db:generate` writes each change to it as a new

@@ -1,0 +1,128 @@
+// The anonymous player: a row in the `player` table, known to the browser by a signed cookie, gy_player.
+// Server only: signing needs PLAYER_COOKIE_SECRET (src/server/env.ts).
+//
+// The cookie's value is the player's id, a dot, and the HMAC-SHA256 of the id under the secret in base64url:
+// `<uuid>.<43 characters>`. Only the server can make a value that reads back, so a player cannot pass as another by
+// changing the id. A value that is missing, malformed, forged, signed with another secret or names a deleted player
+// gets a new player and a new cookie. When the browser blocks cookies, every request is a new player; the game is
+// built so that a round still plays (the puzzle id is the key to a round, see Task 7 of the site plan).
+//
+// Nothing here logs, and no error here holds a cookie value or the secret.
+import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { cookies as requestCookies } from "next/headers";
+import { db as defaultDb } from "./db/client";
+import type { Db } from "./db/client";
+import { player } from "./db/schema";
+import { checkSecret, playerSecret } from "./env";
+
+/** The name of the player cookie. */
+export const PLAYER_COOKIE = "gy_player";
+
+/**
+ * Two years, the cookie's lifetime, in seconds: 730 days of 86,400 seconds. Chrome keeps a cookie at most 400 days
+ * whatever it asks for (since Chrome 104), so what keeps a regular player's cookie alive is that getOrCreatePlayer
+ * sets it again on every visit, which starts its lifetime again.
+ */
+export const PLAYER_COOKIE_MAX_AGE = 2 * 365 * 24 * 60 * 60;
+
+/** The attributes the player cookie is always set with. */
+export type PlayerCookieOptions = { httpOnly: true; secure: true; sameSite: "lax"; path: "/"; maxAge: number };
+
+/**
+ * Not readable by the page's scripts (httpOnly), sent over HTTPS only (secure), not sent on cross-site requests other
+ * than top-level navigations (sameSite lax), for the whole site (path), for two years. No domain, so the cookie stays
+ * on the host that set it.
+ */
+export const PLAYER_COOKIE_OPTIONS: PlayerCookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax",
+  path: "/",
+  maxAge: PLAYER_COOKIE_MAX_AGE,
+};
+
+/** The part of Next.js's cookie store that getOrCreatePlayer uses; tests pass a stand-in. */
+export type CookieJar = {
+  get(name: string): { value: string } | undefined;
+  set(name: string, value: string, options: PlayerCookieOptions): void;
+};
+
+/** A uuid as Postgres writes it: lower-case hex digits in groups of 8, 4, 4, 4 and 12, joined by dashes. */
+const PLAYER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A base64url HMAC-SHA256: 32 bytes are 43 characters, with no padding. */
+const SIGNATURE = /^[A-Za-z0-9_-]{43}$/;
+
+/** The HMAC-SHA256 of the id's text under the secret, in base64url. */
+function signature(id: string, secret: string): string {
+  return createHmac("sha256", secret).update(id, "utf8").digest("base64url");
+}
+
+/** The cookie value for player `id`: `<id>.<signature>`. Throws if the secret is too short or the id is not a uuid. */
+export function signPlayer(id: string, secret: string): string {
+  checkSecret(secret);
+  if (!PLAYER_ID.test(id)) throw new Error("not a player id: expected a lower-case uuid");
+  return `${id}.${signature(id, secret)}`;
+}
+
+/**
+ * The player id in a cookie value, or null when the value is missing, malformed or not signed with `secret`. Throws
+ * only if the secret itself is too short.
+ *
+ * The id must be a uuid exactly as Postgres writes it, and the signature exactly 43 base64url characters; anything
+ * else is refused before an HMAC is worked out. The signature is then compared with the expected one as text (so
+ * only one spelling of it is accepted), in constant time, so the time taken does not tell how much of it was right.
+ */
+export function readPlayer(cookie: string | undefined, secret: string): string | null {
+  checkSecret(secret);
+  if (cookie === undefined) return null;
+  const parts = cookie.split(".");
+  if (parts.length !== 2) return null;
+  const [id, given] = parts;
+  if (!PLAYER_ID.test(id) || !SIGNATURE.test(given)) return null;
+  const actual = Buffer.from(given, "utf8");
+  const expected = Buffer.from(signature(id, secret), "utf8");
+  // timingSafeEqual throws on buffers of different lengths. Both are 43 bytes here, as SIGNATURE was checked, but the
+  // check stays so the comparison never depends on that.
+  if (actual.length !== expected.length) return null;
+  return timingSafeEqual(actual, expected) ? id : null;
+}
+
+/** What getOrCreatePlayer works with; each defaults to the real one. Tests pass their own. */
+export type PlayerDeps = { db?: Db; secret?: string; cookies?: CookieJar };
+
+/**
+ * The player making this request. When the gy_player cookie reads back to the id of a player that exists, that
+ * player (`isNew: false`), and the same cookie is set again, with the same value and attributes, so its expiry slides
+ * and a player who keeps coming back keeps their stats (see PLAYER_COOKIE_MAX_AGE). Otherwise a new player is stored
+ * and the cookie is set to it (`isNew: true`).
+ *
+ * With the default cookie store (Next.js's cookies()), call it from a Route Handler or a Server Function only:
+ * Next.js can set a cookie there, but not while a Server Component renders.
+ *
+ * The cookie store is asked for first. `next build` tries to prerender a GET Route Handler and stops, leaving it to
+ * run at request time, when it calls cookies() (Next.js docs, getting-started/route-handlers, "With Cache
+ * Components"); the build has no secret, so checking the secret before that would fail the build. The secret is
+ * checked next, before any cookie is read or the database is touched.
+ */
+export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: string; isNew: boolean }> {
+  const jar = deps.cookies ?? (await requestCookies());
+  const secret = deps.secret ?? playerSecret();
+  const database = deps.db ?? defaultDb();
+
+  const id = readPlayer(jar.get(PLAYER_COOKIE)?.value, secret);
+  if (id !== null) {
+    const [known] = await database.select({ id: player.id }).from(player).where(eq(player.id, id)).limit(1);
+    if (known) {
+      // The same text as the cookie that came in: readPlayer accepts only the one spelling signPlayer gives.
+      jar.set(PLAYER_COOKIE, signPlayer(known.id, secret), PLAYER_COOKIE_OPTIONS);
+      return { id: known.id, isNew: false };
+    }
+  }
+
+  const [created] = await database.insert(player).values({}).returning({ id: player.id });
+  jar.set(PLAYER_COOKIE, signPlayer(created.id, secret), PLAYER_COOKIE_OPTIONS);
+  return { id: created.id, isNew: true };
+}
