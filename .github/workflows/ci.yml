@@ -1,8 +1,8 @@
 # Typecheck and test on every pull request and push to main.
 # Source files are cached by manifest hash, so only a manifest change downloads them.
 # Dependencies are installed with --ignore-scripts, as in the release workflow, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
-# Cost: on a cache miss it fetches about 100 MB of sources, and the tests take about 32 seconds on a laptop: two to three Actions minutes a run, about one to two with the sources cached
-# (an estimate, not yet measured on a runner).
+# Cost: about three Actions minutes a run. Measured on the first run (2 December 2026, sources not yet cached): 3 minutes 1 second in all,
+# of which 17 seconds fetched the sources and 152 seconds ran the checks (the same tests take about 31 seconds on a laptop).
 name: CI
 on:
   pull_request:
