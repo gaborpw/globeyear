@@ -8,7 +8,7 @@ Compiles historical world-border maps (1945 to the last full year) for a daily
 Each source keeps its own licence. Licences checked on 2026-12-01: Natural Earth on its terms-of-use page, CShapes on its own page, historical-basemaps on GitHub's licence record for the repository, and Historical National Boundaries on the University of Minnesota repository's record for the dataset.
 
 - [Natural Earth](https://www.naturalearthdata.com/) v5.1.2: public domain (its terms of use: free for personal, educational and commercial use, no permission or credit needed). Used for every border from 1945 to today, by joining its countries and provinces.
-- [historical-basemaps](https://github.com/aourednik/historical-basemaps) by A. Ourednik: GPL-3.0. Used only for the years before 1880, added in a later step; not in the repository yet.
+- [historical-basemaps](https://github.com/aourednik/historical-basemaps) by A. Ourednik: GPL-3.0, pinned to commit `2bc211ee968eef5706857a171e68c199ae47c80f` (its `LICENSE` is fetched beside the data). Used only for the years before 1880: 42 world snapshots, from 3000 BC to 1879, are fetched, checked against their SHA-256 and compiled into `dist/snapshots/`. Its five older snapshots (123000 BC to 4000 BC) belong to no era and are left out. This data is GPL-3.0, so the files built from it (`dist/snapshots/`) are GPL-3.0 too. Its borders before 1880 are historians' estimates, each drawn with a precision grade, and neighbouring polities are not always drawn with shared borders, so two that touch on the real map can end up with the same colour. No game mode uses these files yet.
 - [Historical National Boundaries](https://conservancy.umn.edu/handle/11299/227302), University of Minnesota: CC BY 3.0 US. Read as a cross-check only; its shapes are not copied.
 - [CShapes 2.0](https://icr.ethz.ch/data/cshapes/): CC BY-NC-SA 4.0 (non-commercial). Deliberately not used: never downloaded, copied or committed.
 - This repository's own work (the periods table and the build scripts) is GPL-3.0 (see `LICENSE`).
@@ -24,7 +24,7 @@ npm run build   # compile the play maps, reveals and index into dist/
 npm run check   # typecheck and run the tests
 ```
 
-`npm run fetch` downloads the pinned Natural Earth files and checks each against
+`npm run fetch` downloads the pinned Natural Earth files and the 42 snapshot files and checks each against
 the SHA-256 in `sources.manifest.json`; a file already present and matching is skipped.
 In a sandbox whose network goes through a proxy, Node's `fetch` ignores the proxy
 unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
@@ -33,13 +33,18 @@ Borders are approximate and drawn for world scale.
 
 ## What the build writes
 
-`npm run build` writes three kinds of file under `dist/` (git-ignored). Each distinct map (a run of years that looks the same on a globe) gets two:
+`npm run build` writes four kinds of file under `dist/` (git-ignored). Each distinct map (a run of years that looks the same on a globe) gets two:
 
 - `dist/maps/<id>.play.json`: the shapes of that map as TopoJSON (one object, `w`), one geometry per ruler or state, each with only `c` (colour 0 to 7, or 8 for land nobody holds) and `d` (1 for land ruled by another state). The play file carries no names, years or ids, so a player cannot read the answer from it. Every play file is under 350,000 bytes.
 - `dist/maps/<id>.reveal.json`: `{ "names": [{ "name", "ruler" }] }`, in the same order as the play file's geometries, shown only after a guess. Names are those of the last year the map is on screen.
 - `dist/index.json`: era, first and last year, and every answer span with its map id and up to three clues.
 
 The play files' order is shuffled with a seed taken from the map id, so it tells nothing and is the same on every build. All maps are cut from one simplified copy of the land, so a border two maps share is drawn the same in both. A state whose whole shape is lost at that size (under 50 km2) is left out, and the build prints it; a larger one stops the build.
+
+The pre-1880 snapshots (when their files are fetched; otherwise the build prints `snapshots skipped: sources missing`) go in `dist/snapshots/`, in the same two formats:
+
+- `dist/snapshots/<year>.play.json` and `<year>.reveal.json` (a year before our era keeps its minus sign: `-1500.play.json`): one shape per name and ruler, with all unnamed land as one neutral shape (`c` 8, no name). Colours are assigned per snapshot by the same rule as the modern maps. Each play file is under 350,000 bytes and is simplified by the first of 100, 60, 40, 25, 15, 10, 6, 4, 2.5, 1.5 and 1 percent that fits.
+- `dist/snapshots/index.json`: the source repository, pinned commit and licence, which years belong to which era (`data/eras.json`), and per snapshot its shapes, how many groups are covered (smaller groups lie over all their land, which is still drawn under those names), how many were left out (a group whose shape is lost to simplification, never 3000 km2 or more: that stops the build) with the largest of each in km2, and the percentage kept. Where the source overlaps shapes, the smaller one keeps the land.
 
 ## Releases
 

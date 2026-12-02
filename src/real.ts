@@ -1,5 +1,5 @@
-// The one place that reads the real files from disk: the Natural Earth sources, the atoms built from them, the periods table and the data lists.
-// Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
+// The one place that reads the real files from disk: the Natural Earth sources, the atoms built from them, the periods table, the data lists
+// and the pre-1880 snapshot files. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { buildAtoms } from "./atoms.ts";
@@ -8,6 +8,8 @@ import { loadPeriods } from "./periods.ts";
 import type { Period } from "./periods.ts";
 import { loadRegions } from "./regions.ts";
 import type { Region } from "./regions.ts";
+import { loadEras, loadSnapshot, yearFromFilename } from "./snapshots.ts";
+import type { Era, Snapshot } from "./snapshots.ts";
 
 const path = (p: string) => new URL(`../${p}`, import.meta.url);
 const ADMIN0 = "sources/natural-earth/ne_10m_admin_0_countries.geojson";
@@ -69,6 +71,45 @@ export function unclaimedIds(): string[] {
 /** data/regions.json, checked for shape. */
 export function realRegions(): Record<Region, string[]> {
   return loadRegions(json("data/regions.json"));
+}
+
+const SNAPSHOT_DIR = "sources/historical-basemaps/";
+const SNAPSHOT_FILE = /^sources\/historical-basemaps\/world_[^/]+\.geojson$/;
+
+/** Repo-relative paths of the snapshot files that sources.manifest.json lists, sorted by year. */
+function snapshotPaths(): string[] {
+  return Object.keys(json("sources.manifest.json")).filter(p => SNAPSHOT_FILE.test(p)).sort((a, b) => yearFromFilename(a) - yearFromFilename(b));
+}
+
+/** True when every snapshot file the manifest lists is on disk (and the manifest lists some). */
+export function hasSnapshots(): boolean {
+  const paths = snapshotPaths();
+  return paths.length > 0 && paths.every(p => existsSync(path(p)));
+}
+
+/** The snapshot of one year, read from its pinned file and checked. Throws when the file is missing. */
+export function realSnapshot(year: number): Snapshot {
+  const file = `${SNAPSHOT_DIR}world_${year < 0 ? `bc${-year}` : year}.geojson`;
+  if (!existsSync(path(file))) throw new Error(`snapshot ${year} missing: run npm run fetch`);
+  return loadSnapshot(json(file), year);
+}
+
+/** data/eras.json, checked for shape: which snapshot years belong to which era. */
+export function realEras(): Record<Era, number[]> {
+  return loadEras(json("data/eras.json"));
+}
+
+/** Where the snapshot files come from, read from the manifest so the pinned commit is written down once: every snapshot URL and the licence file must name the same commit. */
+export function snapshotSource(): { repository: string; commit: string; licence: string } {
+  const manifest = json("sources.manifest.json") as Record<string, { url: string }>;
+  const commits = new Set<string>();
+  for (const p of [...snapshotPaths(), `${SNAPSHOT_DIR}LICENSE`]) {
+    const m = /\/aourednik\/historical-basemaps\/([0-9a-f]{40})\//.exec(manifest[p]?.url ?? "");
+    if (!m) throw new Error(`manifest entry ${p} is not pinned to a commit of aourednik/historical-basemaps`);
+    commits.add(m[1]);
+  }
+  if (commits.size !== 1) throw new Error(`snapshot files are pinned to ${commits.size} different commits`);
+  return { repository: "aourednik/historical-basemaps", commit: [...commits][0], licence: "GPL-3.0" };
 }
 
 /** True in CI (GitHub Actions sets CI=true), where a missing sources/ must fail the build instead of silently skipping every real-data test. */

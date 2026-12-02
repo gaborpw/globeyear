@@ -1,13 +1,19 @@
 // The whole-world coverage gate: on every 31 December from 1945 to the last full year every real atom has exactly one holder, over the real data, with no region filter.
-// Also guards the gate itself: in CI the source files must exist, because every real-data test skips without them and a skipped gate is no gate.
+// Also guards the gate itself: in CI the source files (Natural Earth and the pre-1880 snapshots) must exist, because every real-data test skips without them and a skipped gate is no gate.
 import { describe, expect, test } from "vitest";
-import { hasSources, realAtoms, realPeriods, sourcesRequired, unclaimedIds } from "../src/real.ts";
+import { hasSnapshots, hasSources, realAtoms, realPeriods, sourcesRequired, unclaimedIds } from "../src/real.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import { checkCoverage, describeProblems, worldAt } from "../src/world.ts";
 
 test("in CI the source files must be present, so no real-data test is skipped", () => {
   if (sourcesRequired()) {
     expect(hasSources(), "sources/ is missing in CI: run npm run fetch (check the fetch step and the sources cache)").toBe(true);
+  }
+});
+
+test("in CI the snapshot files must be present too", () => {
+  if (sourcesRequired()) {
+    expect(hasSnapshots(), "sources/historical-basemaps is missing in CI: run npm run fetch (check the fetch step and the sources cache)").toBe(true);
   }
 });
 

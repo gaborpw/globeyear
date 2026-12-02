@@ -36,10 +36,15 @@ export function ownerPairs(periods: Period[], atomNeighbours: Array<[string, str
  * and each takes the free index fewest polities use so far, which spreads the eight colours evenly. Nothing depends on input order.
  */
 export function assignColours(periods: Period[], neighbours: Array<[string, string]>): Map<string, number> {
-  const polities = new Set(periods.map(p => p.polity));
+  return colourNames(new Set(periods.map(p => p.polity)), neighbours);
+}
+
+/** The same rule over plain names, for maps with no periods table (the older snapshots): each name gets a colour index, no two neighbours alike; throws naming a name when all eight are taken or a pair mentions a name not in the list. */
+export function colourNames(names: Iterable<string>, neighbours: Array<[string, string]>): Map<string, number> {
+  const polities = new Set(names);
   const next = new Map<string, Set<string>>([...polities].map(p => [p, new Set<string>()]));
   for (const [a, b] of neighbours) {
-    for (const name of [a, b]) if (!polities.has(name)) throw new Error(`neighbour ${name} is not a polity in the periods`);
+    for (const name of [a, b]) if (!polities.has(name)) throw new Error(`neighbour ${name} is not one of the names to colour`);
     if (a === b) continue;
     next.get(a)!.add(b);
     next.get(b)!.add(a);
