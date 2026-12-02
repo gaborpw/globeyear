@@ -1,17 +1,18 @@
 // The compiler: turns the table and the atom shapes into the files the game serves.
 // Per distinct map it writes a play file (TopoJSON of coloured shapes, no names or years), a reveal file (the names, in the same order),
-// and one index. The atoms are simplified ONCE and every map is merged from that same layer, so two maps never disagree about a border they share.
+// and one index. The atoms are put on the output lattice and made simple (src/lattice.ts), simplified ONCE, repaired again, and every map is merged from that same layer,
+// so two maps never disagree about a border they share.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { geoArea } from "d3-geo";
 import type { Feature, FeatureCollection, MultiPolygon } from "geojson";
-import mapshaper from "mapshaper";
 import { feature, merge, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { topology } from "topojson-server";
 import type { Atom } from "./atoms.ts";
 import { cluesFor } from "./clues.ts";
 import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts";
+import { encode, repaired, simplified } from "./lattice.ts";
 import { polityNameAt, principalAtoms } from "./names.ts";
 import type { Period } from "./periods.ts";
 import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "./real.ts";
@@ -23,15 +24,11 @@ import { worldAt } from "./world.ts";
 /** A play file must stay under this many bytes: the game fetches one on every round, often on a phone. */
 export const MAX_PLAY_BYTES = 350_000;
 /**
- * Share of the atoms' points mapshaper keeps. Measured on the real data (46 maps): 8% gives a largest play file of 335,813 bytes with
- * 40,812 points; 8.4% would reach 349,851 bytes, too close to the limit for new years to be added safely, and 9% is 371,346 (over).
+ * Share of the lattice atoms' points mapshaper keeps. Measured on the real data (46 maps, atoms snapped to the lattice and repaired first): 12% gives a largest play file
+ * of 335,252 bytes with 40,877 points, the same headroom under the limit as before the lattice; 12.5% would reach about 347 KB, too close for new years to be added
+ * safely, 13% is 358,352 (over) and 20% is 522,217.
  */
-export const SIMPLIFY_PERCENT = 8;
-/**
- * TopoJSON grid: 1e4 steps per axis (about 4 km at the equator), the lowest the rules allow. Measured at the same size limit, a finer grid
- * fits fewer points (1e5 with 6% gave 30,952 points, 2e4 with 7% gave 35,926), and the kept points are already further apart than 4 km.
- */
-export const QUANTIZATION = 1e4;
+export const SIMPLIFY_PERCENT = 12;
 
 /** The most land a group or atom may lose to simplification without stopping the build. */
 export const MIN_LOST_KM2 = 50;
@@ -46,7 +43,7 @@ export type Compiled = {
   leftOut: Array<{ name: string | null; km2: number; atoms: string[] }>;
 };
 type Shape = { type: string; arcs?: unknown; properties?: Record<string, unknown> | null };
-export type Tuning = { percent: number; quantization: number };
+export type Tuning = { percent: number };
 export type Layer = {
   atoms: Atom[];
   periods: Period[];
@@ -56,7 +53,6 @@ export type Layer = {
   geometryOf: Map<string, Shape>;
   colours: Map<string, number>;
   principal: Map<string, string>;
-  quantization: number;
 };
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -100,7 +96,11 @@ function atomNeighbours(geo: FeatureCollection): Array<[string, string]> {
   return pairs.sort((p, q) => cmp(p[0], q[0]) || cmp(p[1], q[1]));
 }
 
-/** Simplifies the atom layer once, finds neighbours on the unsimplified atoms and assigns the colours. */
+/**
+ * Puts the atoms on the lattice and repairs them, simplifies that layer once and repairs it again, finds neighbours on the unsimplified atoms and assigns the colours.
+ * Snapping comes first because simplification only removes points: a shape that is on the lattice and simple before it stays so after it, and each repair is cheap
+ * on rings that are already nearly right. Snapping last (as this once did) collapsed small detail into spikes and crossings, which can make a globe flash.
+ */
 export async function prepare(
   geo: FeatureCollection,
   atoms: Atom[],
@@ -108,20 +108,17 @@ export async function prepare(
   unclaimed: string[],
   from: number,
   to: number,
-  tuning: Tuning = { percent: SIMPLIFY_PERCENT, quantization: QUANTIZATION },
+  tuning: Tuning = { percent: SIMPLIFY_PERCENT },
 ): Promise<Layer> {
   const colours = assignColours(periods, ownerPairs(periods, atomNeighbours(geo), from, to));
-  // -quiet keeps mapshaper from printing; no-quantization leaves the arcs exact, because the play files are quantized once, at the end.
-  const out = await mapshaper.applyCommands(
-    `-quiet -i atoms.json -simplify ${tuning.percent}% keep-shapes -o format=topojson no-quantization out.json`,
-    { "atoms.json": JSON.stringify(geo) },
-  );
-  const simplified = JSON.parse(String(out["out.json"])) as Topology;
+  const onLattice = await repaired(geo);
+  const flat = await repaired(await simplified(onLattice, tuning.percent));
+  // No quantization: the points are already lattice points, and `encode` writes the integers at the end.
+  const simplifiedTopology = topology({ a: flat });
   const geometryOf: Layer["geometryOf"] = new Map();
-  const named = simplified.objects[Object.keys(simplified.objects)[0]];
-  for (const g of named.geometries!) {
+  for (const g of simplifiedTopology.objects.a.geometries!) {
     // A geometry can keep arcs and still merge to nothing (its ring collapsed to under four points), so shape means a non-empty merge.
-    const hasShape = g.type !== "null" && g.arcs !== undefined && merge(simplified, [g]).coordinates.length > 0;
+    const hasShape = g.type !== "null" && g.arcs !== undefined && merge(simplifiedTopology, [g]).coordinates.length > 0;
     if (hasShape) geometryOf.set(String(g.properties?.id), g);
   }
   // An atom that lost its whole shape is dropped from its group without a word, so only a negligible one may: nothing a player could see vanishes silently.
@@ -130,7 +127,7 @@ export async function prepare(
       throw new Error(`atom ${a.id} (${Math.round(a.areaKm2)} km2) has no shape after simplification`);
     }
   }
-  return { atoms, periods, unclaimed: new Set(unclaimed), simplified, geometryOf, colours, principal: principalAtoms(periods, atoms), quantization: tuning.quantization };
+  return { atoms, periods, unclaimed: new Set(unclaimed), simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms) };
 }
 
 const keyOf = (polity: string | null, name: string | null, ruler: string | null) => JSON.stringify([polity, name, ruler]);
@@ -161,44 +158,34 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
     }
   }
 
-  let groups = shuffled([...byKey.values()].sort((a, b) => cmp(a.key, b.key)), id);
+  const groups = shuffled([...byKey.values()].sort((a, b) => cmp(a.key, b.key)), id);
   const leftOut: Compiled["leftOut"] = [];
-  // Drop groups whose whole shape is lost, then check again after quantization, which can collapse a sliver the simplification kept.
-  for (;;) {
-    const features: Feature<MultiPolygon>[] = [];
-    const kept: typeof groups = [];
-    for (const g of groups) {
-      const parts = g.atoms.map(a => layer.geometryOf.get(a)).filter((x): x is NonNullable<typeof x> => x !== undefined);
-      const merged = parts.length > 0 ? merge(layer.simplified, parts) : undefined;
-      if (!merged || merged.coordinates.length === 0) {
-        leftOut.push({ name: g.name, km2: g.km2, atoms: g.atoms });
-        continue;
-      }
-      kept.push(g);
-      features.push({ type: "Feature", properties: { c: g.c, d: g.d }, geometry: merged });
+  // A group whose whole shape is lost is left out and reported. Nothing is rounded after this point (encode writes the lattice's own integers), so no shape can collapse later.
+  const features: Feature<MultiPolygon>[] = [];
+  const kept: typeof groups = [];
+  for (const g of groups) {
+    const parts = g.atoms.map(a => layer.geometryOf.get(a)).filter((x): x is NonNullable<typeof x> => x !== undefined);
+    const merged = parts.length > 0 ? merge(layer.simplified, parts) : undefined;
+    if (!merged || merged.coordinates.length === 0) {
+      leftOut.push({ name: g.name, km2: g.km2, atoms: g.atoms });
+      continue;
     }
-    const play = topology({ w: { type: "FeatureCollection", features } }, layer.quantization);
-    const geometries = play.objects.w.geometries!;
-    const empty = geometries.map(g => {
-      const f = feature(play, g) as Feature;
-      return f.geometry === null || geoArea(f) === 0;
-    });
-    if (!empty.some(Boolean)) {
-      return {
-        id,
-        year,
-        play,
-        reveal: { names: kept.map(g => ({ name: g.name, ruler: rulerName(g, date, layer) })) },
-        groups: kept.map(g => ({ polity: g.polity, name: g.name, ruler: g.ruler, atoms: g.atoms })),
-        leftOut,
-      };
-    }
-    // Remove the collapsed groups and build again; each pass strictly shrinks the list, so this ends.
-    groups = kept.filter((g, i) => {
-      if (empty[i]) leftOut.push({ name: g.name, km2: g.km2, atoms: g.atoms });
-      return !empty[i];
-    });
+    kept.push(g);
+    features.push({ type: "Feature", properties: { c: g.c, d: g.d }, geometry: merged });
   }
+  const play = encode({ type: "FeatureCollection", features }, "w");
+  play.objects.w.geometries!.forEach((g, i) => {
+    const f = feature(play, g) as Feature;
+    if (f.geometry === null || geoArea(f) === 0) throw new Error(`map ${id}: the shape of ${kept[i].name ?? "unclaimed land"} is empty after encoding`);
+  });
+  return {
+    id,
+    year,
+    play,
+    reveal: { names: kept.map(g => ({ name: g.name, ruler: rulerName(g, date, layer) })) },
+    groups: kept.map(g => ({ polity: g.polity, name: g.name, ruler: g.ruler, atoms: g.atoms })),
+    leftOut,
+  };
 }
 
 /** The ruler's own name on the date; a ruler with no name then is a data error, never a blank. */

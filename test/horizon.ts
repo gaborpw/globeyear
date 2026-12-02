@@ -5,10 +5,11 @@ import { geoArea, geoCentroid, geoLength, geoOrthographic, geoPath } from "d3-ge
 import type { Polygon } from "geojson";
 import type { Topology } from "topojson-client";
 import { feature } from "topojson-client";
+import { latOf, lonOf, ringFaults } from "../src/lattice.ts";
 
 const SCALE = 470;
 const SIZE = 500;
-/** One grid cell of the play files' 1e4 quantization at the equator, in steradians. */
+/** A square of 0.036 degrees at the equator, in steradians: the size of one cell of the old 1e4 grid, kept so that "small" means what it did when suspectParts was written (the lattice's own cell is half as tall). */
 export const CELL = ((360 / 1e4) * Math.PI / 180) ** 2;
 
 type Part = number[][][];
@@ -65,4 +66,49 @@ export function suspectParts(play: Topology): Part[] {
     for (const p of parts) if (geoArea(poly(p)) < 50 * CELL || thinnessOf(p) < 1e-3 || p[0].length < 5) out.push(p);
   }
   return out;
+}
+
+/**
+ * Every ring of a play file, read from the file's own integer arcs (absolute integers, no floating point, shared arcs reversed as the geometry says) and judged by `ringFaults`.
+ * Returns how many rings there were, how many have a repeated point (allowed: a ring touching itself at one vertex), the rings with any other fault, and the parts (polygons,
+ * as degrees) that have a ring with a repeated point, which the horizon probe must clear too. Integers are turned into lattice degrees only to call `ringFaults`, which works
+ * on the integer index again, so a file on another grid is still judged on its own integers.
+ */
+export function checkPlay(play: Topology): { rings: number; repeated: number; faulty: string[]; repeatedParts: Part[] } {
+  const arcs = play.arcs.map(a => {
+    let x = 0, y = 0;
+    return a.map(([dx, dy]) => [(x += dx), (y += dy)]);
+  });
+  const ringOf = (idx: number[]) => {
+    const pts: number[][] = [];
+    for (const i of idx) {
+      const a = i < 0 ? arcs[~i].slice().reverse() : arcs[i];
+      for (let k = pts.length ? 1 : 0; k < a.length; k++) pts.push([lonOf(a[k][0]), latOf(a[k][1])]);
+    }
+    return pts;
+  };
+  let rings = 0, repeated = 0;
+  const faulty: string[] = [];
+  const repeatedParts: Part[] = [];
+  play.objects.w.geometries!.forEach((g, gi) => {
+    const polygons = g.type === "Polygon" ? [g.arcs as number[][]] : g.type === "MultiPolygon" ? (g.arcs as number[][][]) : [];
+    const parts: Part[] = [];
+    const f = (feature(play, g) as { geometry: { type: string; coordinates: unknown } | null }).geometry;
+    if (f !== null) parts.push(...((f.type === "Polygon" ? [f.coordinates] : f.coordinates) as Part[]));
+    polygons.forEach((polygon, pi) => {
+      let hasRepeat = false;
+      polygon.forEach((idx, ri) => {
+        rings++;
+        const found = ringFaults(ringOf(idx));
+        if (found.includes("repeatedPoint")) {
+          repeated++;
+          hasRepeat = true;
+        }
+        const other = found.filter(k => k !== "repeatedPoint");
+        if (other.length > 0) faulty.push(`geometry ${gi} part ${pi} ring ${ri}: ${other.join("+")}`);
+      });
+      if (hasRepeat && parts[pi] !== undefined) repeatedParts.push(parts[pi]);
+    });
+  });
+  return { rings, repeated, faulty, repeatedParts };
 }

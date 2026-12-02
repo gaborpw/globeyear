@@ -12,8 +12,9 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { areaKm2 } from "../src/atoms.ts";
 import { PALETTE_SIZE } from "../src/colours.ts";
 import { MAX_PLAY_BYTES } from "../src/compile.ts";
-import { buildSnapshot, buildSnapshots, MIN_THINNESS, SNAPSHOT_LADDER } from "../src/compile-snapshots.ts";
-import { thinnessOf } from "./horizon.ts";
+import { buildSnapshot, buildSnapshots, SNAPSHOT_LADDER } from "../src/compile-snapshots.ts";
+import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
+import { checkPlay, flashesAtHorizon, suspectParts } from "./horizon.ts";
 import { hasSnapshots, realEras, realSnapshot, snapshotSource } from "../src/real.ts";
 import { eraOf, loadEras, loadSnapshot, yearFromFilename } from "../src/snapshots.ts";
 import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
@@ -204,29 +205,32 @@ describe("a small snapshot", () => {
     for (const x of names) for (const y of names) if (x < y && colour(x) === colour(y)) expect(touching.has(x) && touching.has(y)).toBe(false);
   });
 
-  test("a sliver part is dropped beside a normal shape, and a group of only slivers is left out", async () => {
-    // 0.005 degrees wide and 20 long: thinness about 6e-5 (under 1e-4), about 1,200 km2 and wider than a grid cell (the snapshot spans 40 degrees, a cell is 0.004).
-    const sliver = (x: number) => [[[x, 0], [x, 20], [x + 0.005, 20], [x + 0.005, 0], [x, 0]]];
+  test("a part d3 would read inside out is dropped beside a normal shape, and a group of only such parts is left out", async () => {
+    // Three points almost on one line (Canada, 1,700 km2): on the flat map the middle one is on the right of the line between the ends, but d3 draws that edge as a great
+    // circle, which bows poleward past it, so geoPath and geoArea read the ring as the whole globe minus the wisp. It is simple on the lattice, so only its area gives it away.
+    const wisp = [[[-118.188, 62.712], [-114.552, 60.606], [-111.276, 58.554], [-118.188, 62.712]]];
+    expect(geoArea({ type: "Polygon", coordinates: wisp })).toBeGreaterThan(2 * Math.PI);
     const mp = (...polys: number[][][][]) => ({ type: "MultiPolygon", coordinates: polys });
     const geo = {
       type: "FeatureCollection",
       features: [
-        { type: "Feature", properties: { NAME: "Real" }, geometry: mp(square(0, 0), sliver(25)) },
-        { type: "Feature", properties: { NAME: "Hair" }, geometry: mp(sliver(35)) },
+        { type: "Feature", properties: { NAME: "Real" }, geometry: mp(square(0, 0), wisp) },
+        { type: "Feature", properties: { NAME: "Hair" }, geometry: mp(wisp) },
         { type: "Feature", properties: { NAME: "Other" }, geometry: mp(square(30, 30)) },
       ],
     };
     const snapshot = loadSnapshot(geo, 800);
-    expect(thinnessOf(snapshot.features[1].geometry.coordinates[0])).toBeLessThan(MIN_THINNESS);
-    expect(areaKm2(snapshot.features[1].geometry)).toBeGreaterThan(1000);
+    expect(areaKm2(snapshot.features[1].geometry)).toBeLessThan(MIN_VISIBLE_KM2);
     const out = await buildSnapshot(snapshot);
     const play = out.play as Topology;
     expect(out.reveal.names.map(n => n.name).sort()).toEqual(["Other", "Real"]);
     expect(out.leftOutGroups.map(g => g.name)).toEqual(["Hair"]);
-    expect(out.partsDropped).toBeGreaterThanOrEqual(2);
+    expect(out.partsDropped).toBe(1);
     const real = feature(play, play.objects.w.geometries![out.reveal.names.findIndex(n => n.name === "Real")]) as Feature;
     expect((real.geometry as { coordinates: unknown[] }).coordinates).toHaveLength(1);
-    for (const g of play.objects.w.geometries!) for (const part of ((feature(play, g) as Feature).geometry as { coordinates: number[][][][] }).coordinates) expect(thinnessOf(part)).toBeGreaterThanOrEqual(MIN_THINNESS);
+    for (const g of play.objects.w.geometries!) for (const part of ((feature(play, g) as Feature).geometry as { coordinates: number[][][][] }).coordinates) {
+      expect(geoArea({ type: "Polygon", coordinates: part })).toBeLessThan(2 * Math.PI);
+    }
   });
 
   test("building twice gives the same bytes", async () => {
@@ -236,8 +240,8 @@ describe("a small snapshot", () => {
     expect(JSON.stringify(a.reveal)).toBe(JSON.stringify(b.reveal));
   });
 
-  test("a speck smaller than a grid cell is dropped beside a normal shape, and a group of only specks is left out", async () => {
-    // The grid is 1e4 steps across the snapshot (about 50 degrees here), so a cell is 0.005 degrees; the specks are 0.0001 degrees across.
+  test("a speck smaller than a lattice cell is dropped beside a normal shape, and a group of only specks is left out", async () => {
+    // A lattice cell is 0.036 by 0.018 degrees; the specks are 0.0001 degrees across.
     const speck = (x: number, y: number) => [[[x, y], [x, y + 0.0001], [x + 0.0001, y + 0.0001], [x + 0.0001, y], [x, y]]];
     const mp = (...polys: number[][][][]) => ({ type: "MultiPolygon", coordinates: polys });
     const geo = {
@@ -291,8 +295,8 @@ describe("a small snapshot", () => {
     expect((out.play as Topology).objects.w.geometries).toHaveLength(2);
   });
 
-  test("a cleaned shape of 3000 km2 or more that vanishes in quantization is an error naming the year and the group", async () => {
-    // A strip 0.003 degrees wide and 160 long is about 4,200 km2 but thinner than a grid cell (the snapshot spans 340 degrees), so it collapses.
+  test("a cleaned shape of 3000 km2 or more that vanishes on the lattice is an error naming the year and the group", async () => {
+    // A strip 0.003 degrees wide and 160 long is about 4,200 km2 but thinner than a lattice cell (0.036 degrees), so it collapses.
     const strip = { type: "MultiPolygon" as const, coordinates: [[[[0, -80], [0, 80], [0.003, 80], [0.003, -80], [0, -80]]]] };
     const geo = {
       type: "FeatureCollection",
@@ -434,6 +438,40 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
       }
     }
   });
+
+  test("every ring of every play file is simple: no fault but a repeated point, which is a ring touching itself at one vertex", () => {
+    let rings = 0;
+    const faulty: string[] = [];
+    for (const y of YEARS) {
+      const found = checkPlay(play.get(y)!);
+      rings += found.rings;
+      faulty.push(...found.faulty.map(f => `${y} ${f}`));
+    }
+    expect(rings).toBeGreaterThan(0);
+    expect(faulty.slice(0, 5), `${faulty.length} rings with a fault`).toEqual([]);
+  });
+
+  test("the arcs are the lattice's integers, delta-encoded", () => {
+    for (const y of YEARS) {
+      const t = play.get(y)!;
+      expect(t.transform, `${y}`).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-180, -90] });
+      for (const arc of t.arcs) for (const p of arc) expect(p.every(Number.isInteger)).toBe(true);
+    }
+  });
+
+  test("no part that is small, thin or touches itself can fill the globe at the horizon", () => {
+    let tested = 0;
+    const flashing: string[] = [];
+    for (const y of YEARS) {
+      const t = play.get(y)!;
+      for (const part of [...suspectParts(t), ...checkPlay(t).repeatedParts]) {
+        tested++;
+        if (flashesAtHorizon(part)) flashing.push(`${y} ${JSON.stringify(part[0].slice(0, 2))}`);
+      }
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(flashing.slice(0, 5), `${flashing.length} flashing parts of ${tested}`).toEqual([]);
+  }, 300_000);
 
   test("the index lists 42 snapshots in year order with their era and kept percentage", () => {
     expect(index.source).toEqual({ repository: "aourednik/historical-basemaps", commit: snapshotSource().commit, licence: "GPL-3.0" });

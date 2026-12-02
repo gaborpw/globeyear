@@ -9,6 +9,7 @@ import type { Topology } from "topojson-client";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
 import { PALETTE_SIZE, ownerOf } from "../src/colours.ts";
+import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
 import { buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
 import type { Compiled, Layer } from "../src/compile.ts";
 import type { Period } from "../src/periods.ts";
@@ -16,6 +17,7 @@ import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "../sr
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import { worldAt } from "../src/world.ts";
+import { checkPlay, flashesAtHorizon, suspectParts } from "./horizon.ts";
 
 const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity): Period =>
   ({ polity, name, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note: "" });
@@ -220,6 +222,42 @@ describe.skipIf(!hasSources())("the real build", () => {
     }
   });
 
+  test("every ring of every play file is simple: no fault but a repeated point, which is a ring touching itself at one vertex", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    let rings = 0;
+    const faulty: string[] = [];
+    for (const id of ids) {
+      const found = checkPlay(await play(id));
+      rings += found.rings;
+      faulty.push(...found.faulty.map(f => `${id} ${f}`));
+    }
+    expect(rings).toBeGreaterThan(0);
+    expect(faulty.slice(0, 5), `${faulty.length} rings with a fault`).toEqual([]);
+  });
+
+  test("the arcs are the lattice's integers, delta-encoded", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const t = await play(id);
+      expect(t.transform).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-180, -90] });
+      for (const arc of t.arcs) for (const p of arc) expect(p.every(Number.isInteger)).toBe(true);
+    }
+  });
+
+  test("no part that is small, thin or touches itself can fill the globe at the horizon", async () => {
+    let tested = 0;
+    const flashing: string[] = [];
+    for (const id of ids) {
+      const t = await play(id);
+      for (const part of [...suspectParts(t), ...checkPlay(t).repeatedParts]) {
+        tested++;
+        if (flashesAtHorizon(part)) flashing.push(`${id} ${JSON.stringify(part[0].slice(0, 2))}`);
+      }
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(flashing.slice(0, 5), `${flashing.length} flashing parts of ${tested}`).toEqual([]);
+  }, 300_000);
+
   test("reveal names line up with play geometries", async () => {
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) {
@@ -290,9 +328,10 @@ describe.skipIf(!hasSources())("the real build", () => {
       }
     });
 
-    test("the atoms with no simplified shape are none", () => {
-      const lost = realAtoms().filter(a => !layer.geometryOf.has(a.id)).map(a => `${a.id} ${a.areaKm2.toFixed(2)}`);
-      expect(lost).toEqual([]);
+    test("the atoms with no shape on the lattice are specks smaller than a lattice cell, and every one of them is under 50 km2", () => {
+      const lost = realAtoms().filter(a => !layer.geometryOf.has(a.id));
+      expect(realAtoms().length).toBeGreaterThan(lost.length);
+      for (const a of lost) expect(a.areaKm2, `${a.id} ${a.name}`).toBeLessThan(50);
     });
 
     test("nothing a player could see is left out", () => {
