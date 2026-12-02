@@ -1,0 +1,119 @@
+// Tests for the colour assignment: owners, which owners touch, and a stable spread of eight colours over them.
+import { describe, expect, test } from "vitest";
+import type { Period } from "../src/periods.ts";
+import { PALETTE_SIZE, assignColours, colourOf, ownerOf, ownerPairs } from "../src/colours.ts";
+
+const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity, note: string = ""): Period =>
+  ({ polity, name, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note });
+const own = (polity: string, ruler: string | null = null) => P(polity, "1945-01-01", null, [`A0:${polity.toUpperCase()}`], ruler);
+const entries = (m: Map<string, number>) => [...m.entries()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+
+test("the palette has eight colours and an owner is the ruler, else the polity", () => {
+  expect(PALETTE_SIZE).toBe(8);
+  expect(ownerOf({ polity: "col", name: "", ruler: "a" })).toBe("a");
+  expect(ownerOf({ polity: "a", name: "", ruler: null })).toBe("a");
+});
+
+test("independent neighbours never share a colour; a colony takes its ruler's", () => {
+  const names = ["a", "b", "c", "d", "e", "f"];
+  const ps = [...names.map(n => own(n)), own("col", "a")];
+  const ring: Array<[string, string]> = names.map((n, i) => [n, names[(i + 1) % 6]]);
+  const colours = assignColours(ps, ring);
+  for (const [x, y] of ring) expect(colours.get(x)).not.toBe(colours.get(y));
+  expect(colourOf({ polity: "col", name: "", ruler: "a" }, colours)).toBe(colours.get("a"));
+});
+
+test("every polity gets an index from 0 to 7, neighbours or not", () => {
+  const ps = [own("a"), own("b"), own("c"), own("lone")];
+  const colours = assignColours(ps, [["a", "b"]]);
+  expect([...colours.keys()].sort()).toEqual(["a", "b", "c", "lone"]);
+  for (const i of colours.values()) {
+    expect(Number.isInteger(i)).toBe(true);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(i).toBeLessThan(PALETTE_SIZE);
+  }
+});
+
+test("the same polity has one colour whatever the year", () => {
+  const ps = [P("a", "1945-01-01", "1959-12-31", ["A0:A"]), P("a", "1960-01-01", null, ["A0:A"], "b"), own("b")];
+  const colours = assignColours(ps, [["a", "b"]]);
+  expect(colours.size).toBe(2);
+  expect(colours.get("a")).not.toBe(colours.get("b"));
+});
+
+test("sixteen polities with no neighbours use each colour twice", () => {
+  const ps = Array.from({ length: 16 }, (_, i) => own(`p${String(i).padStart(2, "0")}`));
+  const colours = assignColours(ps, []);
+  const used = new Map<number, number>();
+  for (const i of colours.values()) used.set(i, (used.get(i) ?? 0) + 1);
+  expect(used.size).toBe(8);
+  expect([...used.values()]).toEqual(Array(8).fill(2));
+});
+
+test("the result does not depend on input order", () => {
+  const names = ["a", "b", "c", "d", "e", "f", "g"];
+  const ps = [...names.map(n => own(n)), own("col", "a")];
+  const nb: Array<[string, string]> = [["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "f"], ["f", "g"], ["g", "a"], ["a", "d"], ["b", "e"]];
+  const forward = assignColours(ps, nb);
+  const backward = assignColours([...ps].reverse(), [...nb].reverse().map(([x, y]) => [y, x] as [string, string]));
+  expect(entries(backward)).toEqual(entries(forward));
+});
+
+test("nine mutual neighbours cannot be coloured", () => {
+  const names = Array.from({ length: 9 }, (_, i) => `p${i}`);
+  const nb: Array<[string, string]> = [];
+  for (let i = 0; i < 9; i++) for (let j = i + 1; j < 9; j++) nb.push([names[i], names[j]]);
+  expect(() => assignColours(names.map(n => own(n)), nb)).toThrow(/cannot colour/);
+});
+
+test("eight mutual neighbours can be", () => {
+  const names = Array.from({ length: 8 }, (_, i) => `p${i}`);
+  const nb: Array<[string, string]> = [];
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) nb.push([names[i], names[j]]);
+  expect(new Set(assignColours(names.map(n => own(n)), nb).values()).size).toBe(8);
+});
+
+test("a neighbour that is no polity is an error", () => {
+  expect(() => assignColours([own("a")], [["a", "ghost"]])).toThrow(/ghost/);
+  expect(() => assignColours([own("a")], [["ghost", "a"]])).toThrow(/ghost/);
+});
+
+test("colourOf refuses an owner with no colour", () => {
+  const colours = assignColours([own("a")], []);
+  expect(() => colourOf({ polity: "col", name: "", ruler: "zzz" }, colours)).toThrow(/zzz/);
+  expect(() => colourOf({ polity: "zzz", name: "", ruler: null }, colours)).toThrow(/zzz/);
+});
+
+describe("owner pairs", () => {
+  const base = [
+    P("col", "1945-01-01", null, ["A0:X"], "a"),
+    P("b", "1945-01-01", null, ["A0:Y"]),
+    P("b", "1945-01-01", "1954-12-31", ["A0:Z"]),
+    P("a", "1955-01-01", null, ["A0:Z"]),
+  ];
+  const nb: Array<[string, string]> = [["A0:X", "A0:Y"], ["A0:Y", "A0:Z"]];
+
+  test("owner pairs come from neighbouring atoms with different owners", () => {
+    expect(ownerPairs(base, nb, 1950, 1960)).toEqual([["a", "b"]]);
+  });
+
+  test("a year in which an atom is unheld adds nothing", () => {
+    const ps = [P("col", "1945-01-01", null, ["A0:X"], "a"), P("b", "1950-01-01", null, ["A0:Y"])];
+    expect(ownerPairs(ps, nb, 1945, 1949)).toEqual([]);
+    expect(ownerPairs(ps, nb, 1945, 1950)).toEqual([["a", "b"]]);
+  });
+
+  test("two atoms of one owner give no pair", () => {
+    const ps = [P("p", "1945-01-01", null, ["A0:X", "A0:Y"])];
+    expect(ownerPairs(ps, nb, 1950, 1960)).toEqual([]);
+  });
+
+  test("each pair is sorted and the list is sorted", () => {
+    const ps = [P("m", "1945-01-01", null, ["A0:X"]), P("z", "1945-01-01", null, ["A0:Y"]), P("c", "1945-01-01", null, ["A0:Z"])];
+    expect(ownerPairs(ps, [["A0:X", "A0:Y"], ["A0:Z", "A0:Y"], ["A0:Z", "A0:X"]], 1950, 1950)).toEqual([["c", "m"], ["c", "z"], ["m", "z"]]);
+  });
+
+  test("from after to is an error", () => {
+    expect(() => ownerPairs(base, nb, 1960, 1950)).toThrow(/from/);
+  });
+});
