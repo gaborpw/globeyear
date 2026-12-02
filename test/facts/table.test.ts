@@ -23,6 +23,13 @@ describe.skipIf(!hasSources())("the periods table", () => {
     expect(orphans).toEqual([]);
   });
 
+  test("a note mentions the floor only as its leading floor; marker, and floor rows start on 1945-01-01", () => {
+    const misplaced = periods.filter((p) => /\bfloor\b/.test(p.note) !== p.note.startsWith("floor;")).map((p) => `${p.polity} ${p.start}`);
+    expect(misplaced).toEqual([]);
+    const lateFloors = periods.filter((p) => p.note.startsWith("floor;") && p.start !== "1945-01-01").map((p) => `${p.polity} ${p.start}`);
+    expect(lateFloors).toEqual([]);
+  });
+
   test("no two rows of one polity overlap in time on the same atom", () => {
     const overlaps: string[] = [];
     for (let i = 0; i < periods.length; i++) {

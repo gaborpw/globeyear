@@ -81,6 +81,14 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
     expect(holder(2014, "A0:UKR")?.polity).toBe("ukraine");
   });
 
+  test("self-governing parts stay with their state, with no ruler", () => {
+    expect(holder(1947, "A0:FRO")?.polity).toBe("denmark");
+    expect(holder(1948, "A0:FRO")?.polity).toBe("denmark");
+    expect(holder(1948, "A0:FRO")?.ruler).toBeNull();
+    expect(holder(1990, "A0:ALD")?.polity).toBe("finland");
+    expect(holder(1990, "A0:ALD")?.ruler).toBeNull();
+  });
+
   test("the region is covered on every 31 December", () => {
     expect(regionCoverage("europe-ussr")).toEqual([]);
   });
