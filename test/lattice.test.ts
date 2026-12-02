@@ -130,6 +130,34 @@ describe("ringFaults", () => {
     expect(kinds(ring([0, 0], [0, 10], [10, 10], [10, 20], [20, 20], [20, 10], [10, 10], [10, 0]))).toEqual(["repeatedPoint"]);
   });
 
+  test("a ring that touches itself at one vertex without passing through has only repeatedPoint, whichever way round it is walked", () => {
+    // An hourglass: the two visits to (10,10) use the corners NW and NE, then SE and SW, so their edges do not interleave around the vertex.
+    const hourglass = ring([0, 0], [0, 20], [10, 10], [20, 20], [20, 0], [10, 10]);
+    expect(kinds(hourglass)).toEqual(["repeatedPoint"]);
+    expect(kinds([...hourglass].reverse())).toEqual(["repeatedPoint"]);
+  });
+
+  test("a ring that passes through itself at a shared vertex (a figure eight) is a crossing as well as a repeatedPoint", () => {
+    // The two visits to (10,10) come in from SW and out to NNE, then in from SE and out to NW: around the vertex the edges go in, other, out, other.
+    const eight = ring([0, 0], [10, 10], [20, 30], [20, 0], [10, 10], [0, 20]);
+    expect(kinds(eight)).toEqual(["repeatedPoint", "crossing"]);
+    expect(kinds([...eight].reverse())).toEqual(["repeatedPoint", "crossing"]);
+  });
+
+  test("a vertex on the inside of another edge of the ring is a touch, when the ring stays on one side of that edge", () => {
+    // The vertex (5,10) lies on the edge (0,10)-(10,10), and the points before and after it are both below that edge.
+    const pinched = ring([0, 0], [0, 10], [10, 10], [10, 0], [7, 0], [5, 10], [3, 0]);
+    expect(kinds(pinched)).toEqual(["touch"]);
+    expect(kinds([...pinched].reverse())).toEqual(["touch"]);
+  });
+
+  test("a vertex on the inside of another edge of the ring is a crossing when the ring goes through that edge there", () => {
+    // The vertex (5,5) lies on the edge (10,0)-(0,10), with the points before and after it on opposite sides of that edge, and no two edges cross properly.
+    const through = ring([-2, -2], [5, 5], [10, 10], [10, 0], [0, 10]);
+    expect(kinds(through)).toEqual(["crossing"]);
+    expect(kinds([...through].reverse())).toEqual(["crossing"]);
+  });
+
   test("two edges that cross are a crossing", () => {
     // A lopsided bow tie: (0,0) (10,10) (10,0) (0,12). The even one, (0,10) at the end, has two lobes of equal and opposite area, so its shoelace sum is 0 and it is also zeroArea.
     expect(kinds(ring([0, 0], [10, 10], [10, 0], [0, 12]))).toEqual(["crossing"]);

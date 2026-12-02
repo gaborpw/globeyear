@@ -70,12 +70,50 @@ export function offLattice(fc: FeatureCollection): number {
   return n;
 }
 
-export type RingFault = "tooFew" | "zeroArea" | "duplicate" | "spike" | "retrace" | "repeatedPoint" | "crossing" | "overlap";
+export type RingFault = "tooFew" | "zeroArea" | "duplicate" | "spike" | "retrace" | "repeatedPoint" | "crossing" | "touch" | "overlap";
 
 const cross = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
 
+/** The sign of the cross product of the edge e with the vector from its start to point p: which side of the edge's line p is on (0 on the line). */
+const sideOf = (x: number[], y: number[], e: number, p: number) => {
+  const e2 = (e + 1) % x.length;
+  return Math.sign(cross(x[e], y[e], x[e2], y[e2], x[p], y[p]));
+};
+
+/** Vertex v is known to be on the line of edge e. If it is inside the edge (not an end of it), record a `crossing` when the points before and after v are on opposite sides of the edge, else a `touch`. */
+function vertexOnEdge(x: number[], y: number[], v: number, e: number, found: Set<RingFault>): void {
+  const n = x.length, e2 = (e + 1) % n;
+  if ((x[v] === x[e] && y[v] === y[e]) || (x[v] === x[e2] && y[v] === y[e2])) return; // an end of the edge: a shared vertex, judged with the repeated points
+  if (x[v] < Math.min(x[e], x[e2]) || x[v] > Math.max(x[e], x[e2]) || y[v] < Math.min(y[e], y[e2]) || y[v] > Math.max(y[e], y[e2])) return;
+  const before = sideOf(x, y, e, (v + n - 1) % n), after = sideOf(x, y, e, (v + 1) % n);
+  if (before === 0 || after === 0) return; // an edge of the ring runs along e from v: that is an `overlap` (or a `retrace` or `spike` when it is next to e), reported on its own
+  found.add(before * after < 0 ? "crossing" : "touch");
+}
+
 /**
- * Do two non-adjacent edges of a ring (points x[], y[], edge i runs from point i to point i+1, cyclic) properly cross, or lie on one line and share more than a point?
+ * Do the two visits a and b of a repeated vertex make the ring pass through itself there? Around the vertex the four edges (the one in and the one out of each visit) are sorted by angle,
+ * with exact integer cross products: if they alternate between the two visits the ring crosses itself, and if each visit's pair is together it only touches. Edges that point the same way
+ * (or a visit with a zero-length edge) have no order here; they are `overlap`, `spike` or `duplicate`, which are reported on their own.
+ */
+function interleaved(x: number[], y: number[], a: number, b: number): boolean {
+  const n = x.length;
+  const around = (visit: number, other: number, who: number) => {
+    const p = other === 0 ? (visit + n - 1) % n : (visit + 1) % n;
+    return { dx: x[p] - x[visit], dy: y[p] - y[visit], who };
+  };
+  const arms = [around(a, 0, 0), around(a, 1, 0), around(b, 0, 1), around(b, 1, 1)];
+  if (arms.some(v => v.dx === 0 && v.dy === 0)) return false;
+  const half = (v: { dx: number; dy: number }) => (v.dy > 0 || (v.dy === 0 && v.dx > 0) ? 0 : 1);
+  const turn = (u: { dx: number; dy: number }, v: { dx: number; dy: number }) => u.dx * v.dy - u.dy * v.dx; // positive: v is anticlockwise of u
+  arms.sort((u, v) => half(u) - half(v) || -Math.sign(turn(u, v)));
+  for (let k = 0; k < 3; k++) if (half(arms[k]) === half(arms[k + 1]) && turn(arms[k], arms[k + 1]) === 0) return false;
+  return arms[0].who !== arms[1].who && arms[1].who !== arms[2].who && arms[2].who !== arms[3].who;
+}
+
+/**
+ * Do two non-adjacent edges of a ring (points x[], y[], edge i runs from point i to point i+1, cyclic) properly cross, lie on one line and share more than a point, or does a vertex of
+ * one lie on the inside of the other? A vertex on the inside of an edge is a `crossing` when the ring goes through that edge there (the points before and after the vertex are on
+ * opposite sides of it) and a `touch` when it stays on one side.
  * Edges go into a grid of cells about one edge wide on average; a pair is tested only in the cell holding the larger of their two bounding-box corners,
  * so it is tested once and a long coast costs little. All numbers are lattice integers, so every product is exact.
  */
@@ -122,6 +160,12 @@ function edgeFaults(x: number[], y: number[], found: Set<RingFault>): void {
           if (hi > lo) found.add("overlap");
         } else if (Math.sign(d1) * Math.sign(d2) < 0 && Math.sign(d3) * Math.sign(d4) < 0) {
           found.add("crossing");
+        } else {
+          // At most one vertex of each edge can be on the other's line here (two would make the edges collinear, handled above). One that is, and is neither end of that edge, is inside it.
+          if (d1 === 0) vertexOnEdge(x, y, j, i, found);
+          if (d2 === 0) vertexOnEdge(x, y, j2, i, found);
+          if (d3 === 0) vertexOnEdge(x, y, i, j, found);
+          if (d4 === 0) vertexOnEdge(x, y, i2, j, found);
         }
       }
     }
@@ -134,21 +178,28 @@ function edgeFaults(x: number[], y: number[], found: Set<RingFault>): void {
  * - zeroArea: the shoelace sum is 0. duplicate: two consecutive points are equal.
  * - spike: the points before and after a point are equal (also a repeatedPoint, which is reported too).
  * - retrace: three consecutive points are collinear and the direction reverses.
- * - repeatedPoint: a point occurs twice, closing point not counted. A ring that touches itself at one shared vertex has this and nothing more.
- * - crossing: two non-adjacent edges properly cross. overlap: two non-adjacent edges are collinear and share more than a point.
+ * - repeatedPoint: a point occurs twice, closing point not counted. A ring that touches itself at one shared vertex, its edges not interleaving there, has this and nothing more.
+ * - crossing: two non-adjacent edges properly cross, or the ring passes through itself at a vertex: at a repeated point where the two visits' edges interleave around it
+ *   (a figure eight), or at a vertex on the inside of another edge with the ring on opposite sides of that edge before and after it. Such a ring also has repeatedPoint at a repeated point.
+ * - touch: a vertex lies on the inside of a non-adjacent edge and the ring stays on one side of that edge. Unlike repeatedPoint it is not accepted anywhere.
+ * - overlap: two non-adjacent edges are collinear and share more than a point.
  */
 export function ringFaults(ring: number[][]): RingFault[] {
   const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
   const pts = closed ? ring.slice(0, -1) : ring;
   const x = pts.map(p => lonIndex(p[0])), y = pts.map(p => latIndex(p[1]));
   const n = x.length;
-  const seen = new Set<number>();
+  const visits = new Map<number, number[]>();
   const found = new Set<RingFault>();
   for (let i = 0; i < n; i++) {
-    if (seen.has(x[i] * 100_003 + y[i])) found.add("repeatedPoint");
-    seen.add(x[i] * 100_003 + y[i]);
+    const k = x[i] * 100_003 + y[i];
+    const list = visits.get(k);
+    if (list) {
+      found.add("repeatedPoint");
+      list.push(i);
+    } else visits.set(k, [i]);
   }
-  if (seen.size < 3) return ["tooFew"];
+  if (visits.size < 3) return ["tooFew"];
   let area2 = 0;
   for (let i = 0; i < n; i++) {
     const a = (i + n - 1) % n, c = (i + 1) % n;
@@ -158,8 +209,13 @@ export function ringFaults(ring: number[][]): RingFault[] {
     else if (cross(x[a], y[a], x[i], y[i], x[c], y[c]) === 0 && (x[i] - x[a]) * (x[c] - x[i]) + (y[i] - y[a]) * (y[c] - y[i]) < 0) found.add("retrace");
   }
   if (area2 === 0) found.add("zeroArea");
+  for (const list of visits.values()) {
+    for (let p = 0; p < list.length && !found.has("crossing"); p++) {
+      for (let q = p + 1; q < list.length; q++) if (interleaved(x, y, list[p], list[q])) found.add("crossing");
+    }
+  }
   edgeFaults(x, y, found);
-  const order: RingFault[] = ["tooFew", "zeroArea", "duplicate", "spike", "retrace", "repeatedPoint", "crossing", "overlap"];
+  const order: RingFault[] = ["tooFew", "zeroArea", "duplicate", "spike", "retrace", "repeatedPoint", "crossing", "touch", "overlap"];
   return order.filter(k => found.has(k));
 }
 
