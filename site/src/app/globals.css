@@ -1,18 +1,80 @@
-/* Plain defaults until the game's own look arrives. Fonts are the reader's own: nothing is loaded from another host. */
+/* The site's page: its colours, the page's own content, and the foot line under it (src/app/layout.tsx).
+   Fonts are the reader's own: nothing is loaded from another host.
+   --paper and --ink start as the default palette's (Ink and wash); the round sets them to the palette picked.
+   --soft, --line, --accent and --card are the prototype's (~/Globeyear/prototype/index.html), --soft darkened a little
+   so small grey text reads at 4.5 to 1 on either palette's paper. */
+:root {
+  --paper: #ece7dc;
+  --ink: #2f3540;
+  --soft: #5f5246;
+  --line: #d7c9aa;
+  --accent: #8a4b2f;
+  --card: #fffaf0;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+html {
+  /* no pull-to-refresh or bounce from a drag that reaches the page */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-main {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.site {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Small, so it costs the globe as little height as it can: 32 px, plus the iPhone's home bar. Its link's tap area is
+   44 px tall: it reaches up through the line's own padding into the 12 px the round's bar leaves under its controls,
+   and no further, so it never takes a tap meant for Guess. */
+.foot {
+  flex: none;
+  margin: 0;
+  padding: 7px 12px calc(7px + env(safe-area-inset-bottom));
+  color: var(--soft);
+  font: 12px/18px system-ui, sans-serif;
+  text-align: center;
+}
+
+.foot a {
+  display: inline-block;
+  padding: 19px 10px 7px;
+  margin: -19px -10px -7px;
+  color: inherit;
+}
+
+/* A page that is one screen (the round, which carries data-one-screen) fixes the body to the visible screen: nothing
+   scrolls, and the round takes all the height the foot line leaves. --vv-height and --vv-top are set only while iOS's
+   on-screen keyboard is up (src/components/Round.tsx). */
+body:has([data-one-screen]) {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--vv-top, 0px);
+  height: var(--vv-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+
+body:has([data-one-screen]) .site {
+  flex: 1 1 0;
+  min-height: 0;
 }

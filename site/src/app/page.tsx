@@ -1,8 +1,7 @@
+// The home page: today's daily puzzle. The page itself is the same static HTML for everyone and holds no puzzle; the
+// round asks the API for the day's puzzle once it runs in the player's browser, for the player's own local date.
+import { Round } from "@/components/Round";
+
 export default function Home() {
-  return (
-    <main>
-      <h1>Globeyear</h1>
-      <p>The game is being built: a daily world map, and you guess its year.</p>
-    </main>
-  );
+  return <Round kind="daily" />;
 }
