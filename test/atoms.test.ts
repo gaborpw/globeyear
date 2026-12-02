@@ -92,6 +92,46 @@ test("a country with no NAME falls back to ADMIN, then to its code", () => {
   expect(names).toEqual(["Adminland", "DDD"]);
 });
 
+describe("a shared iso code names none of its provinces", () => {
+  const countries = (...codes: string[]): FeatureCollection => ({
+    type: "FeatureCollection",
+    features: codes.map((c) => ({ type: "Feature" as const, properties: { ADM0_A3: c, NAME: c }, geometry: square })),
+  });
+  const prov = (parent: string, iso: string, adm1: string) => ({ adm0_a3: parent, iso_3166_2: iso, adm1_code: adm1, name: adm1 });
+  const ids = (a0: FeatureCollection, a1: FeatureCollection, split: string[]) =>
+    buildAtoms(a0, a1, split).atoms.filter((a) => a.id.startsWith("A1:")).map((a) => a.id).sort();
+
+  test("two provinces with one iso both use adm1_code", () => {
+    const a1 = provinces(prov("BBB", "BB-1", "BBB-10"), prov("BBB", "BB-1", "BBB-11"));
+    expect(ids(countries("BBB"), a1, ["BBB"])).toEqual(["A1:BBB:BBB-10", "A1:BBB:BBB-11"]);
+  });
+
+  test("the order of the provinces does not matter", () => {
+    const a1 = provinces(prov("BBB", "BB-1", "BBB-11"), prov("BBB", "BB-1", "BBB-10"));
+    expect(ids(countries("BBB"), a1, ["BBB"])).toEqual(["A1:BBB:BBB-10", "A1:BBB:BBB-11"]);
+  });
+
+  test("a province with its own iso keeps it beside a shared pair", () => {
+    const a1 = provinces(prov("BBB", "BB-1", "BBB-10"), prov("BBB", "BB-1", "BBB-11"), prov("BBB", "BB-2", "BBB-12"));
+    expect(ids(countries("BBB"), a1, ["BBB"])).toEqual(["A1:BBB:BB-2", "A1:BBB:BBB-10", "A1:BBB:BBB-11"]);
+  });
+
+  test("sharing is per country", () => {
+    const a1 = provinces(prov("BBB", "XX-1", "BBB-10"), prov("CCC", "XX-1", "CCC-10"));
+    expect(ids(countries("BBB", "CCC"), a1, ["BBB", "CCC"])).toEqual(["A1:BBB:XX-1", "A1:CCC:XX-1"]);
+  });
+
+  test("the very same province twice is still a duplicate", () => {
+    const a1 = provinces(prov("BBB", "BB-1", "BBB-10"), prov("BBB", "BB-1", "BBB-10"));
+    expect(() => buildAtoms(countries("BBB"), a1, ["BBB"])).toThrow(/A1:BBB:BB-1/);
+  });
+
+  test("two shared-iso provinces whose adm1_codes clean to one text are an error", () => {
+    const a1 = provinces(prov("BBB", "BB-1", "BBB+10"), prov("BBB", "BB-1", "BBB10?"));
+    expect(() => buildAtoms(countries("BBB"), a1, ["BBB"])).toThrow(/A1:BBB:BBB10/);
+  });
+});
+
 test("a ring wound the other way gets the same small area, not the rest of the globe", () => {
   const ccw = admin0.features[0]!;
   const ring = (ccw.geometry as { coordinates: number[][][] }).coordinates[0]!;

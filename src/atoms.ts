@@ -6,7 +6,7 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 export type Atom = { id: string; name: string; parent: string; areaKm2: number };
 
 const EARTH_RADIUS_KM = 6371.0088;
-// Province codes we trust as ids; anything else (Natural Earth has odd ones for China and Russia) falls back to adm1_code with the punctuation removed.
+// Province codes we trust as ids; anything else (Natural Earth has odd ones for China and Russia) falls back to adm1_code with the punctuation removed (so does an iso code shared by different provinces of one country, see buildAtoms).
 const CLEAN_ISO = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
 
 /** What an atom id looks like: one shared definition for the builder's output and anything that checks it. */
