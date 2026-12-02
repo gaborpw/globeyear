@@ -33,6 +33,9 @@ export const SIMPLIFY_PERCENT = 8;
  */
 export const QUANTIZATION = 1e4;
 
+/** The most land a group or atom may lose to simplification without stopping the build. */
+export const MIN_LOST_KM2 = 50;
+
 export type Group = { polity: string | null; name: string | null; ruler: string | null; atoms: string[] };
 export type Compiled = {
   id: string;
@@ -40,7 +43,7 @@ export type Compiled = {
   play: unknown;
   reveal: { names: Array<{ name: string | null; ruler: string | null }> };
   groups: Group[];
-  leftOut: Array<{ name: string | null; km2: number }>;
+  leftOut: Array<{ name: string | null; km2: number; atoms: string[] }>;
 };
 type Shape = { type: string; arcs?: unknown; properties?: Record<string, unknown> | null };
 export type Tuning = { percent: number; quantization: number };
@@ -117,8 +120,15 @@ export async function prepare(
   const geometryOf: Layer["geometryOf"] = new Map();
   const named = simplified.objects[Object.keys(simplified.objects)[0]];
   for (const g of named.geometries!) {
-    const hasShape = g.type !== "null" && g.arcs !== undefined && JSON.stringify(g.arcs) !== "[]";
+    // A geometry can keep arcs and still merge to nothing (its ring collapsed to under four points), so shape means a non-empty merge.
+    const hasShape = g.type !== "null" && g.arcs !== undefined && merge(simplified, [g]).coordinates.length > 0;
     if (hasShape) geometryOf.set(String(g.properties?.id), g);
+  }
+  // An atom that lost its whole shape is dropped from its group without a word, so only a negligible one may: nothing a player could see vanishes silently.
+  for (const a of atoms) {
+    if (!geometryOf.has(a.id) && a.areaKm2 >= MIN_LOST_KM2) {
+      throw new Error(`atom ${a.id} (${Math.round(a.areaKm2)} km2) has no shape after simplification`);
+    }
   }
   return { atoms, periods, unclaimed: new Set(unclaimed), simplified, geometryOf, colours, principal: principalAtoms(periods, atoms), quantization: tuning.quantization };
 }
@@ -161,7 +171,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
       const parts = g.atoms.map(a => layer.geometryOf.get(a)).filter((x): x is NonNullable<typeof x> => x !== undefined);
       const merged = parts.length > 0 ? merge(layer.simplified, parts) : undefined;
       if (!merged || merged.coordinates.length === 0) {
-        leftOut.push({ name: g.name, km2: g.km2 });
+        leftOut.push({ name: g.name, km2: g.km2, atoms: g.atoms });
         continue;
       }
       kept.push(g);
@@ -185,7 +195,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
     }
     // Remove the collapsed groups and build again; each pass strictly shrinks the list, so this ends.
     groups = kept.filter((g, i) => {
-      if (empty[i]) leftOut.push({ name: g.name, km2: g.km2 });
+      if (empty[i]) leftOut.push({ name: g.name, km2: g.km2, atoms: g.atoms });
       return !empty[i];
     });
   }
@@ -222,7 +232,7 @@ export async function buildAll(outDir: string): Promise<{ maps: number; spans: n
     if (bytes >= MAX_PLAY_BYTES) throw new Error(`play file ${id} is ${bytes} bytes, over ${MAX_PLAY_BYTES}`);
     largestPlayBytes = Math.max(largestPlayBytes, bytes);
     for (const l of out.leftOut) {
-      if (l.km2 >= 50) throw new Error(`map ${id}: ${l.name} (${Math.round(l.km2)} km2) lost its whole shape at this resolution`);
+      if (l.km2 >= MIN_LOST_KM2) throw new Error(`map ${id}: ${l.name} (${Math.round(l.km2)} km2) lost its whole shape at this resolution`);
       const line = `${l.name ?? "unclaimed"} (${l.km2.toFixed(2)} km2)`;
       if (!leftOut.includes(line)) leftOut.push(line);
     }

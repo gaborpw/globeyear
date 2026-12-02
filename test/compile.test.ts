@@ -74,6 +74,7 @@ describe("a small world", () => {
     expect(geometries[colony].properties!.c).toBe(geometries[aland].properties!.c);
     expect(geometries[aland].properties!.c).not.toBe(geometries[cland].properties!.c);
     expect(JSON.stringify(out.play)).not.toMatch(/name|year|start|end|polity|A0:|A1:/i);
+    expectNothingElse(topology);
     expect(out.groups).toHaveLength(4);
     const all = out.groups.flatMap(g => g.atoms).sort();
     expect(all).toEqual(["A0:AAA", "A0:BBB", "A0:CCC", "A0:UUU"]);
@@ -91,6 +92,28 @@ test("an atom with no holder that is not unclaimed is an error", async () => {
   const layer = await prepare(smallGeo, smallAtoms, smallPeriods, [], 1945, 1950);
   expect(() => compileMap("m0123456789ab", 1950, layer)).toThrow(/A0:UUU.*1950/);
 });
+
+test("an atom of 50 km2 or more with no shape after simplification stops the build", async () => {
+  // A ring of three collinear points has no area, so mapshaper drops it; the atom list says it is 5000 km2, so it must not vanish silently.
+  const flat: Feature = { type: "Feature", properties: { id: "A0:TIN", name: "TIN", parent: "TIN" }, geometry: { type: "Polygon", coordinates: [[[40, 0], [41, 0], [42, 0], [40, 0]]] } };
+  const geo: FeatureCollection = { type: "FeatureCollection", features: [square("AAA", 0), flat] };
+  const atoms: Atom[] = [{ id: "A0:AAA", name: "AAA", parent: "AAA", areaKm2: 1_000_000 }, { id: "A0:TIN", name: "TIN", parent: "TIN", areaKm2: 5000 }];
+  await expect(prepare(geo, atoms, [], [], 1945, 1950)).rejects.toThrow(/A0:TIN.*5000 km2/);
+  const tiny = atoms.map(a => (a.id === "A0:TIN" ? { ...a, areaKm2: 0.5 } : a));
+  const layer = await prepare(geo, tiny, [], [], 1945, 1950);
+  expect(layer.geometryOf.has("A0:TIN")).toBe(false);
+});
+
+const KEYS = ["arcs", "bbox", "objects", "transform", "type"];
+/** Everything a play file may hold: a topology with one object `w` of geometries that carry only type, arcs and the colour and flag. */
+function expectNothingElse(play: Topology) {
+  expect(Object.keys(play).sort()).toEqual(KEYS);
+  expect(Object.keys(play.objects)).toEqual(["w"]);
+  expect(Object.keys(play.objects.w).sort()).toEqual(["geometries", "type"]);
+  const geometries = play.objects.w.geometries!;
+  expect(geometries.length).toBeGreaterThan(0);
+  for (const g of geometries) expect(Object.keys(g).sort()).toEqual(["arcs", "properties", "type"]);
+}
 
 describe.skipIf(!hasSources())("the real build", () => {
   let dir: string;
@@ -139,6 +162,7 @@ describe.skipIf(!hasSources())("the real build", () => {
     for (const id of ids) {
       const text = await readFile(join(dir, "maps", `${id}.play.json`), "utf8");
       expect(text).not.toMatch(/name|year|start|end|polity|A0:|A1:/i);
+      expectNothingElse(JSON.parse(text));
       const geometries = geometriesOf(JSON.parse(text));
       expect(geometries.length).toBeGreaterThan(0);
       let unclaimed = 0;
@@ -222,14 +246,17 @@ describe.skipIf(!hasSources())("the real build", () => {
       const pick = [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]];
       expect(pick.length).toBe(3);
       for (const id of pick) {
+        const first = id === pick[0] || id === pick[2];
         const out = compileMap(id, years.get(id)!, layer);
         const geometries = (out.play as Topology).objects.w.geometries!;
         const holderOf = new Map(out.groups.map((g, i) => [i, g]));
         const world = worldAt(realPeriods(), `${years.get(id)!}-12-31`);
         let checked = 0;
+        let pairs = 0;
         neighbors(geometries).forEach((list, i) => {
           for (const j of list) {
             if (j === i) continue; // a shape that touches itself (an arc used twice) is not its own neighbour
+            if (i < j) pairs++;
             const a = geometries[i].properties as { c: number };
             const b = geometries[j].properties as { c: number };
             if (a.c !== b.c) continue;
@@ -241,25 +268,31 @@ describe.skipIf(!hasSources())("the real build", () => {
           }
         });
         expect(geometries.length).toBeGreaterThan(0);
-        expect(checked).toBeGreaterThanOrEqual(0);
+        expect(pairs, `neighbouring pairs on ${id}`).toBeGreaterThan(0);
+        // The earliest map has colonies of one ruler touching each other, and the latest has Hong Kong touching China, so equal-colour pairs exist there.
+        if (first) expect(checked, `equal-colour pairs compared on ${id}`).toBeGreaterThan(0);
       }
     });
 
     test("every atom of the year is in exactly one group, or is reported left out", () => {
       const years = yearOfMap(spans);
       expect(ids.length).toBeGreaterThan(0);
-      const everyAtom = realAtoms().map(a => a.id).sort();
-      for (const id of [ids[0], ids[ids.length - 1]]) {
+      const unclaimed = new Set(unclaimedIds());
+      const everyAtom = realAtoms().map(a => a.id);
+      for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
         const out = compileMap(id, years.get(id)!, layer);
-        const grouped = out.groups.flatMap(g => g.atoms);
-        expect(new Set(grouped).size).toBe(grouped.length);
         const world = worldAt(realPeriods(), `${years.get(id)!}-12-31`);
-        const expected = everyAtom.filter(a => world.has(a) || unclaimedIds().includes(a));
-        // Atoms of a group left out at this resolution are in no geometry, so they are the only ones allowed to be missing.
-        expect(out.groups.length + out.leftOut.length).toBeGreaterThan(0);
-        expect(grouped.length).toBeLessThanOrEqual(expected.length);
-        expect(grouped.every(a => expected.includes(a))).toBe(true);
+        const expected = everyAtom.filter(a => world.has(a) || unclaimed.has(a)).sort();
+        const accounted = [...out.groups.flatMap(g => g.atoms), ...out.leftOut.flatMap(l => l.atoms)].sort();
+        expect(expected.length).toBeGreaterThan(0);
+        expect(new Set(accounted).size, `an atom twice on ${id}`).toBe(accounted.length);
+        expect(accounted, `atoms of ${id}`).toEqual(expected);
       }
+    });
+
+    test("the atoms with no simplified shape are none", () => {
+      const lost = realAtoms().filter(a => !layer.geometryOf.has(a.id)).map(a => `${a.id} ${a.areaKm2.toFixed(2)}`);
+      expect(lost).toEqual([]);
     });
 
     test("nothing a player could see is left out", () => {
