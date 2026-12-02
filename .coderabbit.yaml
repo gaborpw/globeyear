@@ -1,0 +1,123 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit's settings for this repository. It reviews each pull request
+# once, when it opens, and only comments: it never commits. A finding is a
+# claim to check against the code before anything changes, not an order.
+# Every key below is one CodeRabbit's schema (above) defines; it was checked
+# against that schema on 2026-12-02.
+
+language: en-GB
+# The schema caps this at 250 characters.
+tone_instructions: "Plain words, short sentences, no praise or emoji. Start each comment with Must fix, Minor or Old problem (a bug this pull request did not add), and name the file, the line and the input that makes it fail."
+
+reviews:
+  # chill is CodeRabbit's default: balanced, not nitpicky.
+  profile: chill
+  # The description is written by whoever opened the pull request, so
+  # CodeRabbit keeps its summary to its own comment.
+  high_level_summary: false
+  sequence_diagrams: false
+  suggested_reviewers: false
+  related_issues: false
+  related_prs: false
+  in_progress_fortune: false
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    # One review when the pull request opens, not one per push: a review of
+    # every fix push starts a loop. Ask for another with "@coderabbitai review".
+    auto_incremental_review: false
+    ignore_usernames:
+      - "dependabot[bot]"
+  # Generated or downloaded files: nothing in them is written by hand.
+  path_filters:
+    - "!**/package-lock.json"
+    - "!dist/**"
+    - "!sources/**"
+  # The rules each part of the repository is held to, so they are checked
+  # even on a small diff. docs/conventions.md has the table's rules in full.
+  path_instructions:
+    - path: "data/periods.csv"
+      instructions: >-
+        A hand-researched table: each row says who held which land from
+        when to when, and cites the page its date came from. Do not judge a
+        date from memory or suggest a different one. Do check the rules in
+        docs/conventions.md: every source is an https address and never
+        Wikipedia, Wikidata or Wikimedia; a row that starts 1945-01-01 for
+        something older has a note beginning "floor;"; an inference says
+        "inferred;"; a note states facts, not how the row was written. A
+        changed row should come with a fact test under test/facts/.
+    - path: "src/compile*.ts"
+      instructions: >-
+        A play file holds shapes, a colour number c and a flag d, and
+        nothing else: no name, year, id or source id may reach it, in its
+        contents or its file name. Shapes are simplified once and every map
+        is merged from that one layer. Land a player could see must never
+        lose its shape without the build stopping. Building twice gives the
+        same bytes: no clock, no randomness, no reliance on object or
+        directory order.
+    - path: "src/lattice.ts"
+      instructions: >-
+        Every shape sits on a fixed grid shifted half a cell, and every
+        ring must be simple. Ring checks use whole-number grid indexes
+        only: flag any comparison of floating-point degrees, and any change
+        that could let a coordinate land exactly on latitude 0 or 90 or
+        longitude 0, 90 or 180.
+    - path: "src/periods.ts"
+      instructions: >-
+        The loader refuses malformed input instead of repairing it, and an
+        error names the line and field but never echoes a row's content.
+    - path: "scripts/fetch-sources.ts"
+      instructions: >-
+        It writes only inside sources/, fetches only https addresses, and
+        trusts a file only after its SHA-256 matches the manifest. A new
+        source is pinned to a commit or a release, never a branch.
+    - path: "test/**"
+      instructions: >-
+        Tests that read the real source files sit in a describe.skipIf
+        block and read or build only inside beforeAll or a test, never in
+        the describe body (Vitest runs a skipped suite's body). A test must
+        be able to fail: flag a loop over a list that may be empty and an
+        assertion that is true for any implementation.
+    - path: ".github/workflows/**"
+      instructions: >-
+        No ${{ }} expression inside a run: block; untrusted values reach
+        the shell through env: and are quoted. Actions are pinned to a full
+        commit with the version in a comment. Only the release job holds a
+        write token, and it checks nothing out and runs no npm. A new job
+        or schedule says in a comment what it costs in Actions minutes.
+  # Every change reaches a branch through a person or a Claude session,
+  # never through CodeRabbit committing on its own.
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+  tools:
+    # Prose suggestions on the docs are style the files already use.
+    languagetool:
+      enabled: false
+    markdownlint:
+      enabled: false
+
+chat:
+  # Replies only when mentioned, so answering its threads doesn't start a
+  # back-and-forth on every reply.
+  auto_reply: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "docs/conventions.md"
+      - "README.md"
