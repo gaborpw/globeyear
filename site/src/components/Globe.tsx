@@ -134,7 +134,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
         if (source?.type === "touchmove" && source.touches.length === 1) {
           const touch = source.touches[0], at = pointer(touch, canvas);
           if (!pinchTurn || pinchTurn.id !== touch.identifier) pinchTurn = { id: touch.identifier, turn: startTurn(state.view, at) };
-          else state.view = { ...state.view, ...turnTo(pinchTurn.turn, at) };
+          else state.view = { ...state.view, ...turnTo(pinchTurn.turn, at, state.view) };
         } else pinchTurn = null;
         state.redraw();
       })
@@ -155,7 +155,8 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
       .on("drag", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {
         if (!turn) return;
         moved += Math.abs(event.dx) + Math.abs(event.dy);
-        state.view = { ...state.view, ...turnTo(turn, [event.x, event.y]) };
+        // the view as it is now: a wheel zoom during the drag has changed its radius
+        state.view = { ...state.view, ...turnTo(turn, [event.x, event.y], state.view) };
         state.redraw();
       })
       .on("end", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {

@@ -26,5 +26,8 @@ test("the newest map is the one whose span ends last, given as its play file and
   const sent = JSON.stringify(newest);
   expect(sent).not.toMatch(/m[0-9a-f]{12}/);
   expect(Object.keys(newest).sort()).toEqual(["map", "names"]);
-  expect(JSON.stringify(newest.names)).not.toMatch(/19[45]\d|1960|year|span|clue/i);
+  // the play file and the names carry no span or clues: checked by key, so a real name such as "Spanish Sahara" passes
+  expect(newest.map).not.toMatch(/startYear|endYear|"clues"/);
+  expect(newest.names.length).toBeGreaterThan(0);
+  for (const n of newest.names) expect(Object.keys(n).sort()).toEqual(["name", "ruler"]);
 });

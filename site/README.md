@@ -99,9 +99,11 @@ and only once the new files are checked, so a failed run leaves the old data in 
 - `npm run db:migrate`: applies the migrations in `drizzle/` to the database in `DATABASE_URL` (read from `.env` if
   there is one; real environment variables win).
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
-  `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` (outside CI, the
-  local one from `docker-compose.yml`, so start it first), then start the production build on port 3100, with the
-  development pages on.
+  `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
+  environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local
+  one from `docker-compose.yml`, so start it first. Then they start the production build on port 3100, with the
+  development pages on. A server already running on port 3100 is reused instead; if it was started without
+  `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 

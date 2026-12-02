@@ -1,12 +1,14 @@
 // Country names on the globe, set like a printed globe: the prototype's label code (~/Globeyear/prototype/index.html,
-// LABEL to chord), typed, with its rules and numbers unchanged, plus one rule of Peter's (scaledFont).
+// LABEL to chord), typed, with its rules and numbers unchanged, plus one rule of Peter's (scaledFont) and, after
+// review, a light halo (nameColours in palette.ts), a place kept only inside the shape as d3 draws it, a size that
+// only rounds up to the floor no longer taken as fitting, and a full name too wide at the rim trying its short form.
 //
 // labelsFor works out everything costly once per map: each name's texts and their widths, and up to three places
 // inside its land with how much room each has. drawLabels runs every frame and only projects, multiplies and compares:
 // near side only, biggest country first, no two names overlapping, a name fading out at the rim.
-import { geoArea } from "d3-geo";
-import type { Position } from "geojson";
-import { colourFor, mix } from "../../game/palette";
+import { geoArea, geoContains } from "d3-geo";
+import type { Polygon, Position } from "geojson";
+import { nameColours } from "../../game/palette";
 import type { Palette } from "../../game/palette";
 import type { Shape } from "./draw";
 import { projectionFor, radiusOf, rimOf, unit, wrap } from "./view";
@@ -243,8 +245,21 @@ type TurnSpot = { u: number; lat: number; theta: number; room: number; tall: num
 function anchorsFor(rings: Position[][], layouts: Layout[], want: number): Place[] {
   const flat = flatten(rings);
   if (!flat) return [];
+  // The scan treats each edge as straight in longitude and latitude, but d3 draws it as a great circle, which bows
+  // towards the pole: on a long edge far from the equator the two part ways (a box from 15 W to 15 E along 60 N is
+  // drawn through 60.86 N at 0 E). So a place is kept only where the part, as drawn, really holds it. The test is
+  // costly, so it is made only for a place about to be chosen (and remembered), not for every place found.
+  const part: Polygon = { type: "Polygon", coordinates: rings };
+  const inside = (u: number, lat: number) => geoContains(part, [wrap(flat.x0 + u), lat]);
+  const checked = new Map<Spot, boolean>();
+  const holds = (s: Spot) => {
+    let ok = checked.get(s);
+    if (ok === undefined) checked.set(s, (ok = inside(s.u, s.lat)));
+    return ok;
+  };
   const spots = spotsIn(flat), c = centroidOf(flat);
-  const home = c && centred(flat, c[0], c[1]);   // null when the centroid is not on the land (a crescent)
+  const found = c && centred(flat, c[0], c[1]);   // null when the centroid is not on the land (a crescent)
+  const home = found && holds(found) ? found : null;
   if (home) spots.push(home);
   if (!spots.length) return [];
   for (const s of spots) s.score = fitOf(s, layouts);
@@ -254,19 +269,22 @@ function anchorsFor(rings: Position[][], layouts: Layout[], want: number): Place
     spots.forEach((s, k) => {
       if (k % step !== 0 && s !== home) return;
       const t = turnAt(flat, s, layouts), turned = t ? fitOf(t, layouts) : 0;
-      if (t && turned > 1.3 * s.score && t.room >= LABEL.long * t.wide) { s.turn = t; s.score = turned; }
+      if (t && turned > 1.3 * s.score && t.room >= LABEL.long * t.wide && inside(t.u, t.lat)) { s.turn = t; s.score = turned; }
     });
   }
   spots.sort((a, b) => b.score - a.score);
-  const chosen = [home && spots[0].score <= LABEL.margin * home.score ? home : spots[0]], far = Math.cos(LABEL.spread * RAD);
+  const top = spots.find(holds);   // the best place that the part as drawn holds
+  if (!top) return [];
+  const chosen = [home && top.score <= LABEL.margin * home.score ? home : top], far = Math.cos(LABEL.spread * RAD);
   // another place must hold the name at about a third of the size of the first, or of what the area asks for, whichever
   // is less: it is only used when the first is near the rim or out of view, where a smaller name beats none
   const enough = 0.35 * Math.min(chosen[0].score, want), pool = spots.filter((s) => s.score >= enough);
   const near = (s: Spot) => Math.max(...chosen.map((o) => dot(o.vec, s.vec)));
   while (chosen.length < 3) {   // each extra place is the one farthest from those already chosen, so they reach the ends
     let next: Spot | null = null, closest = far;
-    for (const s of pool) { const d = near(s); if (d <= closest) { closest = d; next = s; } }
+    for (const s of pool) { if (checked.get(s) === false) continue; const d = near(s); if (d <= closest) { closest = d; next = s; } }
     if (!next) break;
+    if (!holds(next)) continue;   // not on the part as drawn: look again without it
     chosen.push(next);
   }
   const at = (u: number, lat: number): [number, number] => [wrap(flat.x0 + u), lat];
@@ -484,20 +502,26 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
     };
     const ways: Setting[] = [];
     l.anchors.forEach((a, i) => {
-      const options = optionsAt(l, a, want, r, facing, floor, sized), o = options[0];
-      if (!o) return;
-      // near the rim a big name shrinks smoothly, half a pixel at a time, rather than running off the edge (a big
-      // country seen close up); only at the smallest size does it fade out
-      let s = at(o, i);
-      if ((!s || s.far > LABEL.fade[0]) && o.font > floor) {   // the biggest half-pixel size that stays clear of the fade
-        let lo = floor * 2, hi = o.font * 2 - 1, best = at(o, i, floor);
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1, t = at(o, i, mid / 2);
-          if (t && t.far <= LABEL.fade[0]) { best = t; lo = mid + 1; } else hi = mid - 1;
+      const options = optionsAt(l, a, want, r, facing, floor, sized), first = options[0];
+      if (!first) return;
+      // the best option, set the same way (level or turned, inside or running over) in its full form, then its short
+      // form: a full name that lies wholly past the rim even at the floor size gives way to its short form, which is
+      // narrower, and the place is given up only when neither shows
+      for (const o of options) {
+        if (o.turned !== first.turned || o.spill !== first.spill) continue;
+        // near the rim a big name shrinks smoothly, half a pixel at a time, rather than running off the edge (a big
+        // country seen close up); only at the smallest size does it fade out
+        let s = at(o, i);
+        if ((!s || s.far > LABEL.fade[0]) && o.font > floor) {   // the biggest half-pixel size that stays clear of the fade
+          let lo = floor * 2, hi = o.font * 2 - 1, best = at(o, i, floor);
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1, t = at(o, i, mid / 2);
+            if (t && t.far <= LABEL.fade[0]) { best = t; lo = mid + 1; } else hi = mid - 1;
+          }
+          s = best || s;
         }
-        s = best || s;
+        if (s) { s.options = options; ways.push(s); break; }
       }
-      if (s) { s.options = options; ways.push(s); }
     });
     // a place that takes the name inside its land, level and in full, beats one that needs it to run over, turned or
     // shortened; among equals, the place farthest from the rim, except that the one used last frame keeps the name
@@ -553,7 +577,11 @@ function optionsAt(l: Label, a: Place, want: number, r: number, facing: Vec3, fl
             const f = Math.min(want, r * Math.min(g.room / option.w1, g.tall / option.h1));
             if (f > font + 0.5) { lay = option; font = f; }
           }
-          font = Math.round(sized(font) * 2) / 2;
+          // set in half pixels; but a name whose own fit is under the floor does not fit inside its land, even when
+          // its size rounds up to the floor (6.8 px to 7 px): it is left to the running-over options, as there
+          const fit = sized(font);
+          font = Math.round(fit * 2) / 2;
+          if (fit < floor) lay = null;
         }
         if (lay && font >= floor) out.push({ g, vi, lay, font, spill, rank, turned: g !== a });
       }
@@ -604,9 +632,12 @@ function overlaps(p: Box, q: Box): boolean {
   return true;
 }
 
-/** One name, centred on its place: ink letters inside a thin halo of the colour underneath, and a colony's ruler under it. */
+/**
+ * One name, centred on its place: ink letters inside a thin halo, a pale tint of the land underneath (nameColours), and
+ * a colony's ruler under it.
+ */
 function setName(ctx: CanvasRenderingContext2D, l: Label, s: Setting, tagged: boolean, alpha: number, palette: Palette): void {
-  const under = colourFor(palette, l.feature.properties.c, l.feature.properties.d), { lay, font } = s;
+  const colours = nameColours(palette, l.feature.properties.c, l.feature.properties.d, l.dependent), { lay, font } = s;
   const n = lay.rows.length, t = font * LABEL.tag;
   const lift = tagged ? LABEL.leading * t * 0.6 : 0;   // the name moves up so name and tag together sit centred
   const last = -lift + font * (0.35 + (LABEL.leading * (n - 1)) / 2);
@@ -614,8 +645,8 @@ function setName(ctx: CanvasRenderingContext2D, l: Label, s: Setting, tagged: bo
   ctx.translate(s.x, s.y);
   ctx.rotate(s.angle * RAD);
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = l.dependent ? mix(palette.ink, under, 0.3) : palette.ink;   // a territory's name a touch lighter than a country's
-  ctx.strokeStyle = under;
+  ctx.fillStyle = colours.ink;   // a territory's name a touch lighter than a country's
+  ctx.strokeStyle = colours.halo;
   ctx.lineWidth = haloOf(font);
   ctx.lineJoin = "round";
   // all the halos first, then all the letters, so no halo covers a letter next to it

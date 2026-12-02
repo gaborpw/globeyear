@@ -2,20 +2,8 @@
 import { describe, expect, test } from "vitest";
 import { DEFAULT_PALETTE, PALETTES, PALETTE_KEY, PALETTE_LABELS, colourFor, loadPalette, mix, savePalette } from "../src/game/palette";
 import type { PaletteName } from "../src/game/palette";
-
-/** WCAG 2 relative luminance of a #rrggbb colour. */
-function luminance(hex: string): number {
-  const channel = (i: number) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-/** WCAG 2 contrast ratio of two colours, 1 to 21. */
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (hi + 0.05) / (lo + 0.05);
-}
+import { drawLabels, labelsFor } from "../src/components/globe/labels";
+import { box, contrast, drawnNames, fixedMeasure, luminance, recordingContext, shape } from "./globe-fixtures";
 
 const NAMES = Object.keys(PALETTES) as PaletteName[];
 
@@ -68,17 +56,9 @@ describe("the palettes", () => {
     expect(new Set(land.map((c) => c.toLowerCase())).size).toBe(8);
   });
 
-  // The rule the plan asks for. The prototype's colours do not all meet it, and the task says not to change them but to
-  // report it, so this is marked as failing on purpose: it passes while at least one colour is under 3 to 1, and turns
-  // red (asking for `test.fails` to be dropped) once every colour meets the rule. The measured values are pinned in
-  // the next test.
-  test.fails("every land colour has a contrast of at least 3 to 1 against the ink (fails today: see the next test)", () => {
-    for (const name of NAMES) {
-      const { land, ink } = PALETTES[name];
-      for (const c of land) expect(contrast(c, ink), `${name} ${c}`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
+  // A record, not a rule: the prototype's land colours against the ink, which Peter keeps as they are. Ink on these
+  // fills alone would be under 3 to 1 for five colours in each palette, so a name is not set on the bare fill: it has
+  // a light halo (the next describe, which checks what is drawn).
   test("the measured contrast of each land colour against the ink, as the prototype has them", () => {
     const measured = Object.fromEntries(NAMES.map((name) => [name, PALETTES[name].land.map((c) => Number(contrast(c, PALETTES[name].ink).toFixed(2)))]));
     // Under 3 to 1: Ink and wash land 0, 1, 3, 4 and 5 (2.15 to 2.74); Old atlas land 0, 1, 3, 4 and 5 (2.40 to 2.90).
@@ -86,6 +66,27 @@ describe("the palettes", () => {
       "ink-and-wash": [2.32, 2.74, 4.23, 2.15, 2.34, 2.24, 3.17, 3.07],
       "old-atlas": [2.4, 2.9, 4.27, 2.4, 2.52, 2.61, 3.24, 3.28],
     });
+  });
+});
+
+// What a name is drawn in, as the canvas is asked to draw it: its letters' fill against its halo, the colour right
+// round every letter. WCAG 2's 4.5 to 1 for ordinary text, asked of every name: most are small, and the big ones
+// meet it too, though large text would need only 3 to 1.
+describe("a name reads on every land colour", () => {
+  const cases = NAMES.flatMap((name) => [{ name, d: 0 as const, kind: "a country" }, { name, d: 1 as const, kind: "a dependency, lighter and in italic" }]);
+  test.each(cases)("$name, $kind: letters and halo at least 4.5 to 1 on all eight land colours", ({ name, d }) => {
+    const palette = PALETTES[name];
+    for (let c = 0; c < palette.land.length; c++) {
+      const labels = labelsFor([shape([box(-5, -5, 5, 5)], c, d)], [{ name: "Landa", ruler: d ? "France" : null }], fixedMeasure);
+      const rec = recordingContext(400);
+      drawLabels(rec.ctx, labels, { lon: 0, lat: 0, zoom: 2, size: 400 }, palette);
+      const where = `${name} land ${c} (${palette.land[c]})${d ? " washed" : ""}`;
+      expect(drawnNames(rec.texts).map((n) => n.text), where).toEqual([d ? "Landa(Fr.)" : "LANDA"]);
+      expect(rec.halos.length, where).toBeGreaterThan(0);
+      for (const letter of rec.texts) for (const halo of rec.halos) {
+        expect(contrast(letter.style as string, halo.style as string), `${where}: ${letter.style} on ${halo.style}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
 

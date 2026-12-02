@@ -53,11 +53,32 @@ export function mix(hex: string, other: string, t: number): string {
 /**
  * A shape's fill: its land colour; a dependent territory's (d 1) washed 55% towards the paper, so it reads lighter
  * than the country that rules it; the neutral for unclaimed land (c 8) or anything else that is not one of the eight.
- * A name's halo uses the same colour as the land under it, so the two can never drift apart.
  */
 export function colourFor(palette: Palette, c: number, d: number): string {
   if (!Number.isInteger(c) || c < 0 || c >= palette.land.length) return palette.neutral;
   return d ? mix(palette.land[c], palette.paper, 0.55) : palette.land[c];
+}
+
+/**
+ * How far a name's halo is mixed from the land under it towards the paper. Peter keeps the prototype's land colours,
+ * and ink on five of the eight in each palette is under 3 to 1 (2.15 at worst), so the prototype's halo in the land's
+ * own colour added nothing. A halo of the land washed half way to the paper is a pale tint of that land, as a printed
+ * globe knocks out the colour round its lettering, not a white patch: the smallest step of 0.05 at which ink reaches
+ * 4.5 to 1 on all eight colours of both palettes (at least 5.10 in Ink and wash, 4.67 in Old atlas; 0.45 gives 4.37).
+ */
+export const HALO_TO_PAPER = 0.5;
+
+/**
+ * How far a dependent territory's italic name is mixed from the ink towards its land, so it reads a touch lighter than
+ * a country's. The prototype's 0.3 cannot reach 4.5 to 1 even on bare paper in Old atlas (4.37); 0.15 gives at least
+ * 4.93 on its halo.
+ */
+export const TERRITORY_INK = 0.15;
+
+/** The colours a name is set in on a shape: its letters, and the halo round them (see HALO_TO_PAPER). */
+export function nameColours(palette: Palette, c: number, d: number, dependent: boolean): { ink: string; halo: string } {
+  const under = colourFor(palette, c, d);
+  return { ink: dependent ? mix(palette.ink, under, TERRITORY_INK) : palette.ink, halo: mix(under, palette.paper, HALO_TO_PAPER) };
 }
 
 type Reader = { getItem(key: string): string | null };

@@ -68,6 +68,20 @@ test("a drag that starts off the disc turns the globe at the prototype's rate, a
   expect(next.lat).toBeCloseTo(0, 6);
 });
 
+test("a zoom during a drag turns the rest of the drag at the new radius", () => {
+  // the wheel can zoom while the mouse button is still down; the next step must use the view as it is now
+  const view: View = { lon: 0, lat: 0, zoom: 1, size };
+  const turn = startTurn(view, [2, 2]);
+  const zoomed: View = { ...view, zoom: 4 };
+  const next = turnTo(turn, [52, 2], zoomed);
+  expect(next.lon).toBeCloseTo(-50 * (180 / (Math.PI * radiusOf(zoomed))), 6);
+  // on the disc too: dragging from the middle keeps the gripped point under the finger at the new radius
+  const onDisc = startTurn(view, centre);
+  const to: [number, number] = [size / 2 + 60, size / 2];
+  const moved = projectionFor({ ...zoomed, ...turnTo(onDisc, to, zoomed) })([0, 0])!;
+  expect(moved[0]).toBeCloseTo(to[0], 0);
+});
+
 test("longitude stays between -180 and 180 however far the globe is turned", () => {
   let view: View = { lon: 170, lat: 0, zoom: 1, size };
   for (let i = 0; i < 20; i++) {

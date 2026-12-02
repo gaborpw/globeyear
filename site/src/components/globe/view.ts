@@ -87,9 +87,12 @@ const onDisc = (view: View, p: readonly [number, number]) => Math.hypot(p[0] - v
  *
  * A step that starts or ends off the disc, in a corner of the canvas, has no land to grip; it turns the globe at the
  * prototype's rate instead: a pixel of drag for a pixel of arc at the globe's middle.
+ *
+ * `now` is the view as it is at this step, when the caller has it: the wheel can zoom the globe while the button is
+ * still down, and the step must then use the new radius, not the one the drag started with.
  */
-export function turnTo(turn: Turn, point: readonly [number, number]): { lon: number; lat: number } {
-  const { view, last } = turn;
+export function turnTo(turn: Turn, point: readonly [number, number], now: View = turn.view): { lon: number; lat: number } {
+  const view = now, { last } = turn;
   let next: { lon: number; lat: number } | null = null;
   if (onDisc(view, last) && onDisc(view, point)) {
     const projection = projectionFor(view);

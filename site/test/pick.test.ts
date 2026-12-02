@@ -15,6 +15,7 @@ const size = 400;
 const over: View = { lon: -85, lat: 45, zoom: 1, size };
 
 test("the fixture's squares are small, so their rings go the right way round", () => {
+  expect(map.features).toHaveLength(2);   // so the loop below cannot pass on an empty list
   for (const f of map.features) expect(geoArea(f)).toBeLessThan(0.1);
 });
 

@@ -36,8 +36,10 @@ test("the round-view guard: a shape with a corner on the rim of a round view is 
   const land = fills.filter((f) => f.style === ink.land[0]);
   expect(land).toHaveLength(1);
   expect(land[0].area / disc).toBeLessThan(0.01);
-  // the sea is painted (inside the disc's clip) before the land
-  expect(fills.findIndex((f) => f.style === ink.sea)).toBeLessThan(fills.findIndex((f) => f.style === ink.land[0]));
+  // the sea is painted (inside the disc's clip) before the land; a missing sea would be index -1, so it must be found
+  const sea = fills.findIndex((f) => f.style === ink.sea);
+  expect(sea).toBeGreaterThanOrEqual(0);
+  expect(sea).toBeLessThan(fills.findIndex((f) => f.style === ink.land[0]));
 });
 
 test("drawing follows the device pixel ratio: a 2x canvas is drawn at twice the scale", () => {

@@ -12,6 +12,8 @@
 // results to that database, like any player would.
 // The globe's tests (e2e/globe.spec.ts) use the development page /dev/globe, which a production build serves only with
 // GLOBEYEAR_DEV_PAGES=1 (src/server/devpages.ts), so the server started here is given it. A deployed site never is.
+// A reused server never gets this environment, so e2e/global-setup.ts checks that it serves /dev/globe and otherwise
+// stops the run with a message to stop that server.
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
@@ -23,6 +25,7 @@ const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0
 
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

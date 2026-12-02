@@ -246,7 +246,7 @@ test.describe("the globe", () => {
     await expect(select).toHaveValue("ink-and-wash");
     const before = await pixelAt(page, 0.5, 0.5);
     expect(distance(before, hex(PALETTES["ink-and-wash"].sea))).toBeGreaterThan(30);   // land, not sea
-    let n = await frameCount(page);
+    const n = await frameCount(page);
     await select.selectOption({ label: "Old atlas" });
     await nextFrame(page, n);
     const after = await pixelAt(page, 0.5, 0.5);
@@ -256,10 +256,9 @@ test.describe("the globe", () => {
     await page.reload();
     await nextFrame(page, 0);
     await expect(page.getByLabel("Colours")).toHaveValue("old-atlas");
-    n = await frameCount(page);
-    // the first frame may come before the kept palette is read; the picture settles on the Old atlas one
+    // the first frame may come before the kept palette is read; the picture settles on the Old atlas one (a globe
+    // left in Ink and wash stays more than 10 away from it, so this fails)
     await expect.poll(async () => distance(await pixelAt(page, 0.5, 0.5), after)).toBeLessThan(3);
-    expect(n).toBeGreaterThan(0);
   });
 
   test("taking the globe off the page stops its drawing and removes its listeners and observer", async ({ page }) => {

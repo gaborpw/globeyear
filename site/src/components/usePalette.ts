@@ -12,7 +12,12 @@ let unkept: PaletteName | null = null;
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  const onStorage = (event: StorageEvent) => { if (event.key === PALETTE_KEY || event.key === null) listener(); };
+  // another tab saved a palette (or cleared storage): what it saved now wins over a choice this tab could not keep
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== PALETTE_KEY && event.key !== null) return;
+    unkept = null;
+    listener();
+  };
   window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
@@ -24,11 +29,16 @@ function current(): PaletteName {
   return unkept ?? loadPalette();
 }
 
+function choose(name: PaletteName): void {
+  unkept = savePalette(name) ? null : name;
+  for (const listener of listeners) listener();
+}
+
+/** The store behind usePalette, for its tests: subscribe as React does, read the palette, and pick one. */
+export const paletteStore = { subscribe, current, choose };
+
 export function usePalette(): [PaletteName, (name: PaletteName) => void] {
   const palette = useSyncExternalStore(subscribe, current, () => DEFAULT_PALETTE);
-  const setPalette = useCallback((name: PaletteName) => {
-    unkept = savePalette(name) ? null : name;
-    for (const listener of listeners) listener();
-  }, []);
+  const setPalette = useCallback((name: PaletteName) => choose(name), []);
   return [palette, setPalette];
 }

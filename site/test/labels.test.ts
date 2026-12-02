@@ -5,9 +5,9 @@ import { geoArea, geoContains } from "d3-geo";
 import { describe, expect, test } from "vitest";
 import { PALETTES } from "../src/game/palette";
 import { LABEL, REFERENCE_RADIUS, SHORT, drawLabels, labelsFor, scaledFont } from "../src/components/globe/labels";
-import type { Label, Names, Placed } from "../src/components/globe/labels";
+import type { Label, Names, Place, Placed } from "../src/components/globe/labels";
 import type { View } from "../src/components/globe/view";
-import { MARGIN, projectionFor, radiusOf } from "../src/components/globe/view";
+import { MARGIN, projectionFor, radiusOf, unit as unitOf } from "../src/components/globe/view";
 import { box, drawnNames, fixedMeasure, recordingContext, shape } from "./globe-fixtures";
 
 const ink = PALETTES["ink-and-wash"];
@@ -96,8 +96,24 @@ describe("labelsFor", () => {
 
   test("the big square's name is level; the strip's is turned along it", () => {
     const labels = fresh();
-    expect(labels.find((l) => l.index === BIG)!.anchors.every((a) => a.turn === null)).toBe(true);
+    const big = labels.find((l) => l.index === BIG)!.anchors;
+    expect(big.length).toBeGreaterThan(0);   // every() is true for an empty list
+    expect(big.every((a) => a.turn === null)).toBe(true);
     expect(labels.find((l) => l.index === STRIP)!.anchors.some((a) => a.turn !== null)).toBe(true);
+  });
+
+  test("a thin box near 60 degrees north gets anchors only where d3 draws it: its edges are great circles, which bow north", () => {
+    // From 15 W to 15 E the box's southern edge, drawn as a great circle, passes 60.86 N at 0 E, not 60 N; a place
+    // found on the flat map at about 60.6 N, 0 E is in the sea south of the drawn shape.
+    const thin = shape([box(-15, 60, 15, 61.2)], 0);
+    expect(geoArea(thin)).toBeLessThan(1);
+    expect(geoContains(thin, [0, 60.6])).toBe(false);
+    const [l] = labelsFor([thin], [{ name: "Norland", ruler: null }], fixedMeasure);
+    expect(l?.anchors.length).toBeGreaterThan(0);
+    for (const a of l.anchors) {
+      expect(geoContains(thin, a.lonlat), `anchor at ${a.lonlat}`).toBe(true);
+      if (a.turn) expect(geoContains(thin, a.turn.lonlat), `turned anchor at ${a.turn.lonlat}`).toBe(true);
+    }
   });
 
   test("a country is set in capitals; a dependency in its own case, with its ruler's short form as its tag", () => {
@@ -142,8 +158,10 @@ describe("drawLabels", () => {
   });
 
   test("names are drawn where the placements say, each letter inside its own box", () => {
-    for (const v of [view(-10, 15), view(30, 0, 2), view(-75, -5, 4)]) {
+    // each view is centred near one shape, whose name must be among those drawn, so the test cannot pass on no names
+    for (const [v, known] of [[view(-10, 15), BIG], [view(30, 0, 2), STRIP], [view(-75, -5, 4), COLONY]] as const) {
       const f = frame(fresh(), v);
+      expect(f.placed.map((p) => p.index), names[known].name!).toContain(known);
       expect(f.names).toHaveLength(f.placed.length);
       for (const p of f.placed) {
         const drawn = f.names.find((n) => Math.abs(n.x - p.x) < 1e-6 && Math.abs(n.y - p.y) < 1e-6)!;
@@ -207,15 +225,20 @@ describe("drawLabels", () => {
     const behind = frame(labels, view(170, -15, 1, size));   // the big square's middle is near the antipode
     expect(drew(behind, "NORTHERN")).toBe(false);
     expect(drew(behind, "NORTHERN DEM.")).toBe(false);
+    // and the same name is drawn from its own side, so the checks above cannot pass by drawing nothing at all
+    expect(drew(frame(labels, view(-10, 15, 1, size)), "NORTHERN")).toBe(true);
+    let seen = 0;
     for (let lon = -180; lon < 180; lon += 5) {
       const v = view(lon, 10, 1, size);
       for (const p of frame(labels, v).placed) {
+        seen++;
         const l = labels.find((x) => x.index === p.index)!;
         const a = l.anchors[p.place];
         const where = p.turned ? a.turn!.lonlat : a.lonlat;
         expect(fromMiddle(v, where), `${names[p.index].name} from ${lon}`).toBeLessThan(90);
       }
     }
+    expect(seen).toBeGreaterThan(50);   // the sweep did place names (measured: 76 and 77 over its 72 views)
   });
 
   test("the strip's name lies along it and is never upside down, from any view", () => {
@@ -235,6 +258,42 @@ describe("drawLabels", () => {
       }
     }
     expect(seen).toBeGreaterThan(500);
+  });
+
+  /**
+   * A label for `name` whose places are made by hand: each at a longitude on the equator, with room for the name's
+   * one-line layout at `px` pixels on a globe of radius r, and height for it at `tallPx`. The rest is labelsFor's.
+   */
+  function handmade(name: string, r: number, places: Array<{ lon: number; px: number; tallPx: number }>): Label {
+    const [l] = labelsFor([features[TINY]], [{ name, ruler: null }], fixedMeasure);
+    const lay = l.variants[0].layouts[0];
+    l.anchors = places.map(({ lon, px, tallPx }): Place => ({ lonlat: [lon, 0], vec: unitOf([lon, 0]), room: (px * lay.w1) / r, tall: (tallPx * lay.h1) / r, turn: null }));
+    l.size = 1;   // a big country, so the size its area asks for is never what limits the name
+    l.biggest = Math.max(...places.map((p) => Math.min(p.px, p.tallPx))) / r;
+    return l;
+  }
+
+  test("a name that fits a place only under the floor is not taken as fitting there, though its size rounds up to it", () => {
+    // In the middle the name fits at 6.8 px, which rounds to the 7 px floor; 25 degrees out it fits at 8 px. Only the
+    // second holds it inside its land, so it wins, though the first is nearer the middle.
+    const v = view(0, 0), r = radiusOf(v);
+    const l = handmade("Tiny", r, [{ lon: 0, px: 6.8, tallPx: 50 }, { lon: 25, px: 8, tallPx: 50 }]);
+    const placed = frame([l], v).placed;
+    expect(placed).toHaveLength(1);
+    expect(placed[0].place).toBe(1);
+    expect(placed[0].font).toBe(8);
+  });
+
+  test("near the rim, a full name too wide to show tries its short form before the place is given up", () => {
+    // "DEMOCRATIC LAND" fits its place at 7.5 px, "DEM. LAND" at 12.5 px; the height keeps both on one line.
+    const v = view(0, 0), r = radiusOf(v);
+    const at = (lon: number) => frame([handmade("Democratic Land", r, [{ lon, px: 7.5, tallPx: 12.5 }])], v).placed;
+    // 54 degrees out the full name reaches past the rim even at the 7 px floor; the short one, at 7 px, does not
+    const rim = at(54);
+    expect(rim.map((p) => p.text)).toEqual(["DEM. LAND"]);
+    expect(rim[0].font).toBe(LABEL.floor[0]);
+    // nearer the middle the full name fits and is kept first
+    expect(at(30).map((p) => p.text)).toEqual(["DEMOCRATIC LAND"]);
   });
 
   // "Well in view": one of its places within 45 degrees of the view's middle, that is within 71% of the radius from
