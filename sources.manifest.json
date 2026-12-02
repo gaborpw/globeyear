@@ -178,5 +178,13 @@
   "sources/historical-basemaps/world_1879.geojson": {
     "url": "https://raw.githubusercontent.com/aourednik/historical-basemaps/2bc211ee968eef5706857a171e68c199ae47c80f/geojson/world_1879.geojson",
     "sha256": "bd108bf28faa16af7aeea02a2bc2976904d1a4576a28381ded35c4c2e01c44b1"
+  },
+  "sources/cliopatria/LICENSE.md": {
+    "url": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/04b4e06bb4cce4f4834a057efbd23d4453619256/LICENSE.md",
+    "sha256": "62ca7e92dee4ebe402372d5e64f87845de445a6c0e5d76fddb68b3e33739d1a6"
+  },
+  "sources/cliopatria/cliopatria.geojson.zip": {
+    "url": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/04b4e06bb4cce4f4834a057efbd23d4453619256/cliopatria.geojson.zip",
+    "sha256": "20d8e38baf8ea958d149883bc9b8e10f72c703bfdc79cb655b4fe16534c2f003"
   }
 }
