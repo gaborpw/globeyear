@@ -402,6 +402,10 @@ Yes, once a Cliopatria mode is approved.
 1. (Recommended) Keep 3000 BC. 172 maps; the earliest are nearly empty.
 2. 1000 BC. 151 maps, fewer near-empty globes.
 
+**Peter's answers, 2 December 2026:** A1, Cliopatria only (historical-basemaps
+is dropped when the mode ships); B1, the score pace from map density. C, D and
+E are still open, and so is the go-ahead for the work list below.
+
 ## 11. Work list for the game mode (for approval)
 
 1. Build: compile every Cliopatria span start of the three eras into
