@@ -41,8 +41,8 @@ only run against a Postgres on this machine. Each test gets a new database with 
 
 ## The game API
 
-The browser plays through five routes in `src/app/api/`, each a few lines that hand the request to
-`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`.
+The browser plays through six routes in `src/app/api/`, each a few lines that hand the request to
+`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, and the stats in `src/server/stats.ts`.
 
 - `GET /api/daily?date=YYYY-MM-DD`: the day's puzzle for the player's own date (one day either side of the server's
   UTC date is taken).
@@ -50,13 +50,16 @@ The browser plays through five routes in `src/app/api/`, each a few lines that h
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first.
+- `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats, with the date taken as the daily's is:
+  `{ daily: { played, current, best, average, buckets }, random: { played, average } }`. `buckets[i]` counts the
+  daily scores that fill `i` of the share text's ten squares; an average is a whole number, or `null` with no games.
 
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
-request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random and daily together) to
-60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since one client
-usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
+request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily and stats
+together) to 60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since
+one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## The globe
 
@@ -77,7 +80,10 @@ not-found page and sends no map. `/dev/globe?lon=0&lat=0` starts it over another
 desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and Guess),
 and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the bottom
 on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. A daily already played opens on its
-reveal. How to play (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). What the number box
+reveal. How to play (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`)
+opens from the header: the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar
+for each number of squares, with random rounds on a line of their own. It is fetched when it opens and after each
+guess, and it says the progress is kept on this browser: the player is the cookie's. What the number box
 takes is checked by `parseYear` (`src/game/yearInput.ts`) before anything is sent; Share copies `shareText`
 (`src/game/share.ts`).
 

@@ -44,6 +44,10 @@
   pointer-events: auto;
 }
 
+.title {
+  flex: none;
+}
+
 .title h1 {
   margin: 0;
   font: 600 22px/44px Georgia, "Iowan Old Style", "Times New Roman", serif;
@@ -65,12 +69,16 @@
   text-transform: uppercase;
 }
 
+/* The tools keep to the room the title leaves. Only the palette menu may give way, and only on the narrowest phones
+   (320 px), where its words are cut short; the two round buttons stay 44 px. */
 .tools {
   display: flex;
   gap: 6px;
+  min-width: 0;
 }
 
 .palette,
+.stats,
 .help {
   min-height: 44px;
   color: var(--ink);
@@ -81,16 +89,49 @@
 }
 
 .palette {
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0 10px;
   font: 14px/1 system-ui, sans-serif;
 }
 
 .help {
+  flex: none;
   width: 44px;
   font: 600 19px/1 Georgia, "Iowan Old Style", "Times New Roman", serif;
 }
 
+.stats {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+/* a phone under 380 px wide (many Android phones are 360): a smaller title and tighter tools, so all of them fit */
+@media (max-width: 379px) {
+  .top {
+    gap: 6px;
+  }
+
+  .title h1 {
+    font-size: 20px;
+    letter-spacing: 0;
+  }
+
+  .tools {
+    gap: 4px;
+  }
+
+  .palette {
+    padding: 0 6px 0 8px;
+    font-size: 13px;
+  }
+}
+
 .palette:focus-visible,
+.stats:focus-visible,
 .help:focus-visible,
 .title h1 a:focus-visible,
 .guess:focus-visible,

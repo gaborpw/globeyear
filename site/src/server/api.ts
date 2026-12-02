@@ -10,8 +10,9 @@
 //
 // Rate limits (src/server/ratelimit.ts), per player and per address:
 // - guesses (POST /api/guess): 30 a minute;
-// - new puzzles: 60 a minute, counting POST /api/random and GET /api/daily together. A daily request makes a daily
-//   puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random does.
+// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily and GET /api/stats together. A daily request
+//   makes a daily puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random
+//   does, and so does a stats request.
 // The map and names of a puzzle make nothing and need no player, so they are not limited here.
 import "server-only";
 import type { CookieJar } from "./player";
@@ -22,6 +23,7 @@ import { GUESS_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
 import { dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
+import { getStats } from "./stats";
 
 /** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
 export type ApiDeps = RoundDeps & { cookies?: CookieJar; secret?: string; limiter?: Pick<Limiter, "limit"> };
@@ -42,17 +44,42 @@ async function player(deps: ApiDeps, bucket: Bucket): Promise<string> {
   return id;
 }
 
+/**
+ * The one `date` of a GET's address, checked as the daily's (dayNumber): missing, given twice, or not a date the daily
+ * takes is bad_date. Reads no database, so it runs before a player is made.
+ */
+function localDateOf(request: Request, deps: ApiDeps): string {
+  const dates = new URL(request.url).searchParams.getAll("date");
+  if (dates.length !== 1) throw new ApiError("bad_date");
+  dayNumber(dates[0], deps);
+  return dates[0];
+}
+
 /** GET /api/daily?date=YYYY-MM-DD: the daily puzzle for the player's local date, as a PuzzleView. */
 export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     count(deps, "puzzle", "ip", clientIp(request.headers));
-    const dates = new URL(request.url).searchParams.getAll("date");
-    if (dates.length !== 1) throw new ApiError("bad_date");
-    dayNumber(dates[0], deps);
+    const date = localDateOf(request, deps);
     const me = await player(deps, "puzzle");
-    return json(await getDaily(me, dates[0], deps));
+    return json(await getDaily(me, date, deps));
   } catch (e) {
     return answerError(e, "GET /api/daily");
+  }
+}
+
+/**
+ * GET /api/stats?date=YYYY-MM-DD: this player's stats (src/server/stats.ts), with today as the player's local date.
+ * The player is the cookie's and nobody else's: nothing in the address names one. Counted with the new puzzles, since
+ * with cookies blocked it makes a player row as they do.
+ */
+export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    const date = localDateOf(request, deps);
+    const me = await player(deps, "puzzle");
+    return json(await getStats(me, date, deps));
+  } catch (e) {
+    return answerError(e, "GET /api/stats");
   }
 }
 
