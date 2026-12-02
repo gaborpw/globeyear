@@ -9,9 +9,9 @@ test("distance is years outside the span", () => {
 });
 test("score falls gently from 100, at a pace set by the era's range", () => {
   const modern = { min: 1945, max: 2025 };
-  expect([0, 1, 5, 10, 21, 40, 80].map(d => score(d, modern))).toEqual([100, 96, 81, 66, 42, 19, 4]);
+  expect([0, 1, 3, 5, 10, 21, 40, 80].map(d => score(d, modern))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
   const ancient = { min: -3000, max: 500 };
-  expect([100, 500, 1000].map(d => score(d, ancient))).toEqual([91, 62, 39]);
+  expect([100, 500, 1000].map(d => score(d, ancient))).toEqual([94, 75, 56]);
   expect(() => score(1, { min: 2000, max: 2000 })).toThrow();   // a range with no width cannot set a pace
 });
 test("squares", () => { expect([100, 66, 4, 0].map(squares)).toEqual([10, 7, 0, 0]); });

@@ -26,7 +26,7 @@
 - A POST whose `Origin` header is present and is not the site's own origin is refused (`bad_request`), and POST bodies must be `application/json`. With the SameSite cookie, that is the cross-site forgery protection.
 - Every error answer is `{ error: string, code: string, requestId: string }`. People see a sentence; detail goes to the server log with the request id. Logs never hold a cookie value.
 - Secrets (`DATABASE_URL`, `PLAYER_COOKIE_SECRET`) come from the environment and a git-ignored `.env`. `.env.example` lists names only.
-- Scoring is out of 100 and scaled to the era's range (Peter, 2 December 2026, the "gentle curve"): with `range = lastYear - firstYear` and `scale = 0.3 * range`, 100 inside the span; otherwise `Math.round(100 * Math.exp(-distance / scale))`. For 1945 to 2025: 1 year off 96, 5 off 81, 10 off 66, 21 off 42, 40 off 19.
+- Scoring is out of 100 and scaled to the era's range (Peter, 2 December 2026, the "gentle curve"): with `range = lastYear - firstYear` and `scale = 0.5 * range`, 100 inside the span; otherwise `Math.round(100 * Math.exp(-distance / scale))`. For 1945 to 2025: 1 year off 98, 3 off 93, 5 off 88, 10 off 78, 21 off 59, 40 off 37.
 - The day changes at the player's local midnight. The server accepts a local date within one day of its own UTC date.
 - Antique look only. Country names are drawn on the globe from the start, as in the prototype. Palette: "Ink and wash" by default, "Old atlas" as a second choice remembered on the device. No borders-only hard mode in this milestone.
 - UI copy: sentence case, no exclamation marks, verbs on buttons ("Guess", "Share", "Play a random year").
@@ -103,7 +103,7 @@ reveal(mapId: string, dir?: string): Promise<{ names: Array<{ name: string | nul
 - Create: `src/game/score.ts`, `test/score.test.ts`
 
 **Interfaces:**
-- Produces: `distance(guess: number, span: { startYear: number; endYear: number }): number`; `score(distance: number, range: { min: number; max: number }): number` (`SCORE_SHARE = 0.3`); `squares(score: number): number` (0 to 10, `Math.round(score / 10)`).
+- Produces: `distance(guess: number, span: { startYear: number; endYear: number }): number`; `score(distance: number, range: { min: number; max: number }): number` (`SCORE_SHARE = 0.5`); `squares(score: number): number` (0 to 10, `Math.round(score / 10)`).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -114,9 +114,9 @@ test("distance is years outside the span", () => {
 });
 test("score falls gently from 100, at a pace set by the era's range", () => {
   const modern = { min: 1945, max: 2025 };
-  expect([0, 1, 5, 10, 21, 40, 80].map(d => score(d, modern))).toEqual([100, 96, 81, 66, 42, 19, 4]);
+  expect([0, 1, 3, 5, 10, 21, 40, 80].map(d => score(d, modern))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
   const ancient = { min: -3000, max: 500 };
-  expect([100, 500, 1000].map(d => score(d, ancient))).toEqual([91, 62, 39]);
+  expect([100, 500, 1000].map(d => score(d, ancient))).toEqual([94, 75, 56]);
   expect(() => score(1, { min: 2000, max: 2000 })).toThrow();   // a range with no width cannot set a pace
 });
 test("squares", () => { expect([100, 66, 4, 0].map(squares)).toEqual([10, 7, 0, 0]); });

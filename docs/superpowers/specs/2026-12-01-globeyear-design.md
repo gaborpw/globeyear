@@ -441,3 +441,8 @@ These replace what the sections above say where they differ.
    once, when the site is built and before it goes on a public address.
    GitHub's Dependabot alerts were switched on for the repository on
    2 December 2026.
+10. **A more forgiving score.** After playing the prototype, Peter asked
+    for near misses to score higher (3 years off gave 88). The pace
+    changes from 0.3 to 0.5 times the era's width: for 1945 to 2025,
+    one year off scores 98, three 93, five 88, ten 78, twenty-one 59,
+    forty 37. This replaces the numbers in item 7.
