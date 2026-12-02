@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "fetch": "node scripts/fetch-sources.ts",
     "build": "node scripts/build.ts",
+    "pack": "node scripts/pack.ts",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {

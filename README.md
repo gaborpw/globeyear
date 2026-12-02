@@ -41,6 +41,12 @@ Borders are approximate and drawn for world scale.
 
 The play files' order is shuffled with a seed taken from the map id, so it tells nothing and is the same on every build. All maps are cut from one simplified copy of the land, so a border two maps share is drawn the same in both. A state whose whole shape is lost at that size (under 50 km2) is left out, and the build prints it; a larger one stops the build.
 
+## Releases
+
+A release is made by pushing a tag like `v0.1.0`; the release workflow then fetches the sources, runs the checks and the build, and publishes `globeyear-data-<tag>.tgz` on the GitHub release, with its SHA-256 in the notes. The archive holds the contents of `dist/` at its root (`index.json` and `maps/`) plus `LICENSE`. It is reproducible: the same commit gives the same bytes, so you can pack it yourself and compare. `npm run build`, then `node scripts/pack.ts <tag> [outDir]` prints the archive path and its `SHA-256: <hex>`.
+
+The game's site pins one tag and one checksum, and unpacks the archive into its own `data/` folder. After downloading, check it with `shasum -a 256 globeyear-data-<tag>.tgz` and compare with the `SHA-256:` line in the release notes.
+
 ## Lessons
 
 - The periods parser merged text after a closing quote and accepted loose source URLs; `test/periods.test.ts` now locks in the refusals.

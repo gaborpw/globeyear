@@ -1,0 +1,124 @@
+// Tests for the release archive: its name, its contents and above all that the same inputs give the same bytes.
+// No sources needed: each test packs a tiny fake dist built in a temp dir.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { archiveName, pack } from "../src/pack.ts";
+
+const run = promisify(execFile);
+let root = "";
+let n = 0;
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "gy-pack-test-"));
+});
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+const FILES: Record<string, string> = {
+  "index.json": '{"era":"x"}',
+  "maps/a.play.json": '{"play":1}',
+  "maps/a.reveal.json": '{"names":[]}',
+};
+
+/** A fresh fake dist plus licence in their own folder; returns the paths. */
+async function fake(files: Record<string, string> = FILES): Promise<{ dist: string; licence: string; dir: string }> {
+  const dir = join(root, `case-${n++}`);
+  const dist = join(dir, "dist");
+  await mkdir(join(dist, "maps"), { recursive: true });
+  for (const [name, text] of Object.entries(files)) await writeFile(join(dist, name), text);
+  const licence = join(dir, "LICENSE");
+  await writeFile(licence, "licence text\n");
+  return { dist, licence, dir };
+}
+
+const sha = async (file: string) => createHash("sha256").update(await readFile(file)).digest("hex");
+
+describe("archiveName", () => {
+  it("names the archive after the tag", () => {
+    expect(archiveName("v0.1.0")).toBe("globeyear-data-v0.1.0.tgz");
+  });
+  it.each(["v1", "0.1.0", "v0.1.0; rm -rf x", "v0.1.0\n", "", "v0.1.0-rc1", "v1.2.3.4"])("refuses %j", (tag) => {
+    expect(() => archiveName(tag)).toThrow();
+  });
+});
+
+describe("pack", () => {
+  it("lists the licence and the dist contents at the root, sorted", async () => {
+    const { dist, licence, dir } = await fake();
+    const out = join(dir, "a.tgz");
+    const r = await pack(dist, licence, out);
+    expect(r.entries).toEqual(["LICENSE", "index.json", "maps/a.play.json", "maps/a.reveal.json"]);
+    expect(r.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.sha256).toBe(await sha(out));
+    expect(r.bytes).toBe((await stat(out)).size);
+    expect(r.bytes).toBeGreaterThan(0);
+  });
+
+  it("is reproducible: same bytes twice, and after every input's mtime changes", async () => {
+    const { dist, licence, dir } = await fake();
+    const one = await pack(dist, licence, join(dir, "1.tgz"));
+    const two = await pack(dist, licence, join(dir, "2.tgz"));
+    const later = new Date("2031-05-06T07:08:09Z");
+    for (const f of [licence, join(dist, "index.json"), join(dist, "maps/a.play.json"), join(dist, "maps/a.reveal.json")]) {
+      await utimes(f, later, later);
+    }
+    const three = await pack(dist, licence, join(dir, "3.tgz"));
+    expect(two.sha256).toBe(one.sha256);
+    expect(three.sha256).toBe(one.sha256);
+    expect(await readFile(join(dir, "3.tgz"))).toEqual(await readFile(join(dir, "1.tgz")));
+  });
+
+  it("is reproducible across different copies of the same content", async () => {
+    const a = await fake();
+    const b = await fake();
+    const ra = await pack(a.dist, a.licence, join(a.dir, "x.tgz"));
+    const rb = await pack(b.dist, b.licence, join(b.dir, "x.tgz"));
+    expect(rb.sha256).toBe(ra.sha256);
+  });
+
+  it("changes the hash when one byte of one file changes", async () => {
+    const a = await fake();
+    const b = await fake({ ...FILES, "maps/a.play.json": '{"play":2}' });
+    const ra = await pack(a.dist, a.licence, join(a.dir, "x.tgz"));
+    const rb = await pack(b.dist, b.licence, join(b.dir, "x.tgz"));
+    expect(rb.sha256).not.toBe(ra.sha256);
+  });
+
+  it("unpacks with the system tar to the same bytes, with fixed owner and time", async () => {
+    const { dist, licence, dir } = await fake();
+    const out = join(dir, "u.tgz");
+    await pack(dist, licence, out);
+    const listing = (await run("tar", ["-tzf", out])).stdout.trim().split("\n");
+    expect(listing).toEqual(["LICENSE", "index.json", "maps/a.play.json", "maps/a.reveal.json"]);
+    const into = join(dir, "unpacked");
+    await mkdir(into);
+    await run("tar", ["-xzf", out, "-C", into]);
+    for (const [name, text] of Object.entries(FILES)) expect(await readFile(join(into, name), "utf8")).toBe(text);
+    expect(await readFile(join(into, "LICENSE"), "utf8")).toBe("licence text\n");
+    const mtime = (await stat(join(into, "index.json"))).mtime;
+    expect(mtime.toISOString()).toBe("2020-01-01T00:00:00.000Z");
+  });
+
+  it("throws when index.json is missing", async () => {
+    const { dist, licence, dir } = await fake();
+    await rm(join(dist, "index.json"));
+    await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/index\.json/);
+  });
+
+  it("throws when maps is empty", async () => {
+    const { dist, licence, dir } = await fake({ "index.json": "{}" });
+    await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/maps/);
+  });
+
+  it("throws when the licence file is missing", async () => {
+    const { dist, licence, dir } = await fake();
+    await rm(licence);
+    await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/licence/i);
+  });
+});

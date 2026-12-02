@@ -1,0 +1,47 @@
+# Release: builds the map files and publishes them as one archive, globeyear-data-<tag>.tgz, with its SHA-256 in the release notes.
+# Runs when a tag like v0.1.0 is pushed. The game's site pins that tag and checksum.
+# The tag reaches the shell only through the TAG variable, and scripts/pack.ts refuses anything but vN.N.N.
+# Cost: about three Actions minutes per release.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: sources
+          key: sources-${{ hashFiles('sources.manifest.json') }}
+      - run: npm run fetch
+      - run: npm run check
+      - run: npm run build
+      - name: Pack and write the release notes
+        run: |
+          node scripts/pack.ts "$TAG" out | tee pack.txt
+          SHA="$(sed -n 's/^SHA-256: //p' pack.txt)"
+          {
+            echo "Release $TAG"
+            echo
+            echo "Compiled map files for the Globeyear game: the contents of dist/ and the LICENSE."
+            echo
+            echo "SHA-256: $SHA"
+          } > notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" "out/globeyear-data-$TAG.tgz" --title "$TAG" --notes-file notes.md
