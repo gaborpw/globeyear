@@ -5,14 +5,17 @@
 // Either way only index.json and the files maps/<id>.play.json and maps/<id>.reveal.json are taken; anything else is
 // ignored, and an archive entry that is a link, a folder or another special type, or whose path is absolute or holds
 // "..", is refused. The new folder is built beside the target, checked (the index parses and every map in it has both
-// files), and only then swapped in, so data/ is never left half-written and no stale file survives.
+// files), and only then swapped in, so data/ is never left half-written and no stale file survives in it.
 // The repository is private: a token in DATA_RELEASE_TOKEN (read access to Contents is enough) is sent to GitHub's API
-// host only, over https, and never printed or written. Without one, the public download address is used.
+// host only, over https, and never printed or written. White space at its end is removed; any other character that is
+// not visible ASCII refuses it before any request. Without one, the public download address is used.
 // Run by Node's built-in TypeScript support (`node scripts/sync-data.ts`), so it uses erasable syntax only and imports
 // our own files with their .ts extension. `npm run data` loads site/.env if there is one; real environment variables win.
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { MAP_ID, parseCatalogue, parseJson } from "../src/server/catalogue-schema.ts";
 
@@ -38,13 +41,14 @@ export async function sync(env: Record<string, string | undefined>, paths: Paths
   const tag = set(env.DATA_RELEASE);
   if (tag === undefined) return syncLocal(paths);
 
-  // Both values are checked before any request is made.
+  // All three values are checked before any request is made.
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error(`DATA_RELEASE must look like v1.2.3, got ${JSON.stringify(tag)}`);
   const expected = set(env.DATA_SHA256);
   if (expected === undefined) throw new Error("DATA_SHA256 must be set when DATA_RELEASE is: copy it from the release notes");
   if (!/^[0-9a-f]{64}$/.test(expected)) throw new Error("DATA_SHA256 must be 64 lower-case hex characters");
+  const token = tokenFrom(env.DATA_RELEASE_TOKEN);
 
-  const archive = await download(tag, set(env.DATA_RELEASE_TOKEN));
+  const archive = await download(tag, token);
   const actual = sha256(archive);
   if (actual !== expected) {
     throw new Error(`globeyear-data-${tag}.tgz does not match DATA_SHA256: expected ${expected}, got ${actual}`);
@@ -55,6 +59,22 @@ export async function sync(env: Record<string, string | undefined>, paths: Paths
     for (const [name, body] of files) await writeFile(join(dir, ...name.split("/")), body);
   });
   return { source: `release ${tag}, SHA-256 checked`, ...counts };
+}
+
+/**
+ * DATA_RELEASE_TOKEN as it is to be sent, or undefined when it is unset or empty. White space at its end (a copied
+ * secret or a line of a .env file often ends in a line break) is removed. Anything else that is not visible ASCII
+ * refuses it: fetch refuses a header holding a line break with a message that quotes the whole header, token and all.
+ * The error says what is wrong and holds no part of the token.
+ */
+function tokenFrom(value: string | undefined): string | undefined {
+  const token = set(value?.trimEnd());
+  if (token !== undefined && !/^[\x21-\x7e]+$/.test(token)) {
+    throw new Error(
+      "DATA_RELEASE_TOKEN may hold only visible ASCII characters, but it has a space, a line break or another character in it or at its start: copy it again",
+    );
+  }
+  return token;
 }
 
 async function syncLocal({ distDir, target }: Paths): Promise<Summary> {
@@ -83,8 +103,12 @@ async function syncLocal({ distDir, target }: Paths): Promise<Summary> {
 
 /**
  * Builds a new folder beside `target` with `fill`, checks it, then puts it in the target's place. The old folder is
- * moved aside first and removed last (a folder cannot be renamed over one that has files in it). On any failure the
- * new folder is removed and the target is as it was.
+ * moved aside first and removed last (a folder cannot be renamed over one that has files in it). On any failure up to
+ * the swap the new folder is removed and the target is as it was, so the target is never left half-written.
+ * Removing the old folder is clean-up after the swap, when the new data is already in place: if it fails (a file in
+ * it that cannot be deleted, say), the old copy may be left behind beside the target, a warning on stderr names it,
+ * and the update still succeeds. The next run picks new random names and leaves that copy alone, and site/.gitignore
+ * keeps such folders (`.data-*`) out of git.
  */
 async function replaceDir(target: string, fill: (dir: string) => Promise<void>): Promise<{ maps: number; files: number }> {
   const parent = dirname(target);
@@ -107,7 +131,15 @@ async function replaceDir(target: string, fill: (dir: string) => Promise<void>):
       if (movedOld) await rename(old, target);
       throw e;
     }
-    if (movedOld) await rm(old, { recursive: true, force: true });
+    if (movedOld) {
+      try {
+        await rm(old, { recursive: true, force: true });
+      } catch (e) {
+        console.warn(
+          `npm run data: warning: the new data is in place, but the old copy could not be removed (${(e as Error).message}): ${old} is left behind and can be deleted by hand`,
+        );
+      }
+    }
     return counts;
   } finally {
     await rm(fresh, { recursive: true, force: true });
@@ -249,16 +281,38 @@ async function get(url: string, accept: string, token: string, fetchImpl: typeof
   throw new Error(`fetching ${what}: too many redirects`);
 }
 
-if (import.meta.main) {
+/**
+ * Whether this file is the one Node was started with. import.meta.main says so from Node 24.2; on 24.0 and 24.1 it is
+ * undefined, so then the path Node was given (process.argv[1]) is compared with this file's, both with links followed.
+ * Both come in as arguments, so a test can check either way without depending on the Node it runs on.
+ */
+export function isEntryPoint(meta: { main?: boolean; url: string }, argv1: string | undefined): boolean {
+  if (meta.main === true) return true;
+  if (argv1 === undefined) return false;
+  try {
+    return realpathSync(argv1) === realpathSync(fileURLToPath(meta.url));
+  } catch {
+    return false; // a path that does not exist is not this file
+  }
+}
+
+/** `text` with every copy of the token, without the white space around it, replaced by [token]. */
+export function maskToken(text: string, token: string | undefined): string {
+  const sent = token?.trim();
+  return sent ? text.replaceAll(sent, "[token]") : text;
+}
+
+if (isEntryPoint(import.meta, process.argv[1])) {
   const site = join(import.meta.dirname, "..");
   try {
     const { source, maps, files } = await sync(process.env, { distDir: join(site, "..", "dist"), target: join(site, "data") });
     console.log(`data: ${files} files (${maps} maps) from ${source} into ${join(site, "data")}`);
   } catch (e) {
     // fetch reports a network failure as "fetch failed" and keeps the reason (DNS, TLS, refused) in `cause`.
-    // Neither holds a request header, so the token cannot appear here.
     const cause = (e as Error).cause instanceof Error ? ` (${((e as Error).cause as Error).message})` : "";
-    console.error(`npm run data: ${(e as Error).message}${cause}`);
+    // The token is checked before any request, and no message of ours is built from it. Masking it here anyway is
+    // defence in depth: if a library's message ever quotes a request header, the token still does not reach stderr.
+    console.error(maskToken(`npm run data: ${(e as Error).message}${cause}`, process.env.DATA_RELEASE_TOKEN));
     process.exitCode = 1;
   }
 }

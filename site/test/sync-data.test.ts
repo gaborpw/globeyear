@@ -1,13 +1,13 @@
 // `npm run data` (scripts/sync-data.ts) on temporary folders: the local way copies from a dist/ folder, the release
 // way unpacks an archive built here, the way src/pack.ts at the repository root builds the real one.
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { downloadRelease, sync } from "../scripts/sync-data";
+import { downloadRelease, isEntryPoint, maskToken, sync } from "../scripts/sync-data";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/data", import.meta.url));
 const MISSING_BUILD = "run `npm run build` at the repository root first";
@@ -90,6 +90,41 @@ describe("the local way", () => {
     expect(await readdir(w.site)).toEqual(["data"]);
   });
 
+  test("a failure to remove the old data after the swap only warns, naming the folder left behind", async ({ skip }) => {
+    // Root may delete files in a folder it cannot write to, so the removal this test needs to fail would not fail.
+    skip(process.getuid?.() === 0, "running as root, which ignores the folder permissions this test relies on");
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, { recursive: true });
+    const locked = join(w.target, "locked");
+    await mkdir(locked, { recursive: true });
+    await writeFile(join(locked, "file.json"), "old");
+    await chmod(locked, 0o555); // its file cannot be deleted, so removing the old data fails
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const summary = await local(w);
+
+      expect(summary).toMatchObject({ maps: 3, files: 7 });
+      expect(await filesUnder(w.target)).toEqual(FIXTURE_FILES);
+      const leftovers = (await readdir(w.site)).filter((name) => name !== "data");
+      expect(leftovers).toEqual([expect.stringMatching(/^\.data-new-.+-old$/)]);
+      expect(warn).toHaveBeenCalledOnce();
+      const warning = String(warn.mock.calls[0][0]);
+      expect(warning).toContain(join(w.site, leftovers[0]));
+      expect(warning).toContain("by hand");
+
+      // The folder left behind does not stop the next run.
+      await local(w);
+      expect(await filesUnder(w.target)).toEqual(FIXTURE_FILES);
+      expect((await readdir(w.site)).sort()).toEqual([...leftovers, "data"].sort());
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+      // Wherever the locked folder is now (still in data/, or in the folder left behind), make it writable again so
+      // the temporary folder can be removed.
+      for (const name of await readdir(w.site)) await chmod(join(w.site, name, "locked"), 0o755).catch(() => {});
+    }
+  });
+
   test("stops with the exact message when dist/index.json is missing, and leaves the target alone", async () => {
     const w = await workspace();
     await mkdir(join(w.distDir, "maps"), { recursive: true });
@@ -150,6 +185,11 @@ function tarEntry(name: string, body: Buffer | string, type = "0", link = ""): B
 }
 const tgz = (entries: Buffer[]) => gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+/** A made-up token with no word in it that a message could hold by chance, so any piece of it found there is a leak. */
+const SECRET = "Zq8xK3vR7mW2pL5n";
+/** Every four-character piece of `token`. */
+const pieces = (token: string) => Array.from({ length: token.length - 3 }, (_, i) => token.slice(i, i + 4));
 
 async function fixtureEntries(): Promise<Buffer[]> {
   return Promise.all(FIXTURE_FILES.map(async (f) => tarEntry(f, await readFile(join(FIXTURE, f)))));
@@ -239,6 +279,32 @@ describe("the release way", () => {
     expect(download).not.toHaveBeenCalled();
   });
 
+  // fetch refuses a header holding a line break with a message that quotes the whole header, token and all.
+  const badToken: Array<[string, string]> = [
+    ["a leading line break", `\n${SECRET}`],
+    ["an inner line break", `${SECRET.slice(0, 8)}\n${SECRET.slice(8)}`],
+    ["an inner carriage return", `${SECRET.slice(0, 8)}\r${SECRET.slice(8)}`],
+    ["an inner space", `${SECRET.slice(0, 8)} ${SECRET.slice(8)}`],
+  ];
+  test.each(badToken)("refuses a DATA_RELEASE_TOKEN with %s before any request, and does not show it", async (_name, token) => {
+    const w = await workspace();
+    const { run, download } = await release(w, tgz(await fixtureEntries()), { DATA_RELEASE_TOKEN: token });
+
+    const error: Error = await run.then(() => new Error("no error"), (e: Error) => e);
+    expect(error.message).toMatch(/DATA_RELEASE_TOKEN/);
+    expect(download).not.toHaveBeenCalled();
+    for (const piece of pieces(SECRET)) expect(String(error.stack)).not.toContain(piece);
+    expect(await readdir(w.site)).toEqual([]);
+  });
+
+  test.each(["\n", "\r\n"])("removes %j at the end of DATA_RELEASE_TOKEN, as a copied secret or a .env line often has", async (end) => {
+    const w = await workspace();
+    const { run, download } = await release(w, tgz(await fixtureEntries()), { DATA_RELEASE_TOKEN: `test-token-value${end}` });
+    await run;
+    expect(download).toHaveBeenCalledExactlyOnceWith("v0.1.0", "test-token-value");
+    expect(await filesUnder(w.target)).toEqual(FIXTURE_FILES);
+  });
+
   test("an empty DATA_RELEASE means the local way", async () => {
     const w = await workspace();
     await cp(FIXTURE, w.distDir, { recursive: true });
@@ -305,5 +371,48 @@ describe("downloadRelease's use of the token", () => {
     const error: Error = await downloadRelease("v0.1.0", "test-token-value", fetchImpl).then(() => new Error("no error"), (e: Error) => e);
     expect(error.message).toMatch(/404/);
     expect(error.message).not.toContain("test-token-value");
+  });
+});
+
+describe("the command line", () => {
+  const script = fileURLToPath(new URL("../scripts/sync-data.ts", import.meta.url));
+  const url = pathToFileURL(script).href;
+
+  // Without `main`, as import.meta is on Node 24.0 and 24.1, so the path Node was started with decides.
+  test("knows it is the entry point when Node was started with this file", () => {
+    expect(isEntryPoint({ url }, script)).toBe(true);
+  });
+
+  test("follows a link to this file", async () => {
+    const w = await workspace();
+    const link = join(w.root, "sync-data.ts");
+    await symlink(script, link);
+    expect(isEntryPoint({ url }, link)).toBe(true);
+  });
+
+  test("knows it is not the entry point when Node was started with another file, or with none", () => {
+    expect(isEntryPoint({ url }, fileURLToPath(import.meta.url))).toBe(false);
+    expect(isEntryPoint({ url }, join(tmpdir(), "no-such-file.ts"))).toBe(false);
+    expect(isEntryPoint({ url }, undefined)).toBe(false);
+  });
+
+  test("takes import.meta.main at its word when it is true", () => {
+    expect(isEntryPoint({ main: true, url }, undefined)).toBe(true);
+  });
+
+  test("masks the token wherever it appears in what is printed", () => {
+    const printed = `npm run data: Headers.append: "Bearer ${SECRET}" is an invalid header value (${SECRET})`;
+    expect(maskToken(printed, SECRET)).toBe(`npm run data: Headers.append: "Bearer [token]" is an invalid header value ([token])`);
+  });
+
+  test("masks the token as it was sent, without the white space around it", () => {
+    expect(maskToken(`Bearer ${SECRET}`, `${SECRET}\n`)).toBe("Bearer [token]");
+    expect(maskToken(`Bearer ${SECRET}`, `\n${SECRET}`)).toBe("Bearer [token]");
+  });
+
+  test("leaves the text alone when there is no token", () => {
+    expect(maskToken("fetch failed", undefined)).toBe("fetch failed");
+    expect(maskToken("fetch failed", "")).toBe("fetch failed");
+    expect(maskToken("fetch failed", " \n")).toBe("fetch failed");
   });
 });
