@@ -6,7 +6,7 @@ import { regionCoverage } from "./helpers.ts";
 describe.skipIf(!hasSources())("fact-test helpers", () => {
   // replaced by region coverage tests as rows are written
   test("a region nobody has written yet is uncovered, and only unclaimed", () => {
-    expect(regionCoverage("asia-middle-east").length).toBeGreaterThan(0);
-    expect(regionCoverage("asia-middle-east").every((p) => p.kind === "unclaimed")).toBe(true);
+    expect(regionCoverage("americas-oceania").length).toBeGreaterThan(0);
+    expect(regionCoverage("americas-oceania").every((p) => p.kind === "unclaimed")).toBe(true);
   });
 });
