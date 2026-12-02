@@ -2,8 +2,9 @@
 // and who holds what in a year. The fixture test/fixtures/cliopatria-mini.geojson has three polities (Alpha, Beta, and Gamma inside Beta),
 // one composite, and one relation of each of the four kinds. When sources/ holds the pinned zip, the real file is loaded too.
 import { readFileSync } from "node:fs";
+import type { FeatureCollection } from "geojson";
 import { beforeAll, describe, expect, test } from "vitest";
-import { holdingsIn, loadCliopatria, parseRelation, toSnapshot } from "../src/cliopatria.ts";
+import { holdingsIn, loadCliopatria, parseRelation, toSnapshot, withLandBase } from "../src/cliopatria.ts";
 import type { ClioRow } from "../src/cliopatria.ts";
 import { hasCliopatria, realCliopatria, sourcesRequired } from "../src/real.ts";
 
@@ -129,6 +130,20 @@ describe("who holds what in a year", () => {
     expect(s.year).toBe(-50);
     expect(s.features.map(f => [f.name, f.ruler, f.precision])).toEqual([["Beta", "Alpha", 1], ["Alpha", null, 1], ["Gamma", null, 1]]);
     expect(s.features[0].geometry).toBe(rows[3].geometry);
+  });
+  test("land no polity holds is added as unnamed land under the polities, a Polygon read as a MultiPolygon", () => {
+    const land: FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[0, 0], [60, 0], [60, 20], [0, 20], [0, 0]]] } },
+        { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [1, 1] } },
+        { type: "Feature", properties: {}, geometry: null as never },
+      ],
+    };
+    const s = withLandBase(toSnapshot(rows, -50), land);
+    expect(s.year).toBe(-50);
+    expect(s.features.map(f => [f.name, f.ruler])).toEqual([["Beta", "Alpha"], ["Alpha", null], ["Gamma", null], [null, null]]);
+    expect(s.features[3].geometry).toEqual({ type: "MultiPolygon", coordinates: [[[[0, 0], [60, 0], [60, 20], [0, 20], [0, 0]]]] });
   });
 });
 

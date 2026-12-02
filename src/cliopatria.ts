@@ -13,7 +13,7 @@
 // - Years: Cliopatria counts a year 0 but never ends a row at -1 or starts one at 0, so its years -1 and 0 are always the same world.
 //   Globeyear has no year 0: its 1 BC (-1) is read from that world, and every other year is read as it is. The loader refuses a row that would
 //   split -1 from 0.
-import type { MultiPolygon } from "geojson";
+import type { FeatureCollection, MultiPolygon } from "geojson";
 import type { Snapshot } from "./snapshots.ts";
 
 export type ClioRow = {
@@ -149,4 +149,19 @@ export function holdingsIn(rows: ClioRow[], year: number): Holding[] {
 /** The world of `year` as a snapshot, the input src/compile-snapshots.ts compiles. Cliopatria grades no border, so every feature is graded 1 (approximate). */
 export function toSnapshot(rows: ClioRow[], year: number): Snapshot {
   return { year, features: holdingsIn(rows, year).map(h => ({ name: h.name, ruler: h.ruler, precision: 1, geometry: h.geometry })) };
+}
+
+/**
+ * The snapshot with `land` (Natural Earth's countries, public domain) added as unnamed land, which the compiler draws in the neutral colour.
+ * Cliopatria draws only polities, so without it the land nobody holds would be sea. The base is one group far larger than any polity, so the
+ * compiler's rule that the smaller shape keeps shared land gives every polity its own land over it. Features that are not areas are skipped.
+ */
+export function withLandBase(snapshot: Snapshot, land: FeatureCollection): Snapshot {
+  const base = land.features.flatMap(f => {
+    const g = f.geometry;
+    if (g?.type === "Polygon") return [{ type: "MultiPolygon" as const, coordinates: [g.coordinates] }];
+    if (g?.type === "MultiPolygon") return [g];
+    return [];
+  });
+  return { year: snapshot.year, features: [...snapshot.features, ...base.map(geometry => ({ name: null, ruler: null, precision: 1 as const, geometry }))] };
 }
