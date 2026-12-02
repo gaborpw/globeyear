@@ -1,0 +1,221 @@
+"use client";
+// The globe: a map drawn on a canvas, turned by dragging, zoomed by the wheel or a pinch, and a tap names a country.
+// It fills the box its page gives it, however big (Peter, 2 December 2026): the page decides the globe's size.
+// The prototype's globe (~/Globeyear/prototype/index.html) as a React component. Drawing, picking and the names live
+// in ./globe/; this file only wires the canvas to the page.
+//
+// Nothing about a frame is React state: the view, the map and the labels sit in one object the effects share, and
+// every change asks for one redraw in the next animation frame, so a drag never re-renders the component.
+import { useEffect, useRef } from "react";
+import { drag } from "d3-drag";
+import type { D3DragEvent } from "d3-drag";
+import { pointer, select } from "d3-selection";
+import { zoom, zoomIdentity } from "d3-zoom";
+import type { D3ZoomEvent } from "d3-zoom";
+import { PALETTES } from "../game/palette";
+import type { PaletteName } from "../game/palette";
+import { draw, prepare } from "./globe/draw";
+import type { GlobeMap, PlayFile } from "./globe/draw";
+import { labelsFor } from "./globe/labels";
+import type { Label, Names } from "./globe/labels";
+import { pick } from "./globe/pick";
+import { ZOOM_EXTENT, startTurn, turnTo } from "./globe/view";
+import type { Turn, View } from "./globe/view";
+import styles from "./Globe.module.css";
+
+/** Where a round starts: the point at the middle of the globe, in degrees (the API's view). */
+export type StartView = { lon: number; lat: number };
+
+/** One drawn frame: how long draw() took in milliseconds, and how many names it set. */
+export type Frame = { ms: number; names: number };
+
+type Props = {
+  /** The play file, as the API sends it. */
+  map: PlayFile;
+  /** One name per shape, in the play file's order. */
+  names: Names;
+  /** The view a round starts from. A new view (a new round) also zooms back out. */
+  view: StartView;
+  palette: PaletteName;
+  /** Called with the index of the shape tapped (in the play file's order), or null for the sea or off the globe. */
+  onPick?: (index: number | null) => void;
+  /** Called after each frame is drawn, for the development page and the browser tests. */
+  onFrame?: (frame: Frame) => void;
+};
+
+/** A tap is a press that moves less than this many pixels in all (the prototype's). */
+const TAP = 5;
+
+/** The smallest the canvas is drawn, in CSS pixels (the prototype's). */
+const MIN_SIZE = 240;
+
+export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // What every frame reads. Filled by the effects below, never during render.
+  const live = useRef<{
+    map: GlobeMap | null;
+    labels: Label[] | null;
+    view: View;
+    palette: PaletteName;
+    onPick?: Props["onPick"];
+    onFrame?: Props["onFrame"];
+    redraw: () => void;
+    resetZoom: () => void;
+  } | null>(null);
+
+  // The canvas, its size, and its input. Set up once; everything is taken down on unmount.
+  useEffect(() => {
+    const box = boxRef.current, canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!box || !canvas || !ctx) return;
+    let frameId = 0;
+    const state = {
+      map: null as GlobeMap | null,
+      labels: null as Label[] | null,
+      view: { lon: 0, lat: 0, zoom: 1, size: 0 } as View,
+      palette: "ink-and-wash" as PaletteName,
+      onPick: undefined as Props["onPick"],
+      onFrame: undefined as Props["onFrame"],
+      redraw: () => {},
+      resetZoom: () => {},
+    };
+    live.current = state;
+
+    const paint = () => {
+      if (!state.map || !state.view.size) return;
+      const start = performance.now();
+      const names = draw(ctx, state.map, state.view, PALETTES[state.palette], state.labels);
+      state.onFrame?.({ ms: performance.now() - start, names });
+    };
+    // one redraw per animation frame, however many changes asked for it
+    state.redraw = () => {
+      if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; paint(); });
+    };
+
+    // The canvas is the largest square that fits the box (the globe inside it keeps a margin, view.ts), never under
+    // 240 px, and its pixels follow the screen's pixel ratio. It is drawn at once after a resize: resizing a canvas
+    // clears it.
+    const resize = () => {
+      const rect = box.getBoundingClientRect();
+      const size = Math.max(MIN_SIZE, Math.floor(Math.min(rect.width, rect.height)));
+      const pixels = Math.round(size * (window.devicePixelRatio || 1));
+      if (size === state.view.size && canvas.width === pixels) return;
+      state.view = { ...state.view, size };
+      canvas.style.width = canvas.style.height = size + "px";
+      canvas.width = canvas.height = pixels;
+      if (frameId) { cancelAnimationFrame(frameId); frameId = 0; }
+      paint();
+    };
+    // the box changes size with the window and when the bar under the globe grows or shrinks
+    const observer = new ResizeObserver(resize);
+    observer.observe(box);
+    // a move to a screen with another pixel ratio changes no box size, but does fire resize on the window
+    window.addEventListener("resize", resize);
+
+    // A wheel or trackpad pinch over the globe never scrolls or zooms the page, even when the globe's zoom is already
+    // at its limit (d3-zoom then lets the event through). Added before d3-zoom's own listener, which stops the event.
+    const stopWheel = (event: WheelEvent) => event.preventDefault();
+    canvas.addEventListener("wheel", stopWheel, { passive: false });
+
+    const selection = select(canvas);
+    let pinchTurn: { id: number; turn: Turn } | null = null;
+    // Zoom: the wheel (ctrl+wheel is a trackpad pinch) and a two-finger pinch, clamped to 1 to 4. Only the scale of
+    // d3-zoom's transform is used; the globe stays centred. Its filter leaves the mouse and one finger to the drag.
+    // It is attached before the drag, so a second finger reaches it first and the drag never sees the pinch.
+    const zoomer = zoom<HTMLCanvasElement, unknown>()
+      .scaleExtent([ZOOM_EXTENT[0], ZOOM_EXTENT[1]])
+      .filter((event: Event) => event.type === "wheel" || (event.type === "touchstart" && (event as TouchEvent).touches.length >= 2))
+      .on("zoom", (event: D3ZoomEvent<HTMLCanvasElement, unknown>) => {
+        state.view = { ...state.view, zoom: event.transform.k };
+        // After a pinch, the finger still down turns the globe, as a drag would (d3-zoom keeps the gesture until the
+        // last finger lifts, so the drag behaviour does not see it).
+        const source = event.sourceEvent as TouchEvent | null;
+        if (source?.type === "touchmove" && source.touches.length === 1) {
+          const touch = source.touches[0], at = pointer(touch, canvas);
+          if (!pinchTurn || pinchTurn.id !== touch.identifier) pinchTurn = { id: touch.identifier, turn: startTurn(state.view, at) };
+          else state.view = { ...state.view, ...turnTo(pinchTurn.turn, at) };
+        } else pinchTurn = null;
+        state.redraw();
+      })
+      .on("end", () => { pinchTurn = null; });
+    selection.call(zoomer).on("dblclick.zoom", null);
+    state.resetZoom = () => zoomer.transform(selection, zoomIdentity);
+
+    // Drag to turn, with the mouse or one finger; a press that hardly moves is a tap.
+    let turn: Turn | null = null, moved = 0;
+    const dragger = drag<HTMLCanvasElement, unknown>()
+      .container(() => canvas)
+      .filter((event: Event) => (event.type === "mousedown" ? !(event as MouseEvent).ctrlKey && !(event as MouseEvent).button : (event as TouchEvent).touches?.length === 1))
+      .on("start", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {
+        turn = startTurn(state.view, [event.x, event.y]);
+        moved = 0;
+        canvas.classList.add(styles.dragging);
+      })
+      .on("drag", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {
+        if (!turn) return;
+        moved += Math.abs(event.dx) + Math.abs(event.dy);
+        state.view = { ...state.view, ...turnTo(turn, [event.x, event.y]) };
+        state.redraw();
+      })
+      .on("end", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {
+        canvas.classList.remove(styles.dragging);
+        if (turn && moved < TAP && state.map && state.onPick) state.onPick(pick(state.map, state.view, event.x, event.y));
+        turn = null;
+      });
+    selection.call(dragger);
+
+    resize();
+    return () => {
+      if (frameId) cancelAnimationFrame(frameId);
+      frameId = 0;
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+      canvas.removeEventListener("wheel", stopWheel);
+      // the behaviours' DOM listeners, then their own, so a wheel timer that ends after unmount calls nothing
+      selection.on(".zoom", null).on(".drag", null);
+      zoomer.on("start zoom end", null);
+      dragger.on("start drag end", null);
+      state.redraw = () => {};
+      live.current = null;
+    };
+  }, []);
+
+  // A new map: made ready to draw, and its names worked out, once.
+  useEffect(() => {
+    const state = live.current;
+    if (!state) return;
+    state.map = prepare(map);
+    state.labels = labelsFor(state.map.features, names);
+    state.redraw();
+  }, [map, names]);
+
+  // A new starting view: the globe turns there and zooms back out.
+  useEffect(() => {
+    const state = live.current;
+    if (!state) return;
+    state.view = { ...state.view, lon: view.lon, lat: view.lat };
+    state.resetZoom();
+    state.redraw();
+  }, [view.lon, view.lat]);
+
+  useEffect(() => {
+    const state = live.current;
+    if (!state) return;
+    state.palette = palette;
+    state.redraw();
+  }, [palette]);
+
+  useEffect(() => {
+    const state = live.current;
+    if (!state) return;
+    state.onPick = onPick;
+    state.onFrame = onFrame;
+  }, [onPick, onFrame]);
+
+  return (
+    <div ref={boxRef} className={styles.box}>
+      <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="A globe with borders from an unknown year. Drag to turn it." />
+    </div>
+  );
+}

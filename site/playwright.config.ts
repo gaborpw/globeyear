@@ -10,6 +10,8 @@
 // the local one from docker-compose.yml, as the database tests do. Its migrations are applied before the server starts
 // (`npm run db:migrate`, which changes nothing when they are already there). Those tests write players, puzzles and
 // results to that database, like any player would.
+// The globe's tests (e2e/globe.spec.ts) use the development page /dev/globe, which a production build serves only with
+// GLOBEYEAR_DEV_PAGES=1 (src/server/devpages.ts), so the server started here is given it. A deployed site never is.
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
@@ -43,6 +45,7 @@ export default defineConfig({
       DAILY_EPOCH: process.env.DAILY_EPOCH || sevenDaysAgo,
       // In CI DATABASE_URL must be set, as for the database tests; outside CI it falls back to the local database.
       DATABASE_URL: process.env.DATABASE_URL || (process.env.CI ? "" : LOCAL_DATABASE_URL),
+      GLOBEYEAR_DEV_PAGES: "1",
     },
     url: baseURL,
     reuseExistingServer: !process.env.CI,

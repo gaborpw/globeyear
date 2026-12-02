@@ -1,0 +1,329 @@
+// Country names on the globe (src/components/globe/labels.ts): worked out once per map by labelsFor, set each frame
+// by drawLabels. Text is measured by a fixed rule (fixedMeasure), and drawing goes into a fake canvas that records
+// every fillText, so these tests do not depend on fonts or a browser.
+import { geoArea, geoContains } from "d3-geo";
+import { describe, expect, test } from "vitest";
+import { PALETTES } from "../src/game/palette";
+import { LABEL, REFERENCE_RADIUS, SHORT, drawLabels, labelsFor, scaledFont } from "../src/components/globe/labels";
+import type { Label, Names, Placed } from "../src/components/globe/labels";
+import type { View } from "../src/components/globe/view";
+import { MARGIN, projectionFor, radiusOf } from "../src/components/globe/view";
+import { box, drawnNames, fixedMeasure, recordingContext, shape } from "./globe-fixtures";
+
+const ink = PALETTES["ink-and-wash"];
+const RAD = Math.PI / 180;
+
+// The fixture: five shapes, in this order.
+const BIG = 0, STRIP = 1, TINY = 2, COLONY = 3, UNNAMED = 4;
+const features = [
+  shape([box(-40, -10, 20, 40)], 0), // a big square, 60 by 50 degrees, with a long name of four words
+  shape([box(40, -35, 42, 25)], 1), // a long thin strip running north and south, 2 by 60 degrees
+  shape([box(100, 0, 101, 1)], 2), // a tiny square, 1 degree
+  shape([box(-80, -10, -70, 0)], 3, 1), // a dependent territory, 10 degrees
+  shape([box(-60, -40, -50, -30)], 8), // unclaimed land, no name
+];
+const names: Names = [
+  { name: "Northern Democratic Republic Islands", ruler: null },
+  { name: "Chilea", ruler: null },
+  { name: "Tiny", ruler: null },
+  { name: "Colonia", ruler: "United Kingdom" },
+  { name: null, ruler: null },
+];
+/** Fresh labels: drawLabels remembers each name's place and turn from frame to frame, so every test starts anew. */
+const fresh = (): Label[] => labelsFor(features, names, fixedMeasure);
+
+/** The canvas side that gives a globe of radius r at zoom 1 (the globe is the side less a 2.5% margin a side). */
+const sideFor = (r: number) => r / (0.5 - MARGIN);
+const PHONE = 412 * (0.5 - MARGIN); // the globe's radius on a Pixel 7, 412 px wide: 195.7 px
+
+function view(lon: number, lat: number, zoom = 1, size = 400): View {
+  return { lon, lat, zoom, size };
+}
+
+/** Draws the labels once and returns what was placed and what the fake canvas recorded. */
+function frame(labels: Label[], v: View, reference?: number | null) {
+  const rec = recordingContext(v.size);
+  const placed = drawLabels(rec.ctx, labels, v, ink, reference);
+  return { placed, names: drawnNames(rec.texts), texts: rec.texts };
+}
+const strip = (s: string) => s.replace(/\s/g, "");
+const drew = (f: ReturnType<typeof frame>, text: string) => f.names.some((n) => strip(n.text).includes(strip(text)));
+
+/** The four corners of a placed name's box, on the canvas. */
+function corners(p: Placed): Array<[number, number]> {
+  const { x, y, hw, hh, c, n } = p.box;
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([u, v]) => [x + u * c - v * n, y + u * n + v * c]);
+}
+/** Whether two boxes overlap by more than a hair, by separating axes on their corners. Written apart from the code under test. */
+function overlap(a: Placed, b: Placed): boolean {
+  const ca = corners(a), cb = corners(b);
+  for (const p of [a, b]) {
+    for (const [ax, ay] of [[p.box.c, p.box.n], [-p.box.n, p.box.c]]) {
+      const pa = ca.map(([x, y]) => x * ax + y * ay), pb = cb.map(([x, y]) => x * ax + y * ay);
+      if (Math.max(...pa) <= Math.min(...pb) + 1e-6 || Math.max(...pb) <= Math.min(...pa) + 1e-6) return false;
+    }
+  }
+  return true;
+}
+const unit = ([lon, lat]: [number, number]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
+const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** The angle on the sphere between a point and the middle of the view, in degrees. */
+const fromMiddle = (v: View, lonlat: [number, number]) => Math.acos(Math.min(1, dot(unit(lonlat), unit([v.lon, v.lat])))) / RAD;
+
+describe("labelsFor", () => {
+  test("the fixture's shapes are small, so their rings go the right way round", () => {
+    for (const f of features) expect(geoArea(f)).toBeLessThan(1);
+  });
+
+  test("an unnamed shape gets no label; the others are largest first", () => {
+    const labels = fresh();
+    expect(labels.map((l) => l.index)).not.toContain(UNNAMED);
+    expect(labels.map((l) => l.index)).toEqual([BIG, STRIP, COLONY, TINY]);
+  });
+
+  test("every anchor lies inside its own shape, turned ones too, and a big shape has up to three", () => {
+    const labels = fresh();
+    for (const l of labels) {
+      expect(l.anchors.length).toBeGreaterThan(0);
+      expect(l.anchors.length).toBeLessThanOrEqual(3);
+      for (const a of l.anchors) {
+        expect(geoContains(features[l.index], a.lonlat), `${names[l.index].name} at ${a.lonlat}`).toBe(true);
+        if (a.turn) expect(geoContains(features[l.index], a.turn.lonlat)).toBe(true);
+      }
+    }
+    expect(labels.find((l) => l.index === BIG)!.anchors).toHaveLength(3);
+  });
+
+  test("the big square's name is level; the strip's is turned along it", () => {
+    const labels = fresh();
+    expect(labels.find((l) => l.index === BIG)!.anchors.every((a) => a.turn === null)).toBe(true);
+    expect(labels.find((l) => l.index === STRIP)!.anchors.some((a) => a.turn !== null)).toBe(true);
+  });
+
+  test("a country is set in capitals; a dependency in its own case, with its ruler's short form as its tag", () => {
+    const labels = fresh();
+    const colony = labels.find((l) => l.index === COLONY)!;
+    expect(colony.dependent).toBe(true);
+    expect(colony.variants[0].text).toBe("Colonia");
+    expect(colony.tag?.text).toBe("(Br.)");
+    const chilea = labels.find((l) => l.index === STRIP)!;
+    expect(chilea.dependent).toBe(false);
+    expect(chilea.variants.map((v) => v.text)).toEqual(["CHILEA"]);   // nothing in it to shorten
+    expect(chilea.tag).toBeNull();
+  });
+
+  test("a ruler not in the table is printed in full", () => {
+    const labels = labelsFor([features[COLONY]], [{ name: "Colonia", ruler: "Ruritania" }], fixedMeasure);
+    expect(labels[0].tag?.text).toBe("(Ruritania)");
+  });
+
+  test("a name of four long words has a shorter printed form that changes only the listed words", () => {
+    const big = fresh().find((l) => l.index === BIG)!;
+    expect(big.variants.map((v) => v.text)).toEqual(["NORTHERN DEMOCRATIC REPUBLIC ISLANDS", "NORTHERN DEM. REP. IS."]);
+    const full = names[BIG].name!.split(" "), short = "Northern Dem. Rep. Is.".split(" ");
+    full.forEach((w, i) => expect(short[i]).toBe(SHORT.get(w) ?? w));
+    // the long name also has layouts on two and three lines, as a printed map stacks a long name
+    expect(big.variants[0].layouts.map((l) => l.rows.length)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("drawLabels", () => {
+  test("at 1x the tiny square's name is not drawn; zoomed to 4x on it, it is", () => {
+    const labels = fresh();
+    expect(drew(frame(labels, view(100.5, 0.5, 1)), "TINY")).toBe(false);
+    expect(drew(frame(labels, view(100.5, 0.5, 4)), "TINY")).toBe(true);
+  });
+
+  test("a dependency's name is drawn in italic and lighter, with its tag when there is room", () => {
+    const f = frame(fresh(), view(-75, -5, 4));
+    const colony = f.names.find((n) => n.text.startsWith("Colonia"))!;
+    expect(colony.text).toBe("Colonia(Br.)");
+    expect(colony.calls.every((c) => c.font.startsWith("italic "))).toBe(true);
+  });
+
+  test("names are drawn where the placements say, each letter inside its own box", () => {
+    for (const v of [view(-10, 15), view(30, 0, 2), view(-75, -5, 4)]) {
+      const f = frame(fresh(), v);
+      expect(f.names).toHaveLength(f.placed.length);
+      for (const p of f.placed) {
+        const drawn = f.names.find((n) => Math.abs(n.x - p.x) < 1e-6 && Math.abs(n.y - p.y) < 1e-6)!;
+        expect(drawn, names[p.index].name!).toBeDefined();
+        expect(drawn.angle).toBeCloseTo(p.angle, 6);
+        for (const call of drawn.calls) {
+          // the letter's origin, taken back into the box's own frame
+          const dx = call.x - p.box.x, dy = call.y - p.box.y;
+          expect(Math.abs(dx * p.box.c + dy * p.box.n)).toBeLessThanOrEqual(p.box.hw + 1e-6);
+          expect(Math.abs(-dx * p.box.n + dy * p.box.c)).toBeLessThanOrEqual(p.box.hh + 1e-6);
+        }
+      }
+    }
+  });
+
+  test.each([["desktop", 400], ["phone", sideFor(PHONE)]])("no two drawn names overlap, over a sweep of views (%s)", (_, size) => {
+    let pairs = 0;
+    for (const zoom of [1, 2, 4]) {
+      const labels = fresh();
+      for (let lon = -110; lon <= 110; lon += 2.5) {
+        for (const lat of [-20, 0, 20]) {
+          const { placed } = frame(labels, view(lon, lat, zoom, size));
+          for (let i = 0; i < placed.length; i++) {
+            for (let j = i + 1; j < placed.length; j++) {
+              pairs++;
+              expect(overlap(placed[i], placed[j]), `${names[placed[i].index].name} and ${names[placed[j].index].name} at ${lon}, ${lat}, ${zoom}x`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(100);   // the sweep did put names side by side
+  });
+
+  // Eight small neighbours, 4 degrees square, in two rows of four, with long names: at most zooms their names cannot
+  // all fit, and set at the smallest size they run over the borders into each other's, so names must give way.
+  const cluster = Array.from({ length: 8 }, (_, i) => shape([box(4 * (i % 4), 4 * Math.floor(i / 4), 4 * (i % 4) + 4, 4 * Math.floor(i / 4) + 4)], i));
+  const clusterNames: Names = ["Westmarch", "Lowland Republic", "Saint Aurelia", "Eastmarch", "Grand Duchy", "Northern Federation", "Riverland", "Upper Territory"].map((name) => ({ name, ruler: null }));
+
+  test.each([["desktop", 400], ["phone", sideFor(PHONE)]])("small neighbours' names never overlap: one gives way (%s)", (_, size) => {
+    let pairs = 0, crowded = 0;
+    for (const zoom of [1, 1.5, 2, 3, 4]) {
+      const labels = labelsFor(cluster, clusterNames, fixedMeasure);
+      for (let lon = 0; lon <= 16; lon += 1) {
+        const { placed } = frame(labels, view(lon, 4, zoom, size));
+        if (placed.length < labels.length) crowded++;
+        for (let i = 0; i < placed.length; i++) {
+          for (let j = i + 1; j < placed.length; j++) {
+            pairs++;
+            expect(overlap(placed[i], placed[j]), `${clusterNames[placed[i].index].name} and ${clusterNames[placed[j].index].name} at ${lon}, ${zoom}x`).toBe(false);
+          }
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(200);
+    expect(crowded).toBeGreaterThan(0);   // some names did have to wait for a closer zoom
+  });
+
+  test.each([["desktop", 400], ["phone", sideFor(PHONE)]])("a name whose places are on the far side is not drawn, and no name is set on the far side (%s)", (_, size) => {
+    const labels = fresh();
+    const behind = frame(labels, view(170, -15, 1, size));   // the big square's middle is near the antipode
+    expect(drew(behind, "NORTHERN")).toBe(false);
+    expect(drew(behind, "NORTHERN DEM.")).toBe(false);
+    for (let lon = -180; lon < 180; lon += 5) {
+      const v = view(lon, 10, 1, size);
+      for (const p of frame(labels, v).placed) {
+        const l = labels.find((x) => x.index === p.index)!;
+        const a = l.anchors[p.place];
+        const where = p.turned ? a.turn!.lonlat : a.lonlat;
+        expect(fromMiddle(v, where), `${names[p.index].name} from ${lon}`).toBeLessThan(90);
+      }
+    }
+  });
+
+  test("the strip's name lies along it and is never upside down, from any view", () => {
+    const labels = fresh();
+    let seen = 0;
+    for (let lat = -60; lat <= 60; lat += 10) {
+      for (let lon = -30; lon <= 110; lon += 0.5) {
+        const p = frame(labels, view(lon, lat, 2)).placed.find((x) => x.index === STRIP);
+        if (!p) continue;
+        seen++;
+        expect(p.turned).toBe(true);
+        // the prototype's rule: a turned name reads from -135 to 45 degrees, and keeps its way up to 20 degrees past
+        // either end so a small drag cannot flip it; anything else is upside down
+        expect(p.angle, `from ${lon}, ${lat}`).toBeGreaterThan(-155);
+        expect(p.angle, `from ${lon}, ${lat}`).toBeLessThanOrEqual(65);
+        expect(Math.abs(p.angle)).toBeGreaterThan(45);   // along a strip that runs north and south
+      }
+    }
+    expect(seen).toBeGreaterThan(500);
+  });
+
+  // "Well in view": one of its places within 45 degrees of the view's middle, that is within 71% of the radius from
+  // the disc's middle. Further out the prototype's rule applies: a name whose box would reach past 85% of the radius
+  // shrinks, then fades, and the big square's places near its edges have only 3 degrees of height, so its name there
+  // is small and stacked on three lines and reaches the rim from about 48 degrees out.
+  test("turning in half-degree steps, the big square's name is drawn whenever one of its places is well in view, and moves only a few times", () => {
+    const labels = fresh();
+    const big = labels.find((l) => l.index === BIG)!;
+    let inView = 0, changes = 0, last: number | null = null;
+    const missed: number[] = [];
+    for (let lon = -110; lon <= 90; lon += 0.5) {
+      const v = view(lon, 15);
+      const p = frame(labels, v).placed.find((x) => x.index === BIG);
+      if (big.anchors.some((a) => fromMiddle(v, a.lonlat) < 45)) {
+        inView++;
+        if (!p) missed.push(lon);
+      }
+      if (p) {
+        if (last !== null && p.place !== last) changes++;
+        last = p.place;
+      }
+    }
+    expect(inView).toBeGreaterThan(200);
+    expect(missed).toEqual([]);
+    expect(changes).toBe(2);   // measured: once from each end place to the middle one and on to the other end
+  });
+
+  test("a name fades only past 85% of the radius, and is drawn in full inside it", () => {
+    const labels = fresh();
+    let faded = 0;
+    for (let lon = 41; lon >= -60; lon -= 0.5) {
+      const v = view(lon, -5);
+      const p = frame(labels, v).placed.find((x) => x.index === STRIP);
+      if (!p) continue;
+      // how far the name's farthest corner reaches, as a share of the disc's radius (the prototype's measure)
+      const half = v.size / 2, b = p.box.aabb;
+      const reach = Math.hypot(Math.max(Math.abs(b[0] - half), Math.abs(b[2] - half)), Math.max(Math.abs(b[1] - half), Math.abs(b[3] - half))) / radiusOf(v);
+      if (p.alpha < 1) {
+        faded++;
+        expect(reach).toBeGreaterThan(0.85);
+        expect(p.alpha).toBeGreaterThan(0);
+      } else expect(reach).toBeLessThanOrEqual(0.85 + 1e-9);
+    }
+    expect(faded).toBeGreaterThan(0);
+  });
+});
+
+// Peter's decision, 2 December 2026: on a globe smaller than the prototype's reference one, names shrink with it.
+describe("names follow the globe's size", () => {
+  test("scaledFont: the prototype's size at the reference radius and above, in proportion below it, never under 9 px", () => {
+    expect(REFERENCE_RADIUS).toBe(277);
+    expect(scaledFont(22, REFERENCE_RADIUS)).toBe(22);
+    expect(scaledFont(22, 2 * REFERENCE_RADIUS)).toBe(22);
+    expect(scaledFont(22, REFERENCE_RADIUS / 2)).toBe(11);
+    expect(scaledFont(14, REFERENCE_RADIUS / 2)).toBe(9);
+    expect(scaledFont(8.5, REFERENCE_RADIUS / 2)).toBe(8.5);   // already under 9: the prototype's own small sizes stay
+    expect(scaledFont(LABEL.floor[0], 10)).toBe(LABEL.floor[0]);
+  });
+
+  test("at the reference radius every name is drawn exactly as the prototype draws it", () => {
+    expect(radiusOf(view(0, 0, 1, sideFor(REFERENCE_RADIUS)))).toBe(REFERENCE_RADIUS);
+    for (const v of [view(-10, 15, 1, sideFor(REFERENCE_RADIUS)), view(40, 0, 1, sideFor(REFERENCE_RADIUS)), view(-75, -5, 2, sideFor(REFERENCE_RADIUS))]) {
+      const ours = frame(fresh(), v), prototype = frame(fresh(), v, null);
+      expect(ours.texts).toEqual(prototype.texts);
+      expect(ours.placed.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("at half the reference radius the largest name is smaller, and no name the shrink touched is under 9 px", () => {
+    const at = (r: number) => frame(fresh(), view(-10, 15, 1, sideFor(r)));
+    const full = at(REFERENCE_RADIUS), half = at(REFERENCE_RADIUS / 2);
+    const largest = (f: typeof full) => Math.max(...f.placed.map((p) => p.font));
+    expect(largest(full)).toBeGreaterThan(9);
+    expect(largest(half)).toBeLessThan(largest(full));
+    for (const p of half.placed) {
+      // the prototype's own floor (7 px capitals, 7.5 px italic) is the least any name gets, as before
+      expect(p.font).toBeGreaterThanOrEqual(LABEL.floor[0]);
+      // what the prototype would have set at this radius, and what the shrink made of it
+      const unscaled = frame(fresh(), view(-10, 15, 1, sideFor(REFERENCE_RADIUS / 2)), null).placed.find((q) => q.index === p.index);
+      if (unscaled && unscaled.font >= 9) expect(p.font).toBeGreaterThanOrEqual(9);
+    }
+    expect(half.placed.find((p) => p.index === BIG)!.font).toBeGreaterThanOrEqual(9);
+  });
+});
+
+test("projection sanity: the view's middle projects to the canvas middle", () => {
+  const v = view(-10, 15);
+  const [x, y] = projectionFor(v)([-10, 15])!;
+  expect(x).toBeCloseTo(200, 0);
+  expect(y).toBeCloseTo(200, 0);
+});
