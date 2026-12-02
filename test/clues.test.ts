@@ -112,18 +112,18 @@ test("a state that began and ended in one year prints the year once", () => {
 });
 
 test("never more than three", () => {
-  // each state cuts a different side of the bracket, so every one would narrow it, and still only three come back
-  const rows: Array<[string, string, string | null]> = [
-    ["a", "1980-01-01", "1995-12-31"],
-    ["b", "1985-01-01", "2020-12-31"],
-    ["c", "1987-01-01", "2030-12-31"],
-    ["d", "1960-01-01", "1993-12-31"],
-    ["e", "1989-01-01", null],
+  // Span 1990, era 1945..2025. N is the narrowest (1980..2000). U (1985..2025) cuts only its low side and V (1945..1996) only its high side,
+  // so the picks are N, U, V. W1 and W2 are cut-ins that U and V already cover, so nothing is left to narrow after three.
+  const rows: Array<[string, string, string | null, string]> = [
+    ["n", "1980-01-01", "2000-12-31", ""],
+    ["u", "1985-01-01", null, ""],
+    ["v", "1945-01-01", "1996-12-31", "floor;"],
+    ["w1", "1983-01-01", null, ""],
+    ["w2", "1945-01-01", "1998-12-31", "floor;"],
   ];
-  const ps = rows.map(([n, s, e], i) => P(n, s, e, [`A0:S${i}`], null, n.toUpperCase()));
+  const ps = rows.map(([n, s, e, note], i) => P(n, s, e, [`A0:S${i}`], null, n.toUpperCase(), note));
   const atoms = rows.map((_, i) => atom(`A0:S${i}`, 50000));
-  const clues = cluesFor(span(1990), ps, atoms, era);
-  expect(clues).toHaveLength(3);
+  expect(cluesFor(span(1990), ps, atoms, era)).toEqual(["N (1980 to 2000)", "U (since 1985)", "V (until 1996)"]);
 });
 
 describe.skipIf(!hasSources())("the real clues", () => {
