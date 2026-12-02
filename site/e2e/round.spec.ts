@@ -1,0 +1,387 @@
+// The round in a real browser: the daily on / and random rounds on /random, played through the real API with the real
+// maps (playwright.config.ts starts the production build on the database in DATABASE_URL). Each test is a new browser
+// context, so a new player with no cookie: today's daily is unplayed for it whatever the database already holds.
+//
+// Phone tests use a Pixel 7 (412 by 839 CSS pixels, touch); the layout tests also use a 1920 by 1080 desktop window.
+// Touch goes through Chrome's own input pipeline (the DevTools protocol), as a finger's would, so the browser's
+// scrolling and page zoom get their chance to act on it.
+import { devices, expect, test } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
+import { shareText } from "../src/game/share";
+
+const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
+const desktop = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
+
+const MAP_ID = /m[0-9a-f]{12}/;
+const WHOLE = "Enter a whole year, like 1975";
+const CANT_REACH = "Can't reach Globeyear. Check your connection and try again.";
+
+type PuzzleView = { puzzleId: string; kind: "daily" | "random"; number: number | null; range: { min: number; max: number }; view: { lon: number; lat: number }; result: RoundResult | null };
+type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number }; clues: string[] };
+
+const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
+const isGuess = (r: Response) => r.url().endsWith("/api/guess");
+
+/** The years from `min` to `max` written as numbers of their own in `text`. */
+function yearsIn(text: string, min: number, max: number): number[] {
+  return [...text.matchAll(/(?<![0-9])([0-9]{4})(?![0-9])/g)].map((m) => Number(m[1])).filter((y) => y >= min && y <= max);
+}
+
+/** The span as the reveal writes it: "1990" or "1990 to 1991". */
+const spanText = ({ startYear, endYear }: RoundResult["span"]) => (startYear === endYear ? `${startYear}` : `${startYear} to ${endYear}`);
+
+/** Waits until the globe's canvas has a picture: most of its pixels differ from the page's paper colour. */
+async function globeDrawn(page: Page) {
+  await expect.poll(() => page.evaluate(() => {
+    const c = document.querySelector("canvas");
+    if (!c || !c.width) return 0;
+    const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4 * 13) if (d[i + 3] === 255) n++;
+    return n / (d.length / (4 * 13));
+  }), { timeout: 15_000 }).toBeGreaterThan(0.5);
+}
+
+/** Opens a round on its first visit: How to play shows, is closed, and the round is ready for a guess. */
+async function openRound(page: Page, path: "/" | "/random"): Promise<{ view: PuzzleView; html: string }> {
+  const puzzle = page.waitForResponse(isPuzzle);
+  const response = await page.goto(path);
+  expect(response?.status()).toBe(200);
+  const html = await response!.text();
+  const dialog = page.getByRole("dialog", { name: "How to play" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  const view: PuzzleView = await (await puzzle).json();
+  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await globeDrawn(page);
+  return { view, html };
+}
+
+/** Types a year, presses Guess, and returns the stored result the API answered with. */
+async function guess(page: Page, year: string): Promise<RoundResult> {
+  await page.getByRole("textbox", { name: "Year" }).fill(year);
+  const answer = page.waitForResponse(isGuess);
+  await page.getByRole("button", { name: "Guess" }).click();
+  const response = await answer;
+  expect(response.status()).toBe(200);
+  return response.json();
+}
+
+/** The share of the globe's disc that `region` covers, by sampling a grid over the canvas. */
+async function discCovered(page: Page, region: { x: number; y: number; width: number; height: number }): Promise<number> {
+  const c = await page.locator("canvas").boundingBox();
+  if (!c) throw new Error("no canvas");
+  const r = c.width * 0.475, cx = c.x + c.width / 2, cy = c.y + c.height / 2;
+  let disc = 0, covered = 0;
+  for (let i = 0; i < 200; i++) {
+    for (let j = 0; j < 200; j++) {
+      const x = c.x + ((i + 0.5) / 200) * c.width, y = c.y + ((j + 0.5) / 200) * c.height;
+      if (Math.hypot(x - cx, y - cy) > r) continue;
+      disc++;
+      if (x >= region.x && x <= region.x + region.width && y >= region.y && y <= region.y + region.height) covered++;
+    }
+  }
+  return covered / disc;
+}
+
+/** The canvas's pixels as a short fingerprint (a sum over a grid), to tell two pictures apart. */
+const picture = (page: Page) => page.evaluate(() => {
+  const c = document.querySelector("canvas")!, d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4 * 7) sum = (sum * 31 + d[i] + 3 * d[i + 1] + 7 * d[i + 2]) % 1_000_000_007;
+  return sum;
+});
+
+const noScroll = (page: Page) => page.evaluate(() => ({
+  fits: document.scrollingElement!.scrollHeight <= window.innerHeight,
+  scrollY: window.scrollY,
+  scale: window.visualViewport?.scale ?? 1,
+}));
+
+test.describe("a round on a phone", () => {
+  test.use(pixel7);
+
+  test("plays the daily: a guess shows the score and the span, and a reload opens on the same reveal", async ({ page }) => {
+    const { view } = await openRound(page, "/");
+    expect(view).toMatchObject({ kind: "daily", result: null });
+    const result = await guess(page, "1990");
+    expect(result.guess).toBe(1990);
+    expect(result.score).toBeGreaterThanOrEqual(0);
+    expect(result.score).toBeLessThanOrEqual(100);
+
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await expect(reveal).toBeVisible();
+    await expect(reveal.getByText(`${result.score} / 100`, { exact: true })).toBeVisible();
+    await expect(reveal.getByText(`It was ${spanText(result.span)}.`)).toBeVisible();
+    await expect(reveal.getByText(result.distance === 0 ? "Exact" : result.distance === 1 ? "Off by 1 year" : `Off by ${result.distance} years`, { exact: true })).toBeVisible();
+    for (const clue of result.clues) await expect(reveal.getByText(clue, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Guess" })).toHaveCount(0);
+
+    // the same player comes back: straight onto the reveal, with no Guess, and How to play stays shut
+    const again = page.waitForResponse(isPuzzle);
+    await page.reload();
+    expect(((await (await again).json()) as PuzzleView).result).toEqual(result);
+    await expect(reveal.getByText(`${result.score} / 100`, { exact: true })).toBeVisible();
+    await expect(reveal.getByText(`It was ${spanText(result.span)}.`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Guess" })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "How to play" })).toBeHidden();
+  });
+
+  test("a year that is not a whole number in range is explained and nothing is sent", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (r) => { if (r.url().includes("/api/guess")) sent.push(r.url()); });
+    const { view } = await openRound(page, "/random");
+    expect(view).toMatchObject({ kind: "random", number: null, result: null });
+    const box = page.getByRole("textbox", { name: "Year" });
+    await expect(box).toHaveAttribute("inputmode", "numeric");
+
+    await box.fill("19.5");
+    await page.getByRole("button", { name: "Guess" }).click();
+    await expect(page.getByText(WHOLE, { exact: true })).toBeVisible();
+    // the other refusals, by Enter as well as by the button
+    for (const [text, message] of [["1e3", WHOLE], ["", "Enter a year"], [`${view.range.min - 1}`, `Pick a year from ${view.range.min} to ${view.range.max}`]]) {
+      await box.fill(text);
+      await box.press("Enter");
+      await expect(page.getByText(message, { exact: true })).toBeVisible();
+    }
+    await page.waitForTimeout(500);
+    expect(sent).toEqual([]);
+    await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
+  });
+
+  test("before the guess, no map id is in the page or any address, and no year of the span is in the page's text", async ({ page }) => {
+    const urls: string[] = [];
+    page.on("request", (r) => urls.push(r.url()));
+    const { view, html } = await openRound(page, "/");
+    // the server's HTML is the same for everyone: it holds no puzzle at all, not even its random id
+    expect(html).not.toMatch(MAP_ID);
+    expect(html).not.toContain(view.puzzleId);
+    const before = { dom: await page.content(), text: await page.evaluate(() => document.body.innerText), urls: [...urls] };
+    expect(before.urls.some((u) => u.includes(`/api/puzzle/${view.puzzleId}/map`))).toBe(true);
+
+    const result = await guess(page, "1990");
+    const { startYear, endYear } = result.span;
+    await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+    expect(before.dom).not.toMatch(MAP_ID);
+    for (const url of urls) expect(url).not.toMatch(MAP_ID);
+    expect(yearsIn(before.text, startYear, endYear)).toEqual([]);
+    expect(before.text).not.toContain(spanText(result.span));
+    for (const clue of result.clues) expect(before.text).not.toContain(clue);
+  });
+
+  test("the bar's controls are at least 44 px, dragging the globe never scrolls the page, and a shorter window redraws the globe", async ({ page }) => {
+    await openRound(page, "/");
+    const bar = page.getByRole("form", { name: "Your guess" });
+    const controls = [bar.getByRole("slider", { name: "Year" }), bar.getByRole("textbox", { name: "Year" }), bar.getByRole("button", { name: "Guess" })];
+    const others = [page.getByRole("button", { name: "How to play" }), page.getByLabel("Colours"), page.getByRole("link", { name: "Globeyear" }), page.getByRole("link", { name: "Credits" })];
+    for (const control of [...controls, ...others]) {
+      const box = await control.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+    }
+    // the Credits link's tap area stops short of the bar's controls
+    const credits = (await page.getByRole("link", { name: "Credits" }).boundingBox())!;
+    for (const control of controls) {
+      const box = (await control.boundingBox())!;
+      expect(credits.y).toBeGreaterThanOrEqual(box.y + box.height - 0.5);
+    }
+    // the whole bar is on the screen, under the globe
+    const barBox = (await bar.boundingBox())!, canvas = (await page.locator("canvas").boundingBox())!;
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(839);
+    expect(barBox.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
+
+    // a finger dragging up the globe: a page that let it through would scroll down
+    const cdp = await page.context().newCDPSession(page);
+    const cx = canvas.x + canvas.width / 2, cy = canvas.y + canvas.height / 2;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: cx, y: cy + 60 }] });
+    for (let i = 1; i <= 12; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: cx + 3 * i, y: cy + 60 - 10 * i }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.send("Input.synthesizePinchGesture", { x: cx, y: cy, scaleFactor: 2, relativeSpeed: 600, gestureSourceType: "touch" });
+    expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0, scale: 1 });
+
+    // An on-screen keyboard makes the window shorter (interactive-widget=resizes-content): the bar stays on the screen
+    // and the globe is drawn again, smaller.
+    await page.setViewportSize({ width: 412, height: 480 });
+    await expect.poll(async () => (await page.locator("canvas").boundingBox())!.height).toBeLessThan(canvas.height);
+    const shortBar = (await bar.boundingBox())!;
+    expect(shortBar.y + shortBar.height).toBeLessThanOrEqual(480);
+    await expect(bar.getByRole("button", { name: "Guess" })).toBeInViewport();
+    expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0, scale: 1 });
+  });
+
+  test.describe("with the clipboard allowed", () => {
+    test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+    test("Share copies the result with no spoilers, then says Copied", async ({ page, baseURL }) => {
+      const { view } = await openRound(page, "/");
+      const result = await guess(page, "1990");
+      await page.getByRole("button", { name: "Share" }).click();
+      await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      const origin = new URL(baseURL!).origin;
+      expect(copied).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, origin));
+      const lines = copied.split("\n");
+      expect(lines[0]).toBe(`Globeyear #${view.number}`);
+      expect(lines[2]).toMatch(new RegExp(`^[🟫⬜]{10} ${result.score}/100$`, "u"));
+      expect(lines[3]).toBe(origin);
+      expect(yearsIn(copied, result.span.startYear, result.span.endYear)).toEqual([]);
+    });
+  });
+
+  test("How to play opens once, is a labelled dialog that keeps focus, and closes by Escape, a tap outside or Close", async ({ page }) => {
+    await page.goto("/");
+    const dialog = page.getByRole("dialog", { name: "How to play" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("one guess");
+    // focus starts inside and stays inside however far Tab goes, both ways
+    const focusInside = () => page.evaluate(() => !!document.activeElement?.closest("dialog"));
+    expect(await focusInside()).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Tab");
+      expect(await focusInside()).toBe(true);
+    }
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Shift+Tab");
+      expect(await focusInside()).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    // the dialog's close event comes a moment after Escape hides it
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("gy_seen_howto"))).not.toBeNull();
+
+    // not again after a reload
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await globeDrawn(page);
+    await page.waitForTimeout(300);
+    await expect(dialog).toBeHidden();
+
+    // the How to play button opens it again; a tap outside it closes it, and so does Close
+    await page.getByRole("button", { name: "How to play" }).click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(8, 8);
+    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "How to play" }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test("a double tap on Guess sends one guess", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (r) => { if (r.url().includes("/api/guess")) sent.push(r.method()); });
+    await openRound(page, "/random");
+    await page.getByRole("textbox", { name: "Year" }).fill("1970");
+    const answer = page.waitForResponse(isGuess);
+    await page.getByRole("button", { name: "Guess" }).dblclick();
+    await answer;
+    await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(sent).toEqual(["POST"]);
+  });
+
+  test("tapping a country names it, before the guess and after", async ({ page }) => {
+    await openRound(page, "/");
+    const canvas = (await page.locator("canvas").boundingBox())!;
+    const tapped = page.getByTestId("tapped");
+    // tap points across the disc until one is on land
+    const tapLand = async () => {
+      for (const [fx, fy] of [[0.5, 0.5], [0.4, 0.4], [0.6, 0.4], [0.4, 0.6], [0.6, 0.6], [0.5, 0.3], [0.5, 0.7], [0.3, 0.5], [0.7, 0.5], [0.35, 0.3], [0.65, 0.7]]) {
+        await page.mouse.click(canvas.x + fx * canvas.width, canvas.y + fy * canvas.height);
+        if (await tapped.isVisible() && (await tapped.innerText()).trim() !== "") return (await tapped.innerText()).trim();
+      }
+      throw new Error("no land under any of the points tried");
+    };
+    expect(await tapLand()).not.toBe("");
+    // a tap off the globe takes the name away
+    await page.mouse.click(canvas.x + 3, canvas.y + 3);
+    await expect(tapped).toBeHidden();
+    await guess(page, "2000");
+    expect(await tapLand()).not.toBe("");
+  });
+
+  test("a retired puzzle says so and offers a random year", async ({ page }) => {
+    await page.route("**/api/daily?**", (route) => route.fulfill({
+      status: 410,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "This puzzle was retired.", code: "puzzle_retired", requestId: "00000000-0000-4000-8000-000000000000" }),
+    }));
+    await page.goto("/");
+    await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByText("This puzzle was retired.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Play a random year" }).click();
+    await expect(page).toHaveURL(/\/random$/);
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  });
+
+  test("any other failure says the site can't be reached", async ({ page }) => {
+    await page.route("**/api/daily?**", (route) => route.abort("internetdisconnected"));
+    await page.goto("/");
+    await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByText(CANT_REACH, { exact: true })).toBeVisible();
+    // and a failed guess says the same, and leaves the round to try again
+    await page.unroute("**/api/daily?**");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await page.route("**/api/guess", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
+    await page.getByRole("textbox", { name: "Year" }).fill("1980");
+    await page.getByRole("button", { name: "Guess" }).click();
+    await expect(page.getByText(CANT_REACH, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  });
+});
+
+// Peter, 2 December 2026: on a laptop the globe fills nearly the whole window height, and the reveal sits over it
+// without hiding most of it.
+test.describe("a round on a desktop, 1920 by 1080", () => {
+  test.use(desktop);
+
+  test("the globe fills the window's height, the reveal covers less than half of it, and the page never scrolls", async ({ page }) => {
+    await openRound(page, "/");
+    const canvas = (await page.locator("canvas").boundingBox())!;
+    expect(canvas.height).toBeGreaterThanOrEqual(0.85 * 1080);
+    expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0, scale: 1 });
+
+    await guess(page, "1990");
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await expect(reveal).toBeVisible();
+    // the globe stays where it was
+    expect(await page.locator("canvas").boundingBox()).toEqual(canvas);
+    const covered = await discCovered(page, (await reveal.boundingBox())!);
+    test.info().annotations.push({ type: "reveal covers", description: `${(covered * 100).toFixed(1)}% of the globe at 1920 by 1080` });
+    expect(covered).toBeLessThan(0.5);
+    expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0, scale: 1 });
+  });
+});
+
+test.describe("the reveal on a phone", () => {
+  test.use(pixel7);
+
+  test("covers less than half the globe, the globe stays put and still turns, and Hide gives the globe back", async ({ page }) => {
+    await openRound(page, "/random");
+    const canvas = (await page.locator("canvas").boundingBox())!;
+    await guess(page, "1960");
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await expect(reveal).toBeVisible();
+    expect(await page.locator("canvas").boundingBox()).toEqual(canvas);
+    const covered = await discCovered(page, (await reveal.boundingBox())!);
+    test.info().annotations.push({ type: "reveal covers", description: `${(covered * 100).toFixed(1)}% of the globe on a Pixel 7` });
+    expect(covered).toBeLessThan(0.5);
+
+    // the globe still turns after the guess: a drag across its upper half, clear of the panel
+    const before = await picture(page);
+    await page.mouse.move(canvas.x + canvas.width * 0.3, canvas.y + canvas.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + canvas.width * 0.7, canvas.y + canvas.height * 0.35, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(() => picture(page)).not.toBe(before);
+
+    await reveal.getByRole("button", { name: "Hide" }).click();
+    await expect(reveal.getByRole("button", { name: "Show" })).toBeVisible();
+    expect(await discCovered(page, (await reveal.boundingBox())!)).toBeLessThan(covered + 1e-9);
+    await reveal.getByRole("button", { name: "Show" }).click();
+    await expect(reveal.getByRole("button", { name: "Share" })).toBeVisible();
+  });
+});

@@ -1,0 +1,66 @@
+/* How to play: a sheet from the bottom of a phone's screen, a card in the middle of a wider one.
+   The dialog has no padding of its own and the sheet fills it, so a click on the dialog itself is on the backdrop. */
+.dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto auto 0;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgba(40, 32, 24, 0.4);
+}
+
+.sheet {
+  background: var(--card);
+  border-radius: 16px 16px 0 0;
+  padding: 20px 20px calc(16px + env(safe-area-inset-bottom));
+  font: 16px/1.45 system-ui, sans-serif;
+  max-height: 85dvh;
+  overflow-y: auto;
+  box-shadow: 0 -4px 24px rgba(40, 32, 24, 0.18);
+}
+
+.sheet p {
+  margin: 0 0 10px;
+}
+
+.title {
+  font: 600 24px/1.2 Georgia, "Iowan Old Style", "Times New Roman", serif;
+  margin: 0 0 12px;
+}
+
+.close {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  font: 600 16px/1 system-ui, sans-serif;
+  color: #fff8ec;
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (min-width: 600px) {
+  .dialog {
+    width: min(30rem, calc(100% - 32px));
+    margin: auto;
+  }
+
+  .sheet {
+    border-radius: 16px;
+    padding: 24px 28px;
+  }
+}

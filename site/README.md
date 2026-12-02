@@ -1,8 +1,8 @@
 # Globeyear site
 
 The website for Globeyear, a daily game: you see a world map on a globe and guess its year. It is a Next.js app with
-its own `package.json`, kept apart from the data build at the root of the repository. The game itself is still being
-built; today the site has a placeholder home page.
+its own `package.json`, kept apart from the data build at the root of the repository. `/` plays the day's puzzle and
+`/random` a random year (see "The round" below).
 
 ## Running it
 
@@ -68,6 +68,18 @@ The two palettes are in `src/game/palette.ts`; the one the player picks is kept 
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
 the browser tests set for the server they start. A deployed site must never set it; without it the page shows the
 not-found page and sends no map. `/dev/globe?lon=0&lat=0` starts it over another point.
+
+## The round
+
+`src/components/Round.tsx` is the screen a player plays on, for `/` (the daily, for the browser's own local date) and
+`/random`. Both pages are static HTML that holds no puzzle: the round asks the API for one once it runs in the browser
+(`src/lib/api.ts`), and the year, the span and the clues arrive only in the guess's answer. One layout serves phone and
+desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and Guess),
+and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the bottom
+on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. A daily already played opens on its
+reveal. How to play (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). What the number box
+takes is checked by `parseYear` (`src/game/yearInput.ts`) before anything is sent; Share copies `shareText`
+(`src/game/share.ts`).
 
 ## Map data
 
