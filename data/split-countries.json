@@ -1,0 +1,21 @@
+{
+  "countries": ["DEU", "YEM", "VNM", "MYS", "IDN", "IND", "CAN", "PAK", "SOM", "TZA", "CMR", "ISR", "CHN", "MAR", "ITA", "PNG"],
+  "why": {
+    "DEU": "East and West Germany, 1949 to 1990",
+    "YEM": "North and South Yemen, until 1990",
+    "VNM": "North and South Vietnam, until 1976",
+    "MYS": "Malaya, Sabah and Sarawak joined at different times",
+    "IDN": "West New Guinea and East Timor changed hands separately",
+    "IND": "Goa, Pondicherry and Sikkim joined after independence",
+    "CAN": "Newfoundland joined in 1949",
+    "PAK": "East Pakistan is now Bangladesh; Pakistan-held Kashmir is a separate area",
+    "SOM": "British and Italian Somaliland were separate until 1960",
+    "TZA": "Tanganyika and Zanzibar merged in 1964",
+    "CMR": "British and French Cameroons joined in 1961",
+    "ISR": "Israel's borders and the West Bank and Gaza changed after 1948 and 1967",
+    "CHN": "Taiwan, Tibet and Hong Kong and Macau had different rulers",
+    "MAR": "Spanish and international zones were folded in during 1956 to 1958",
+    "ITA": "Trieste and the Istrian borderlands changed hands after 1945",
+    "PNG": "Papua and New Guinea were governed separately until 1975"
+  }
+}
