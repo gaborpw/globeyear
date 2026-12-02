@@ -1,5 +1,5 @@
 // The one place that reads the real files from disk: the Natural Earth sources, the atoms built from them, the periods table, the data lists
-// and the pre-1880 snapshot files. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
+// the pre-1880 snapshot files and the Cliopatria zip. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { buildAtoms } from "./atoms.ts";
@@ -10,6 +10,9 @@ import { loadRegions } from "./regions.ts";
 import type { Region } from "./regions.ts";
 import { loadEras, loadSnapshot, yearFromFilename } from "./snapshots.ts";
 import type { Era, Snapshot } from "./snapshots.ts";
+import { loadCliopatria } from "./cliopatria.ts";
+import type { ClioRow } from "./cliopatria.ts";
+import { unzipOnly } from "./unzip.ts";
 
 const path = (p: string) => new URL(`../${p}`, import.meta.url);
 const ADMIN0 = "sources/natural-earth/ne_10m_admin_0_countries.geojson";
@@ -110,6 +113,22 @@ export function snapshotSource(): { repository: string; commit: string; licence:
   }
   if (commits.size !== 1) throw new Error(`snapshot files are pinned to ${commits.size} different commits`);
   return { repository: "aourednik/historical-basemaps", commit: [...commits][0], licence: "GPL-3.0" };
+}
+
+const CLIOPATRIA_ZIP = "sources/cliopatria/cliopatria.geojson.zip";
+let cachedClio: ClioRow[] | undefined;
+
+/** True when the pinned Cliopatria zip has been fetched. */
+export function hasCliopatria(): boolean {
+  return existsSync(path(CLIOPATRIA_ZIP));
+}
+
+/** Every Cliopatria row, read once per process from the pinned zip (47 MB; 177 MB of GeoJSON inside) and checked. Throws when the zip is missing. */
+export function realCliopatria(): ClioRow[] {
+  if (cachedClio) return cachedClio;
+  if (!hasCliopatria()) throw new Error("cliopatria missing: run npm run fetch");
+  const text = unzipOnly(readFileSync(path(CLIOPATRIA_ZIP)), "cliopatria.geojson").toString("utf8");
+  return (cachedClio = loadCliopatria(JSON.parse(text)));
 }
 
 /** True in CI (GitHub Actions sets CI=true), where a missing sources/ must fail the build instead of silently skipping every real-data test. */
