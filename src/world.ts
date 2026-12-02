@@ -53,3 +53,10 @@ export function checkCoverage(periods: Period[], atoms: Atom[], unclaimed: strin
   }
   return problems;
 }
+
+/** One line per problem, `year atom kind polities`, for the first `limit`, then `... and N more`; empty for none. A failing gate prints this so the atoms and years to fix are named. */
+export function describeProblems(problems: Problem[], limit = 20): string {
+  const lines = problems.slice(0, limit).map(p => [p.year, p.atom, p.kind, p.polities.join(",")].filter(s => s !== "").join(" "));
+  if (problems.length > limit) lines.push(`... and ${problems.length - limit} more`);
+  return lines.join("\n");
+}

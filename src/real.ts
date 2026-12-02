@@ -65,3 +65,9 @@ export function unclaimedIds(): string[] {
 export function realRegions(): Record<Region, string[]> {
   return loadRegions(json("data/regions.json"));
 }
+
+/** True in CI (GitHub Actions sets CI=true), where a missing sources/ must fail the build instead of silently skipping every real-data test. */
+export function sourcesRequired(env: Record<string, string | undefined> = process.env): boolean {
+  const ci = env.CI;
+  return ci !== undefined && ci !== "" && ci !== "false" && ci !== "0";
+}

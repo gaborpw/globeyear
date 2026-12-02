@@ -1,7 +1,8 @@
 // Tests for worldAt and checkCoverage: who holds each atom on a date, and the every-atom-held-once check at each year end.
 import { expect, test } from "vitest";
 import type { Period } from "../src/periods.ts";
-import { worldAt, checkCoverage } from "../src/world.ts";
+import type { Problem } from "../src/world.ts";
+import { worldAt, checkCoverage, describeProblems } from "../src/world.ts";
 
 const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null): Period =>
   ({ polity, name: polity, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note: "" });
@@ -55,4 +56,20 @@ test("problems are sorted by year, then atom; from > to is empty", () => {
   expect(got.map(p => `${p.year} ${p.atom}`)).toEqual(["1950 A0:A", "1950 A0:B", "1951 A0:A", "1951 A0:B"]);
   expect(got[0]).toEqual({ year: 1950, atom: "A0:A", kind: "unclaimed", polities: [] });
   expect(checkCoverage([], A("A0:A"), [], 1951, 1950)).toEqual([]);
+});
+
+const SAMPLE: Problem[] = [
+  { year: 1950, atom: "A0:X", kind: "unclaimed", polities: [] },
+  { year: 1950, atom: "A0:Y", kind: "claimed-twice", polities: ["a", "b"] },
+  { year: 1951, atom: "A0:X", kind: "unclaimed", polities: [] },
+];
+test("describeProblems is empty for no problems", () => {
+  expect(describeProblems([])).toBe("");
+});
+test("describeProblems prints one line per problem, no trailing space, and counts the rest", () => {
+  expect(describeProblems(SAMPLE, 2)).toBe("1950 A0:X unclaimed\n1950 A0:Y claimed-twice a,b\n... and 1 more");
+});
+test("describeProblems has no 'more' line when everything fits the limit", () => {
+  expect(describeProblems(SAMPLE, 20)).toBe("1950 A0:X unclaimed\n1950 A0:Y claimed-twice a,b\n1951 A0:X unclaimed");
+  expect(describeProblems(SAMPLE)).not.toContain("more");
 });
