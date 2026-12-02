@@ -40,6 +40,8 @@ describe.skipIf(!hasSources())("americas and oceania facts", () => {
     expect(held(1973, "A0:BHS")).toEqual({ polity: "bahamas", ruler: null });
     expect(held(1982, "A0:KNA")).toEqual({ polity: "saint-kitts-and-nevis", ruler: "united-kingdom" });
     expect(held(1983, "A0:KNA")).toEqual({ polity: "saint-kitts-and-nevis", ruler: null });
+    expect(holder(1983, "A0:KNA")?.name).toBe("Saint Kitts and Nevis");
+    expect(holder(1986, "A0:KNA")?.name).toBe("Saint Kitts and Nevis");
     expect(holder(1987, "A0:KNA")?.name).toBe("Saint Kitts and Nevis");
     expect(held(1990, "A0:AIA")).toEqual({ polity: "anguilla", ruler: "united-kingdom" });
     expect(held(1953, "A0:CUW")).toEqual({ polity: "curacao", ruler: "netherlands" });
@@ -55,6 +57,7 @@ describe.skipIf(!hasSources())("americas and oceania facts", () => {
     expect(holder(1965, "A0:GUY")?.name).toBe("British Guiana");
     expect(held(1966, "A0:GUY")).toEqual({ polity: "guyana", ruler: null });
     expect(held(1953, "A0:SUR")).toEqual({ polity: "suriname", ruler: "netherlands" });
+    expect(held(1954, "A0:SUR")).toEqual({ polity: "netherlands", ruler: null });
     expect(held(1974, "A0:SUR")).toEqual({ polity: "netherlands", ruler: null });
     expect(held(1975, "A0:SUR")).toEqual({ polity: "suriname", ruler: null });
     expect(held(1982, "A0:FLK")).toEqual({ polity: "falkland-islands", ruler: "united-kingdom" });
@@ -78,7 +81,10 @@ describe.skipIf(!hasSources())("americas and oceania facts", () => {
     expect(held(1994, "A0:PLW")).toEqual({ polity: "palau", ruler: null });
     expect(held(1985, "A0:MHL")).toEqual({ polity: "marshall-islands", ruler: "united-states" });
     expect(held(1986, "A0:MHL")).toEqual({ polity: "marshall-islands", ruler: null });
+    expect(held(1985, "A0:FSM")).toEqual({ polity: "micronesia", ruler: "united-states" });
     expect(held(1986, "A0:FSM")).toEqual({ polity: "micronesia", ruler: null });
+    expect(holder(1985, "A0:MNP")?.name).toBe("Trust Territory of the Pacific Islands");
+    expect(held(1985, "A0:MNP")).toEqual({ polity: "northern-mariana-islands", ruler: "united-states" });
     expect(held(1986, "A0:MNP")).toEqual({ polity: "northern-mariana-islands", ruler: "united-states" });
     expect(holder(1986, "A0:MNP")?.name).toBe("Northern Mariana Islands");
     expect(held(1961, "A0:WSM")).toEqual({ polity: "samoa", ruler: "new-zealand" });
