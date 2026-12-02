@@ -58,6 +58,17 @@ request id in the server's log line. Guesses are limited to 30 a minute and new 
 60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since one client
 usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
+## The globe
+
+The globe is drawn on a canvas by `src/components/Globe.tsx`, ported from the tested prototype: the drawing in
+`src/components/globe/draw.ts`, the names in `labels.ts`, tapping in `pick.ts`, and the view and dragging in `view.ts`.
+The two palettes are in `src/game/palette.ts`; the one the player picks is kept in `localStorage` (`gy_palette`).
+
+`/dev/globe` shows the globe on its own, on the newest map, with a palette switch: a development page, for building
+and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
+the browser tests set for the server they start. A deployed site must never set it; without it the page shows the
+not-found page and sends no map. `/dev/globe?lon=0&lat=0` starts it over another point.
+
 ## Map data
 
 The site serves the maps the data build at the root of the repository compiles. `npm run data` puts them in
@@ -88,8 +99,11 @@ and only once the new files are checked, so a failed run leaves the old data in 
 - `npm run db:migrate`: applies the migrations in `drizzle/` to the database in `DATABASE_URL` (read from `.env` if
   there is one; real environment variables win).
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
-  `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` (outside CI, the
-  local one from `docker-compose.yml`, so start it first), then start the production build on port 3100.
+  `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
+  environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local
+  one from `docker-compose.yml`, so start it first. Then they start the production build on port 3100, with the
+  development pages on. A server already running on port 3100 is reused instead; if it was started without
+  `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 

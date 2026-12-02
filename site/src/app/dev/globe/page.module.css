@@ -1,0 +1,51 @@
+/* The development page for the globe: the globe fills the window, the controls sit small in its corners.
+   Colours come from the palette (DevGlobe sets --paper and --ink). */
+.page {
+  --paper: #ece7dc;
+  --ink: #2f3540;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+.globe {
+  position: relative;
+  height: 100dvh;
+}
+
+.corner,
+.status {
+  position: absolute;
+  left: 8px;
+  max-width: 18rem;
+  margin: 0;
+  font: 12px/1.4 system-ui, sans-serif;
+}
+
+.corner {
+  top: 8px;
+}
+
+.corner h1 {
+  font: 600 15px/1.2 Georgia, "Iowan Old Style", "Times New Roman", serif;
+  margin: 0;
+}
+
+.corner p {
+  margin: 2px 0 6px;
+}
+
+.corner select,
+.corner button {
+  font: inherit;
+}
+
+.status {
+  bottom: 8px;
+  font-size: 14px;
+}
+
+.below {
+  min-height: 100dvh;
+  padding: 16px;
+}
