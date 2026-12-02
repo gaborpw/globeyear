@@ -3,11 +3,12 @@
 # (its code, data, source manifest and dependencies), because the site's build and browser tests use those maps.
 # The data build has its own checks (ci.yml); here it is only built: at the root, npm ci, the same sources cache as ci.yml,
 # npm run fetch and npm run build write dist/, and the site's npm run build copies it into site/data (its prebuild step, npm run data).
-# A Postgres 17 service, with the same local-only database, user and password as site/docker-compose.yml, is ready for the database tests of later tasks.
+# A Postgres 17 service, with the same local-only database, user and password as site/docker-compose.yml, runs the database tests
+# (test/db/, part of npm run check): each test makes a database of its own there, migrates it and drops it.
 # Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
 # Next.js telemetry is off (NEXT_TELEMETRY_DISABLED, as nextjs.org/telemetry documents), so the build sends nothing to Vercel.
-# Cost: about one and a half Actions minutes a run. Measured on the first run (2 December 2026): 1 minute 14 seconds in all,
-# of which 22 seconds installed Chromium and its system libraries and 17 seconds started the Postgres service.
+# Cost: about two and a half Actions minutes a run. Measured on pull request 4 (2 December 2026), the first run that also builds
+# the map data: 2 minutes 18 seconds in all. The first run without it took 1 minute 14 seconds.
 name: Site
 on:
   pull_request:

@@ -9,13 +9,28 @@ built; today the site has a placeholder home page.
 Needs Node 24 (`.nvmrc`) and Docker for the local database. From this folder:
 
 ```sh
-npm ci                 # install the exact versions in package-lock.json
-docker compose up -d   # Postgres 17 on 127.0.0.1:5433 (database, user and password all "globeyear", local only)
-npm run dev            # the site on http://localhost:3000
+npm ci                        # install the exact versions in package-lock.json
+cp .env.example .env          # then fill in DATABASE_URL for the local database and a PLAYER_COOKIE_SECRET
+docker compose up -d --wait   # Postgres 17 on 127.0.0.1:5433 (database, user and password all "globeyear", local only)
+npm run db:migrate            # create or update the tables in it
+npm run dev                   # the site on http://localhost:3000
 ```
 
-Copy `.env.example` to `.env` and fill in the values the site needs. `.env` is git-ignored; never commit a real value.
-`docker compose down` stops the database and keeps its data.
+`.env.example` shows the local database's address in a comment above `DATABASE_URL`; copy it there. `.env` is
+git-ignored; never commit a real value. `docker compose down` stops the database and keeps its data.
+
+## Database
+
+The tables are declared in `src/server/db/schema.ts` (Drizzle). `npm run db:generate` writes each change to it as a new
+migration in `drizzle/`, which is committed with the change and never edited by hand; `npm run db:migrate` applies
+the migrations to the database in `DATABASE_URL`. The server reaches the database through `db()` in
+`src/server/db/client.ts`, which opens one connection pool per process on first use.
+
+The database tests (`test/db/*.db.test.ts`) run with the unit tests in `npm test`, so they need Postgres running.
+Without `DATABASE_URL` they use the local database from `docker-compose.yml`; in CI, `DATABASE_URL` must be set. They
+only run against a Postgres on this machine. Each test gets a new database with a random name, migrated from
+`drizzle/`, and drops it afterwards, so the tests can run side by side and never change the database in
+`DATABASE_URL`. If Postgres is not running they stop within seconds and say how to start it.
 
 ## Map data
 
@@ -41,11 +56,15 @@ and only once the new files are checked, so a failed run leaves the old data in 
 - `npm run start`: serves the production build.
 - `npm run lint`: ESLint.
 - `npm run typecheck`: writes Next.js's route types, then runs `tsc --noEmit`.
-- `npm test`: the unit tests in `test/` (Vitest).
+- `npm test`: the tests in `test/` (Vitest), the database tests included (see above).
+- `npm run db:generate`: writes a migration in `drizzle/` for the changes to `src/server/db/schema.ts`. Name it with
+  `npm run db:generate -- --name <what-changed>`.
+- `npm run db:migrate`: applies the migrations in `drizzle/` to the database in `DATABASE_URL` (read from `.env` if
+  there is one; real environment variables win).
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
   `npx playwright install chromium`. They start the production build on port 3100.
-- `npm run check`: lint, then typecheck, then the unit tests. CI runs this, the build and the browser tests
-  (`.github/workflows/site.yml`).
+- `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
+  the browser tests (`.github/workflows/site.yml`).
 
 ## Two TypeScripts
 
