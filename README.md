@@ -10,7 +10,7 @@ own licence; check it before reuse. The code in this repository is GPL-3.0 (see 
 
 ## Usage
 
-Needs Node 24 (`.nvmrc`).
+Needs Node 24 (`.nvmrc`). Scripts run with Node 24 directly (its built-in TypeScript support).
 
 ```sh
 npm ci
