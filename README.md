@@ -31,15 +31,29 @@ unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
 
 Borders are approximate and drawn for world scale.
 
+## Changing a border
+
+Every border comes from one table, `data/periods.csv`: a row says which polity held which pieces of land (atoms) from one day to another, under which ruler, with the page that shows the date. The columns are `polity,name,start,end,ruler,atoms,source,source_kind,note`. The rules for every column are in [`docs/conventions.md`](docs/conventions.md). Read the part that matches your change first.
+
+1. Run `npm ci` and `npm run fetch` once. The checks need the source files, and without them most of them are skipped.
+2. Open `data/periods.csv` and find the row. To move a border, end the old row the day before the new one starts: a change on 1961-12-19 is `end` 1961-12-18 on the old row and `start` 1961-12-19 on the new one, with no gap and no overlap.
+3. Put the page that shows the date in `source`, set `source_kind`, and say in `note` what the page says. Do not write a date you have not seen on a page.
+4. Run `npm run check`. It typechecks and runs every test. It fails with one of these:
+   - `line N: ...` is the table loader. A row has a wrong column count, a bad date, a bad slug, a source that is not allowed, or a ruler no row has.
+   - A list of lines like `1962 A0:XYZ unclaimed` or `1962 A0:XYZ claimed-twice a,b` is the coverage gate. On every 31 December from 1945, every atom must have exactly one holder. `unclaimed` means a gap between two rows, and `claimed-twice` means two rows overlap. The year and the atom id tell you where to look. `node scripts/list-atoms.ts <word>` finds an atom id.
+   - A test in `test/facts/` fails with the polity or name it expected. Those tests pin dates checked against a source. If your source is right, change the test in the same commit.
+5. Run `npm run build`. It prints how many distinct maps, answer spans and snapshots it wrote (today 46 maps and 42 snapshots), and the states it left out for being too small. A border change usually changes some map ids and the clues of the years it touches. If a play file goes over its size limit, the build stops and says so.
+6. To publish, open a pull request. When CI is green and it is merged, push a new tag as the Releases section below says. The game's site then pins the new tag and checksum.
+
 ## What the build writes
 
 `npm run build` writes four kinds of file under `dist/` (git-ignored). Each distinct map (a run of years that looks the same on a globe) gets two:
 
-- `dist/maps/<id>.play.json`: the shapes of that map as TopoJSON (one object, `w`), one geometry per ruler or state, each with only `c` (colour 0 to 7, or 8 for land nobody holds) and `d` (1 for land ruled by another state). The play file carries no names, years or ids, so a player cannot read the answer from it. Every play file is under 350,000 bytes.
+- `dist/maps/<id>.play.json`: the shapes of that map as TopoJSON (one object, `w`), one geometry per polity, name and ruler (all the land one state held under one name and one ruler is one shape), each with only `c` (colour 0 to 7, or 8 for land nobody holds) and `d` (1 for land ruled by another state). The play file carries no names, years or ids, so a player cannot read the answer from it. Every play file is under 350,000 bytes.
 - `dist/maps/<id>.reveal.json`: `{ "names": [{ "name", "ruler" }] }`, in the same order as the play file's geometries, shown only after a guess. Names are those of the last year the map is on screen.
 - `dist/index.json`: era, first and last year, and every answer span with its map id and up to three clues.
 
-The play files' order is shuffled with a seed taken from the map id, so it tells nothing and is the same on every build. All maps are cut from one simplified copy of the land, so a border two maps share is drawn the same in both. The land is first snapped to a fixed lattice (0.036 degrees of longitude by 0.018 of latitude, so every point is exact at three decimals) and every ring made simple with mapshaper's `-clean`, then simplified, then repaired again, and the play files' arcs are the lattice's own integers (`transform` scale `[0.036, 0.018]`, translate `[-179.982, -89.991]`), so nothing is rounded after the checks. Rings must be simple because d3 clips each shape at the horizon of the globe, and a ring that retraces a line, has a spike or crosses itself can make it fill the whole visible disc in that shape's colour for a frame; a ring that only touches itself at one vertex is allowed. The lattice starts half a cell in from -180 and -90, so no vertex can sit exactly on the equator, a pole or a meridian at 0, 90 or 180, where d3 paints the whole disc when a round view puts that vertex on the horizon; the cost is a hairline gap at the 180 meridian and a slit from Antarctica's coast to the pole. A state whose whole shape is lost at that size (under 50 km2) is left out, and the build prints it; a larger one stops the build.
+The play files' order is shuffled with a seed taken from the map id, so it tells nothing and is the same on every build. All maps are cut from one simplified copy of the land, so a border two maps share is drawn the same in both. The land is first snapped to a fixed lattice (0.036 degrees of longitude by 0.018 of latitude, so every point is exact at three decimals) and every ring made simple with mapshaper's `-clean`, then simplified, then repaired again, and the play files' arcs are the lattice's own integers (`transform` scale `[0.036, 0.018]`, translate `[-179.982, -89.991]`), so nothing is rounded after the checks. Rings must be simple because d3 clips each shape at the horizon of the globe, and a ring that retraces a line, has a spike or crosses itself can make it fill the whole visible disc in that shape's colour for a frame; a ring that only touches itself at one vertex is allowed. A source coordinate of exactly 180 or 90 (or -180 or -90) is moved to the nearest lattice point, which is the last one (or the first). The lattice starts half a cell in from -180 and -90, so no vertex can sit exactly on the equator, a pole or a meridian at 0, 90 or 180, where d3 paints the whole disc when a round view puts that vertex on the horizon; the cost is a hairline gap at the 180 meridian and a slit from Antarctica's coast to the pole. A state whose whole shape is lost at that size (under 50 km2) is left out, and the build prints it; a larger one stops the build.
 
 The pre-1880 snapshots (when their files are fetched; otherwise the build prints `snapshots skipped: sources missing`) go in `dist/snapshots/`, in the same two formats:
 
@@ -50,7 +64,15 @@ The pre-1880 snapshots (when their files are fetched; otherwise the build prints
 
 A release is made by pushing a tag like `v0.1.0`; the release workflow then fetches the sources, runs the checks and the build, and publishes `globeyear-data-<tag>.tgz` on the GitHub release, with two checksums in the notes. The archive holds the modern maps only: `index.json` and `maps/` at its root, plus `LICENSE`. `dist/snapshots/` is not in it (no game mode uses those files yet, and they are built from third-party GPL-3.0 data). `npm run build`, then `node scripts/pack.ts <tag> [outDir]` prints the archive path, `SHA-256: <hex>` and `TAR-SHA-256: <hex>`.
 
-The archive's SHA-256 is what the game's site pins (with the tag) and what a downloader checks: `shasum -a 256 globeyear-data-<tag>.tgz` must match the `SHA-256:` line in the release notes. The tar inside is reproducible: the same commit gives the same tar bytes on any machine. The gzip wrapper depends on the machine's zlib, so the `.tgz` itself may differ between machines. To compare a rebuild from the same commit, compare the tar checksum: `gunzip -c globeyear-data-<tag>.tgz | shasum -a 256` must match the `TAR-SHA-256:` line.
+The archive's SHA-256 is what the game's site pins (with the tag) and what a downloader checks: `shasum -a 256 globeyear-data-<tag>.tgz` must match the `SHA-256:` line in the release notes.
+
+What is the same and what is not:
+
+- The tar inside the archive is the same for the same map files: its entries are sorted, with one fixed date and no owner. Two builds that write identical `dist/` files give identical tar bytes.
+- The map files are not promised to be the same on every build. They depend on the date of the build, because the last full year sets the last year of the index, the spans and the clues, so a build after 1 January is different. They also depend on the machine's libraries (mapshaper and the rest), which have not been compared across machines. So the same commit does not promise the same bytes.
+- The gzip wrapper depends on the machine's zlib, so the `.tgz` can differ between machines even for identical map files.
+
+To check that two archives hold the same map files, compare the tar checksum: `gunzip -c globeyear-data-<tag>.tgz | shasum -a 256` must match the `TAR-SHA-256:` line. A release's checksums describe that release's files. They are not a promise that a later rebuild of the same tag matches.
 
 ## Lessons
 
