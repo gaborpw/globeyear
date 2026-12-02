@@ -1,8 +1,9 @@
 // Tests for distinctMaps and fingerprint: which runs of years look the same on a globe, and which changes are too small to split one.
-import { describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
 import type { Period } from "../src/periods.ts";
 import { hasSources, realAtoms, realPeriods } from "../src/real.ts";
+import type { MapSpan } from "../src/spans.ts";
 import { MIN_VISIBLE_KM2, distinctMaps, fingerprint } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import type { Holder } from "../src/world.ts";
@@ -65,6 +66,7 @@ test("the id is m plus 12 hex characters", () => {
 });
 
 test("an atom under the threshold is left out whoever holds it", () => {
+  // the first list moves the small atom to a differently named polity; `same` below moves it to the one that already holds the big atom
   const ps = [
     P("aland", "1945-01-01", null, ["A0:AAA"]),
     P("sss", "1945-01-01", "1996-12-31", ["A0:SSS"], "bland"),
@@ -101,9 +103,15 @@ test("from after to is an error", () => {
 });
 
 describe.skipIf(!hasSources())("the real spans", () => {
-  const atoms = realAtoms();
-  const periods = realPeriods();
-  const spans = distinctMaps(periods, atoms, FIRST_YEAR, lastFullYear());
+  // Vitest runs a skipped describe's body to collect tests, so real data is read in beforeAll, never here.
+  let atoms: Atom[];
+  let periods: Period[];
+  let spans: MapSpan[];
+  beforeAll(() => {
+    atoms = realAtoms();
+    periods = realPeriods();
+    spans = distinctMaps(periods, atoms, FIRST_YEAR, lastFullYear());
+  }, 60_000);
 
   test("the real spans are contiguous from 1945 to the last full year", () => {
     expect(spans.length).toBeGreaterThan(1);
