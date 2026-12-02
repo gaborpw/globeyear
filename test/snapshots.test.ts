@@ -6,13 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { geoArea, geoContains } from "d3-geo";
 import type { Feature, FeatureCollection } from "geojson";
-import { feature } from "topojson-client";
+import { feature, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { areaKm2 } from "../src/atoms.ts";
 import { PALETTE_SIZE } from "../src/colours.ts";
 import { MAX_PLAY_BYTES } from "../src/compile.ts";
-import { buildSnapshot, buildSnapshots, SNAPSHOT_LADDER } from "../src/compile-snapshots.ts";
+import { buildSnapshot, buildSnapshots, MIN_THINNESS, SNAPSHOT_LADDER } from "../src/compile-snapshots.ts";
+import { thinnessOf } from "./horizon.ts";
 import { hasSnapshots, realEras, realSnapshot, snapshotSource } from "../src/real.ts";
 import { eraOf, loadEras, loadSnapshot, yearFromFilename } from "../src/snapshots.ts";
 import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
@@ -40,6 +41,8 @@ test("years parse from file names", () => {
   expect(() => yearFromFilename("places.geojson")).toThrow();
   expect(() => yearFromFilename("world_.geojson")).toThrow();
   expect(() => yearFromFilename("world_14x2.geojson")).toThrow();
+  expect(() => yearFromFilename("world_bc0.geojson")).toThrow(/year 0/);
+  expect(() => yearFromFilename("world_0.geojson")).toThrow(/year 0/);
   expect(() => yearFromFilename("world_1492.json")).toThrow();
   expect(() => yearFromFilename("xworld_1492.geojson")).toThrow();
 });
@@ -185,12 +188,45 @@ describe("a small snapshot", () => {
     expect((f.geometry as { coordinates: unknown[] }).coordinates).toHaveLength(2);
   });
 
-  test("two squares that share an edge under different owners get different colours", async () => {
-    const two = loadSnapshot(fc([{ NAME: "Aland" }, { NAME: "Dee" }], [[0, 0], [10, 0]]), 800);
-    const out = await buildSnapshot(two);
-    const cs = (out.play as Topology).objects.w.geometries!.map(g => g.properties!.c);
-    expect(cs).toHaveLength(2);
-    expect(cs[0]).not.toBe(cs[1]);
+  test("colours come from the finished map: two owners that touch never share one", async () => {
+    // Nine owners. With no neighbour information the shared rule hands out 0 to 7 in name order and the ninth, Iland, gets 0 again, the same as Aland.
+    // Aland and Iland touch (they share the edge at x = 10); the other seven stand apart. Only detecting that border can keep Iland off Aland's colour.
+    const names = ["Aland", "Bland", "Cland", "Dland", "Eland", "Fland", "Gland", "Hland", "Iland"];
+    const at: Array<[number, number]> = [[0, 0], [40, 0], [60, 0], [80, 0], [100, 0], [120, 0], [140, 0], [160, 0], [10, 0]];
+    const out = await buildSnapshot(loadSnapshot(fc(names.map(NAME => ({ NAME })), at), 800));
+    const play = out.play as Topology;
+    const colour = (name: string) => play.objects.w.geometries![out.reveal.names.findIndex(n => n.name === name)].properties!.c as number;
+    expect(out.shapes).toBe(9);
+    expect(colour("Iland")).not.toBe(colour("Aland"));
+    expect(neighbors(play.objects.w.geometries!).flat().length).toBe(2);
+    // The only equal pairs are among the owners that touch nobody.
+    const touching = new Set(["Aland", "Iland"]);
+    for (const x of names) for (const y of names) if (x < y && colour(x) === colour(y)) expect(touching.has(x) && touching.has(y)).toBe(false);
+  });
+
+  test("a sliver part is dropped beside a normal shape, and a group of only slivers is left out", async () => {
+    // 0.005 degrees wide and 20 long: thinness about 6e-5 (under 1e-4), about 1,200 km2 and wider than a grid cell (the snapshot spans 40 degrees, a cell is 0.004).
+    const sliver = (x: number) => [[[x, 0], [x, 20], [x + 0.005, 20], [x + 0.005, 0], [x, 0]]];
+    const mp = (...polys: number[][][][]) => ({ type: "MultiPolygon", coordinates: polys });
+    const geo = {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: { NAME: "Real" }, geometry: mp(square(0, 0), sliver(25)) },
+        { type: "Feature", properties: { NAME: "Hair" }, geometry: mp(sliver(35)) },
+        { type: "Feature", properties: { NAME: "Other" }, geometry: mp(square(30, 30)) },
+      ],
+    };
+    const snapshot = loadSnapshot(geo, 800);
+    expect(thinnessOf(snapshot.features[1].geometry.coordinates[0])).toBeLessThan(MIN_THINNESS);
+    expect(areaKm2(snapshot.features[1].geometry)).toBeGreaterThan(1000);
+    const out = await buildSnapshot(snapshot);
+    const play = out.play as Topology;
+    expect(out.reveal.names.map(n => n.name).sort()).toEqual(["Other", "Real"]);
+    expect(out.leftOutGroups.map(g => g.name)).toEqual(["Hair"]);
+    expect(out.partsDropped).toBeGreaterThanOrEqual(2);
+    const real = feature(play, play.objects.w.geometries![out.reveal.names.findIndex(n => n.name === "Real")]) as Feature;
+    expect((real.geometry as { coordinates: unknown[] }).coordinates).toHaveLength(1);
+    for (const g of play.objects.w.geometries!) for (const part of ((feature(play, g) as Feature).geometry as { coordinates: number[][][][] }).coordinates) expect(thinnessOf(part)).toBeGreaterThanOrEqual(MIN_THINNESS);
   });
 
   test("building twice gives the same bytes", async () => {
@@ -419,6 +455,25 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
       const keys = new Set(snapshots.get(s.year)!.features.map(f => (f.name === null ? "unclaimed" : JSON.stringify([f.name, f.ruler]))));
       expect(s.shapes + s.covered + s.leftOut, `${s.year}`).toBe(keys.size);
     }
+  });
+
+  test("no two shapes that share a border in the play file have one colour, unless one owner or the neutral shape", () => {
+    let touching = 0;
+    for (const y of YEARS) {
+      const geometries = play.get(y)!.objects.w.geometries!;
+      const names = reveal.get(y)!.names;
+      neighbors(geometries).forEach((list, i) => {
+        for (const j of list) {
+          if (i > j) continue;
+          touching++;
+          const a = names[i].ruler ?? names[i].name;
+          const b = names[j].ruler ?? names[j].name;
+          if (a === null || b === null || a === b) continue;
+          expect(geometries[i].properties!.c, `${y}: ${a} and ${b} touch`).not.toBe(geometries[j].properties!.c);
+        }
+      });
+    }
+    expect(touching).toBeGreaterThan(0);
   });
 
   test("each snapshot takes the first step of the ladder that fits", async () => {

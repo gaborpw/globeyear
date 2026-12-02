@@ -50,6 +50,19 @@ describe("archiveName", () => {
 });
 
 describe("pack", () => {
+  it("leaves dist/snapshots and any other extra folder out of the archive", async () => {
+    const plain = await fake();
+    const extra = await fake();
+    await mkdir(join(extra.dist, "snapshots"), { recursive: true });
+    await writeFile(join(extra.dist, "snapshots", "1.play.json"), "{}");
+    await writeFile(join(extra.dist, "notes.txt"), "x");
+    const a = await pack(plain.dist, plain.licence, join(plain.dir, "x.tgz"));
+    const b = await pack(extra.dist, extra.licence, join(extra.dir, "x.tgz"));
+    expect(b.entries).toEqual(a.entries);
+    expect(b.entries.some((n) => n.startsWith("snapshots"))).toBe(false);
+    expect(b.tarSha256).toBe(a.tarSha256);
+  });
+
   it("lists the licence and the dist contents at the root, sorted", async () => {
     const { dist, licence, dir } = await fake();
     const out = join(dir, "a.tgz");

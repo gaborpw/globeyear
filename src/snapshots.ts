@@ -20,6 +20,7 @@ export function yearFromFilename(name: string): number {
   const m = /(?:^|[\\/])world_(bc)?(\d+)\.geojson$/.exec(name);
   if (!m) throw new Error(`not a snapshot file name: ${name}`);
   const n = Number(m[2]);
+  if (n === 0) throw new Error(`there is no year 0: ${name}`);
   return m[1] ? 0 - n : n;
 }
 

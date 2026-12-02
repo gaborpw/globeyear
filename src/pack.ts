@@ -56,7 +56,8 @@ async function filesUnder(dir: string, prefix = ""): Promise<string[]> {
 }
 
 /**
- * Writes `outFile`: a gzip'd tar holding the contents of `distDir` at its root, plus the licence as `LICENSE`.
+ * Writes `outFile`: a gzip'd tar holding `index.json` and everything under `maps/` from `distDir` at its root, plus the licence as `LICENSE`.
+ * Anything else in `distDir` (the pre-1880 `snapshots/`, built from third-party GPL-3.0 data that no game mode uses yet) is left out of the release.
  * Throws when there is no `index.json`, no file under `maps/`, or no licence file, so a half-built dist is never released.
  * `entries` is every path in the archive in archive order.
  */
@@ -82,7 +83,8 @@ export async function pack(
     throw new Error(`licence file is missing: ${licenceFile}`);
   }
 
-  const sorted = [...names, "LICENSE"].sort(compare);
+  const released = names.filter((n) => n === "index.json" || n.startsWith("maps/"));
+  const sorted = [...released, "LICENSE"].sort(compare);
   const blocks: Buffer[] = [];
   for (const name of sorted) blocks.push(entry(name, name === "LICENSE" ? licence : await readFile(join(distDir, name))));
   blocks.push(Buffer.alloc(1024)); // the tar's end: two empty blocks
