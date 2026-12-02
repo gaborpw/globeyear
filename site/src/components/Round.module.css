@@ -3,6 +3,10 @@
    Everything else (the title, the tools, a tapped name, the reveal) is laid over the stage, never in its flow. */
 .round {
   --bar-h: 68px;
+  /* The globe's zoom buttons on a tall screen (Globe.tsx): where they start, under the line a tapped name takes, and
+     how far down the reveal's panel must keep clear for them (two 44 px buttons, the 8 px between, 8 px to spare). */
+  --zoom-top: calc(max(6px, env(safe-area-inset-top)) + 96px);
+  --zoom-clear: calc(var(--zoom-top) + 104px);
   position: relative;
   flex: 1 1 0;
   min-height: 0;
@@ -19,10 +23,22 @@
   min-height: 0;
 }
 
-/* the globe fills the stage; <Globe> draws the largest square that fits it */
+/* The globe fills the stage; <Globe> draws the largest square that fits it. Its zoom buttons go where the reveal never
+   is. On a tall screen the reveal is a panel along the bottom (Reveal.module.css keeps it below --zoom-clear), so they
+   hang at the top right, in line with the tools above them. */
 .globe {
   position: absolute;
   inset: 0;
+  --globe-zoom-inset: var(--zoom-top) max(10px, env(safe-area-inset-right)) auto auto;
+}
+
+/* On a wide screen the reveal is a card at the bottom right, and on a short window (a phone on its side) it reaches up
+   to the tools, so the zoom buttons sit at the bottom left of the stage instead, just above the bar. The same
+   breakpoint as the reveal's. */
+@media (min-aspect-ratio: 5/4) {
+  .globe {
+    --globe-zoom-inset: auto auto 12px max(12px, env(safe-area-inset-left));
+  }
 }
 
 /* the title at the left and the tools at the right, over the globe's top corners; only the controls take taps */
