@@ -4,8 +4,9 @@
 //
 // Review Focus 5 of the site plan: with cookies cleared the stats start again, the game still plays, and the sheet
 // says progress is kept on this browser.
-import { devices, expect, test } from "@playwright/test";
+import { devices } from "@playwright/test";
 import type { Locator, Page, Response } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
 

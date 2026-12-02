@@ -7,8 +7,9 @@
 // DevTools protocol), as a finger's would, so the browser's scrolling and page zoom get their chance to act on them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { devices, expect, test } from "@playwright/test";
+import { devices } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { PALETTES } from "../src/game/palette";
 
 // A phone: Pixel 7, 412 by 839 CSS pixels, 2.625 device pixels each, touch. Its browser type is Chromium, the

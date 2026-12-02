@@ -162,7 +162,9 @@ and only once the new files are checked, so a failed run leaves the old data in 
   run them at once. A server already running on that port is reused instead; if it was started without
   `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it. `e2e/headers.spec.ts` also starts a second
   production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
-  404 there.
+  404 there. Each test sends a client address of its own in `X-Forwarded-For` (`e2e/fixtures.ts`, which every spec
+  takes `test` and `expect` from), so the per-address rate limits count each test on its own, as they would each
+  player.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 

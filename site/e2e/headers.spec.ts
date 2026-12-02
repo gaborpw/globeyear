@@ -9,8 +9,8 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
 import type { APIResponse, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 const FOOT = "Borders are approximate, drawn for world scale";
 const PAGES = ["/", "/random", "/credits", "/no-such-page"];
@@ -223,8 +223,9 @@ test.describe("the fixed pages", () => {
     await expect(foot.getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/credits");
   });
 
-  // Read from the HTML, not a browser: a round's page in a browser asks the API for a puzzle, and every puzzle the
-  // browser tests ask for counts against one per-address rate limit (60 a minute) that all of them share.
+  // Read from the HTML, not a browser: a round's page in a browser asks the API for a puzzle, and each puzzle counts
+  // against the per-address rate limit (60 a minute). Each test now has an address of its own (e2e/fixtures.ts), but
+  // the HTML is all this test needs.
   test("the foot line and its Credits link are in every page's HTML, the round's pages included", async ({ request }) => {
     for (const pagePath of ["/", "/random", "/credits", "/no-such-page"]) {
       const html = await (await request.get(pagePath)).text();
