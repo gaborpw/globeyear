@@ -5,7 +5,7 @@ Compiles historical world-border maps (1945 to the last full year) for a daily
 
 ## Sources and licences
 
-Each source keeps its own licence. Terms read on each source's own page on 2026-12-01.
+Each source keeps its own licence. Licences checked on 2026-12-01: Natural Earth on its terms-of-use page, CShapes on its own page, historical-basemaps on GitHub's licence record for the repository, and Historical National Boundaries on the University of Minnesota repository's record for the dataset.
 
 - [Natural Earth](https://www.naturalearthdata.com/) v5.1.2: public domain (its terms of use: free for personal, educational and commercial use, no permission or credit needed). Used for every border from 1945 to today, by joining its countries and provinces.
 - [historical-basemaps](https://github.com/aourednik/historical-basemaps) by A. Ourednik: GPL-3.0. Used only for the years before 1880, added in a later step; not in the repository yet.
