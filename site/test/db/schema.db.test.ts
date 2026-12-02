@@ -374,3 +374,55 @@ describe("client", () => {
     }
   });
 });
+
+describe("testTarget", () => {
+  const secret = "s3cret-pw";
+  const local = `postgres://globeyear:${secret}@127.0.0.1:5433/globeyear`;
+
+  /** The message testTarget refuses `url` with, checked to leave out the address's password. */
+  function refusal(url: string): string {
+    let error: unknown;
+    try {
+      testTarget({ DATABASE_URL: url });
+    } catch (e) {
+      error = e;
+    }
+    expect(error, `expected ${url} to be refused`).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    expect(message).not.toContain(secret);
+    return message;
+  }
+
+  test("a host query parameter is refused, because postgres.js would connect to that host instead", () => {
+    expect(refusal(`${local}?host=192.0.2.10`)).toContain("host");
+    expect(refusal(`${local}?sslmode=disable&host=/var/run/postgresql`)).toContain("host"); // a unix socket directory
+  });
+
+  test("a port query parameter is refused, because postgres.js would use it in place of the address's port", () => {
+    expect(refusal(`${local}?port=5432`)).toContain("port");
+  });
+
+  test("a list of hosts is refused, in the query or in the address", () => {
+    refusal(`${local}?host=localhost,192.0.2.10`);
+    expect(refusal(`postgres://globeyear:${secret}@127.0.0.1,192.0.2.10:5433/globeyear`)).toContain("one host");
+    // URL ends the host at the #, while postgres.js reads on to the first / and finds two hosts.
+    refusal(`postgres://globeyear:${secret}@127.0.0.1:5433#,192.0.2.10/globeyear`);
+  });
+
+  test("a # is refused, because postgres.js reads the host after it while URL reads the one before", () => {
+    expect(refusal(`postgres://globeyear:${secret}@127.0.0.1:5433#@192.0.2.10/globeyear`)).toContain("#");
+  });
+
+  test("the local default and a local address with a harmless parameter are accepted, and postgres.js reads the same host", () => {
+    const cases = [
+      [{}, "127.0.0.1:5433"],
+      [{ DATABASE_URL: `postgres://globeyear:${secret}@localhost:5433/globeyear?sslmode=disable` }, "localhost:5433"],
+    ] as const;
+    for (const [env, where] of cases) {
+      const target = testTarget(env);
+      expect(target.where).toBe(where);
+      const { host, port } = postgres(target.url).options; // only parses the address; nothing connects
+      expect(`${host.join(",")}:${port.join(",")}`).toBe(where);
+    }
+  });
+});

@@ -10,13 +10,14 @@ Needs Node 24 (`.nvmrc`) and Docker for the local database. From this folder:
 
 ```sh
 npm ci                        # install the exact versions in package-lock.json
+cp .env.example .env          # then fill in DATABASE_URL for the local database and a PLAYER_COOKIE_SECRET
 docker compose up -d --wait   # Postgres 17 on 127.0.0.1:5433 (database, user and password all "globeyear", local only)
 npm run db:migrate            # create or update the tables in it
 npm run dev                   # the site on http://localhost:3000
 ```
 
-Copy `.env.example` to `.env` and fill in the values the site needs. `.env` is git-ignored; never commit a real value.
-`docker compose down` stops the database and keeps its data.
+`.env.example` shows the local database's address in a comment above `DATABASE_URL`; copy it there. `.env` is
+git-ignored; never commit a real value. `docker compose down` stops the database and keeps its data.
 
 ## Database
 
