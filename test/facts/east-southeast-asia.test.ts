@@ -63,6 +63,10 @@ describe.skipIf(!hasSources())("east and southeast asia facts", () => {
     expect(held(1952, "A0:LAO")).toEqual({ polity: "laos", ruler: "france" });
     expect(held(1953, "A0:LAO")).toEqual({ polity: "laos", ruler: null });
     expect(held(1952, "A0:KHM")).toEqual({ polity: "cambodia", ruler: "france" });
+    expect(holder(1969, "A0:KHM")?.name).toBe("Cambodia");
+    expect(holder(1970, "A0:KHM")?.name).toBe("Khmer Republic");
+    expect(holder(1975, "A0:KHM")?.name).toBe("Cambodia");
+    expect(held(1975, "A0:KHM")).toEqual({ polity: "cambodia", ruler: null });
     expect(held(1953, "A0:KHM")).toEqual({ polity: "cambodia", ruler: null });
     expect(held(1953, "A1:VNM:VN-HN")).toEqual({ polity: "vietnam", ruler: "france" });
     expect(held(1953, "A1:VNM:VN-SG")).toEqual({ polity: "vietnam", ruler: "france" });
@@ -109,6 +113,8 @@ describe.skipIf(!hasSources())("east and southeast asia facts", () => {
   test("East Timor's four holders", () => {
     expect(held(1974, "A0:TLS")).toEqual({ polity: "timor-leste", ruler: "portugal" });
     expect(held(1975, "A0:TLS")).toEqual({ polity: "indonesia", ruler: null });
+    // FRETILIN held the territory from August to December 1975, so its row holds no 31 December.
+    expect(exists(1975, "east-timor-fretilin")).toBe(false);
     expect(held(1998, "A0:TLS")).toEqual({ polity: "indonesia", ruler: null });
     expect(held(1999, "A0:TLS")).toEqual({ polity: "east-timor-un", ruler: null });
     expect(held(2001, "A0:TLS")).toEqual({ polity: "east-timor-un", ruler: null });
