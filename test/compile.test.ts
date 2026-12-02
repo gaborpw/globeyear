@@ -1,0 +1,409 @@
+// Tests for the compiler: the seeded shuffle, which year a map is drawn from, a four-square world compiled end to end, and the real build's files.
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { geoArea } from "d3-geo";
+import type { Feature, FeatureCollection } from "geojson";
+import { feature, neighbors } from "topojson-client";
+import type { Topology } from "topojson-client";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { Atom } from "../src/atoms.ts";
+import { PALETTE_SIZE, ownerOf } from "../src/colours.ts";
+import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
+import { buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
+import type { Compiled, Layer } from "../src/compile.ts";
+import type { Period } from "../src/periods.ts";
+import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "../src/real.ts";
+import { distinctMaps } from "../src/spans.ts";
+import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
+import { worldAt } from "../src/world.ts";
+import { allParts, axisParts, checkPlay, flashesAtHorizon, suspectParts, wrongPainters } from "./horizon.ts";
+
+const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity): Period =>
+  ({ polity, name, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note: "" });
+
+// Four touching 10-degree squares in a row: AAA, BBB, CCC, UUU.
+const square = (code: string, x: number): Feature => ({
+  type: "Feature",
+  properties: { id: `A0:${code}`, name: code, parent: code },
+  geometry: { type: "Polygon", coordinates: [[[x, 0], [x, 10], [x + 10, 10], [x + 10, 0], [x, 0]]] },
+});
+const smallGeo: FeatureCollection = { type: "FeatureCollection", features: [square("AAA", 0), square("BBB", 10), square("CCC", 20), square("UUU", 30)] };
+const smallAtoms: Atom[] = smallGeo.features.map(f => ({ id: f.properties!.id, name: f.properties!.name, parent: f.properties!.parent, areaKm2: 1_000_000 }));
+const smallPeriods = [
+  P("aland", "1945-01-01", null, ["A0:AAA"], null, "Aland"),
+  P("bland", "1945-01-01", null, ["A0:BBB"], "aland", "Bee Colony"),
+  P("cland", "1945-01-01", null, ["A0:CCC"], null, "Cland"),
+];
+
+test("the shuffle is a permutation, the same for the same id and different for another", () => {
+  const items = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const copy = [...items];
+  const first = shuffled(items, "m0000000100ab");
+  expect(shuffled(items, "m0000000100ab")).toEqual(first);
+  expect([...first].sort()).toEqual(items);
+  expect(shuffled(items, "m0000000200ab")).not.toEqual(first);
+  expect(items).toEqual(copy);
+});
+
+test("a map id is drawn from the latest year that has it", () => {
+  expect(yearOfMap([{ id: "mA", startYear: 1950, endYear: 1951 }, { id: "mB", startYear: 1952, endYear: 1952 }, { id: "mA", startYear: 1953, endYear: 1955 }]))
+    .toEqual(new Map([["mA", 1955], ["mB", 1952]]));
+});
+
+describe("a small world", () => {
+  let layer: Layer;
+  let out: Compiled;
+  beforeAll(async () => {
+    layer = await prepare(smallGeo, smallAtoms, smallPeriods.map(p => ({ ...p })), ["A0:UUU"], 1945, 1950);
+    out = compileMap("m0123456789ab", 1950, layer);
+  });
+
+  test("compiles to shapes with c and d only, and a matching reveal", () => {
+    const topology = out.play as Topology;
+    const geometries = topology.objects.w.geometries!;
+    expect(geometries).toHaveLength(4);
+    expect(out.reveal.names).toHaveLength(4);
+    for (const g of geometries) expect(Object.keys(g.properties!).sort()).toEqual(["c", "d"]);
+    const at = (name: string | null, ruler: string | null) => out.reveal.names.findIndex(n => n.name === name && n.ruler === ruler);
+    const unclaimed = at(null, null);
+    expect(geometries[unclaimed].properties).toEqual({ c: PALETTE_SIZE, d: 0 });
+    const colony = at("Bee Colony", "Aland");
+    const aland = at("Aland", null);
+    const cland = at("Cland", null);
+    expect(colony).toBeGreaterThanOrEqual(0);
+    expect(geometries[colony].properties!.d).toBe(1);
+    expect(geometries[colony].properties!.c).toBe(geometries[aland].properties!.c);
+    expect(geometries[aland].properties!.c).not.toBe(geometries[cland].properties!.c);
+    expect(JSON.stringify(out.play)).not.toMatch(/name|year|start|end|polity|A0:|A1:/i);
+    expectNothingElse(topology);
+    expect(out.groups).toHaveLength(4);
+    const all = out.groups.flatMap(g => g.atoms).sort();
+    expect(all).toEqual(["A0:AAA", "A0:BBB", "A0:CCC", "A0:UUU"]);
+  });
+
+  test("building twice gives the same text", () => {
+    const again = compileMap("m0123456789ab", 1950, layer);
+    expect(JSON.stringify(again.play)).toBe(JSON.stringify(out.play));
+    expect(JSON.stringify(again.reveal)).toBe(JSON.stringify(out.reveal));
+  });
+});
+
+test("an atom with no holder that is not unclaimed is an error", async () => {
+  // A0:UUU has no holder and is not listed as unclaimed, so no map can be drawn; the error names the atom and the year.
+  const layer = await prepare(smallGeo, smallAtoms, smallPeriods, [], 1945, 1950);
+  expect(() => compileMap("m0123456789ab", 1950, layer)).toThrow(/A0:UUU.*1950/);
+});
+
+test("an atom of 50 km2 or more with no shape after simplification stops the build", async () => {
+  // A ring of three collinear points has no area, so mapshaper drops it; the atom list says it is 5000 km2, so it must not vanish silently.
+  const flat: Feature = { type: "Feature", properties: { id: "A0:TIN", name: "TIN", parent: "TIN" }, geometry: { type: "Polygon", coordinates: [[[40, 0], [41, 0], [42, 0], [40, 0]]] } };
+  const geo: FeatureCollection = { type: "FeatureCollection", features: [square("AAA", 0), flat] };
+  const atoms: Atom[] = [{ id: "A0:AAA", name: "AAA", parent: "AAA", areaKm2: 1_000_000 }, { id: "A0:TIN", name: "TIN", parent: "TIN", areaKm2: 5000 }];
+  await expect(prepare(geo, atoms, [], [], 1945, 1950)).rejects.toThrow(/A0:TIN.*5000 km2/);
+  const tiny = atoms.map(a => (a.id === "A0:TIN" ? { ...a, areaKm2: 0.5 } : a));
+  const layer = await prepare(geo, tiny, [], [], 1945, 1950);
+  expect(layer.geometryOf.has("A0:TIN")).toBe(false);
+});
+
+const KEYS = ["arcs", "bbox", "objects", "transform", "type"];
+/** Everything a play file may hold: a topology with one object `w` of geometries that carry only type, arcs and the colour and flag. */
+function expectNothingElse(play: Topology) {
+  expect(Object.keys(play).sort()).toEqual(KEYS);
+  expect(Object.keys(play.objects)).toEqual(["w"]);
+  expect(Object.keys(play.objects.w).sort()).toEqual(["geometries", "type"]);
+  const geometries = play.objects.w.geometries!;
+  expect(geometries.length).toBeGreaterThan(0);
+  for (const g of geometries) expect(Object.keys(g).sort()).toEqual(["arcs", "properties", "type"]);
+}
+
+describe.skipIf(!hasSources())("the real build", () => {
+  let dir: string;
+  let summary: Awaited<ReturnType<typeof buildAll>>;
+  let spans: ReturnType<typeof distinctMaps>;
+  let ids: string[];
+  const play = async (id: string) => JSON.parse(await readFile(join(dir, "maps", `${id}.play.json`), "utf8")) as Topology;
+  const reveal = async (id: string) => JSON.parse(await readFile(join(dir, "maps", `${id}.reveal.json`), "utf8")) as { names: Array<{ name: string | null; ruler: string | null }> };
+  const geometriesOf = (t: Topology) => t.objects.w.geometries!;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "gy-build-"));
+    summary = await buildAll(dir);
+    spans = distinctMaps(realPeriods(), realAtoms(), FIRST_YEAR, lastFullYear());
+    ids = [...new Set(spans.map(s => s.id))];
+  }, 180_000);
+  afterAll(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  test("the index lists every span in order with its clues", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8"));
+    expect(index.era).toBe("modern");
+    expect(index.firstYear).toBe(FIRST_YEAR);
+    expect(index.lastYear).toBe(lastFullYear());
+    expect(spans.length).toBeGreaterThan(0);
+    expect(index.maps.map((m: { id: string; startYear: number; endYear: number }) => ({ id: m.id, startYear: m.startYear, endYear: m.endYear }))).toEqual(spans);
+    for (const m of index.maps) {
+      expect(Array.isArray(m.clues)).toBe(true);
+      expect(m.clues.length).toBeLessThanOrEqual(3);
+      for (const c of m.clues) expect(typeof c).toBe("string");
+    }
+    expect(summary.spans).toBe(spans.length);
+    expect(summary.maps).toBe(ids.length);
+  });
+
+  test("each distinct map has exactly a play and a reveal file, and nothing else is written", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    const files = (await readdir(join(dir, "maps"))).sort();
+    expect(files).toEqual(ids.flatMap(id => [`${id}.play.json`, `${id}.reveal.json`]).sort());
+    expect((await readdir(dir)).sort()).toEqual(["index.json", "maps"]);
+  });
+
+  test("a play file carries only c and d", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const text = await readFile(join(dir, "maps", `${id}.play.json`), "utf8");
+      expect(text).not.toMatch(/name|year|start|end|polity|A0:|A1:/i);
+      expectNothingElse(JSON.parse(text));
+      const geometries = geometriesOf(JSON.parse(text));
+      expect(geometries.length).toBeGreaterThan(0);
+      let unclaimed = 0;
+      for (const g of geometries) {
+        expect(Object.keys(g.properties!).sort()).toEqual(["c", "d"]);
+        const { c, d } = g.properties as { c: number; d: number };
+        expect(Number.isInteger(c) && c >= 0 && c <= PALETTE_SIZE).toBe(true);
+        expect(d === 0 || d === 1).toBe(true);
+        if (c === PALETTE_SIZE) {
+          unclaimed++;
+          expect(d).toBe(0);
+        }
+      }
+      expect(unclaimed).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("every play file is under 350 KB", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    let largest = 0;
+    for (const id of ids) {
+      const bytes = (await readFile(join(dir, "maps", `${id}.play.json`))).length;
+      expect(bytes).toBeLessThan(350_000);
+      largest = Math.max(largest, bytes);
+    }
+    expect(summary.largestPlayBytes).toBe(largest);
+  });
+
+  test("no claimed shape has a ring wider than 180 degrees of longitude", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const t = await play(id);
+      for (const g of geometriesOf(t)) {
+        if ((g.properties as { c: number }).c === PALETTE_SIZE) continue;
+        const f = feature(t, g) as Feature;
+        const polygons = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [];
+        expect(polygons.length).toBeGreaterThan(0);
+        for (const rings of polygons) for (const ring of rings) {
+          const lons = ring.map(p => p[0]);
+          expect(Math.max(...lons) - Math.min(...lons)).toBeLessThanOrEqual(180);
+        }
+      }
+    }
+  });
+
+  test("every shape is wound for d3 and is not empty", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const t = await play(id);
+      for (const g of geometriesOf(t)) {
+        const area = geoArea(feature(t, g) as Feature);
+        expect(area).toBeGreaterThan(0);
+        expect(area).toBeLessThan(2 * Math.PI);
+      }
+    }
+  });
+
+  test("every ring of every play file is simple: no fault but a repeated point, which is a ring touching itself at one vertex", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    let rings = 0;
+    const faulty: string[] = [];
+    for (const id of ids) {
+      const found = checkPlay(await play(id));
+      rings += found.rings;
+      faulty.push(...found.faulty.map(f => `${id} ${f}`));
+    }
+    expect(rings).toBeGreaterThan(0);
+    expect(faulty.slice(0, 5), `${faulty.length} rings with a fault`).toEqual([]);
+  });
+
+  test("the arcs are the lattice's integers, delta-encoded", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const t = await play(id);
+      expect(t.transform).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-179.982, -89.991] });
+      for (const arc of t.arcs) for (const p of arc) expect(p.every(Number.isInteger)).toBe(true);
+    }
+  });
+
+  test("no part that is small, thin or touches itself can fill the globe at the horizon", async () => {
+    let tested = 0;
+    const flashing: string[] = [];
+    for (const id of ids) {
+      const t = await play(id);
+      for (const part of [...suspectParts(t), ...checkPlay(t).repeatedParts]) {
+        tested++;
+        if (flashesAtHorizon(part)) flashing.push(`${id} ${JSON.stringify(part[0].slice(0, 2))}`);
+      }
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(flashing.slice(0, 5), `${flashing.length} flashing parts of ${tested}`).toEqual([]);
+  }, 300_000);
+
+  test("what a canvas paints for the parts on or near the axes matches where the land is, at nine axis views", async () => {
+    let tested = 0;
+    const wrong: string[] = [];
+    for (const id of ids) {
+      const parts = axisParts(await play(id));
+      tested += parts.length;
+      wrong.push(...wrongPainters(parts, false).map(w => `${id} ${w}`));
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
+  }, 600_000);
+
+  test("every part of the first, a middle and the last map paints as the land is, at the axis views and with its own centroid on the horizon", async () => {
+    let tested = 0;
+    const wrong: string[] = [];
+    for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
+      const parts = allParts(await play(id)).map(x => x.part);
+      tested += parts.length;
+      wrong.push(...wrongPainters(parts, true).map(w => `${id} ${w}`));
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
+  }, 1_800_000);
+
+  test("reveal names line up with play geometries", async () => {
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const geometries = geometriesOf(await play(id));
+      const names = (await reveal(id)).names;
+      expect(names).toHaveLength(geometries.length);
+      geometries.forEach((g, i) => {
+        const { c, d } = g.properties as { c: number; d: number };
+        expect(names[i].name === null).toBe(c === PALETTE_SIZE);
+        expect(names[i].ruler !== null).toBe(d === 1);
+      });
+    }
+  });
+
+  describe("compiling again", () => {
+    let layer: Layer;
+    const periods = () => realPeriods();
+    beforeAll(async () => {
+      layer = await prepare(realGeo(), realAtoms(), periods(), unclaimedIds(), FIRST_YEAR, lastFullYear());
+    }, 180_000);
+
+    test("neighbouring shapes share a colour only when they share an owner", () => {
+      const years = yearOfMap(spans);
+      // Every map: colours are chosen before the shapes are snapped and cleaned, so a strait that closes on the lattice could join two shapes that were not neighbours when they were coloured.
+      expect(ids.length).toBeGreaterThan(0);
+      let allPairs = 0;
+      for (const id of ids) {
+        const first = id === ids[0] || id === ids[ids.length - 1];
+        const out = compileMap(id, years.get(id)!, layer);
+        const geometries = (out.play as Topology).objects.w.geometries!;
+        const holderOf = new Map(out.groups.map((g, i) => [i, g]));
+        const world = worldAt(realPeriods(), `${years.get(id)!}-12-31`);
+        let checked = 0;
+        let pairs = 0;
+        neighbors(geometries).forEach((list, i) => {
+          for (const j of list) {
+            if (j === i) continue; // a shape that touches itself (an arc used twice) is not its own neighbour
+            if (i < j) pairs++;
+            const a = geometries[i].properties as { c: number };
+            const b = geometries[j].properties as { c: number };
+            if (a.c !== b.c) continue;
+            expect(a.c).toBeLessThan(PALETTE_SIZE);
+            const ownerA = ownerOf(world.get(holderOf.get(i)!.atoms[0])!);
+            const ownerB = ownerOf(world.get(holderOf.get(j)!.atoms[0])!);
+            expect(ownerA).toBe(ownerB);
+            checked++;
+          }
+        });
+        expect(geometries.length).toBeGreaterThan(0);
+        expect(pairs, `neighbouring pairs on ${id}`).toBeGreaterThan(0);
+        allPairs += pairs;
+        // The earliest map has colonies of one ruler touching each other, and the latest has Hong Kong touching China, so equal-colour pairs exist there.
+        if (first) expect(checked, `equal-colour pairs compared on ${id}`).toBeGreaterThan(0);
+      }
+      expect(allPairs).toBeGreaterThan(ids.length);
+    }, 120_000);
+
+    test("every atom of the year is in exactly one group, or is reported left out", () => {
+      const years = yearOfMap(spans);
+      expect(ids.length).toBeGreaterThan(0);
+      const unclaimed = new Set(unclaimedIds());
+      const everyAtom = realAtoms().map(a => a.id);
+      for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
+        const out = compileMap(id, years.get(id)!, layer);
+        const world = worldAt(realPeriods(), `${years.get(id)!}-12-31`);
+        const expected = everyAtom.filter(a => world.has(a) || unclaimed.has(a)).sort();
+        const accounted = [...out.groups.flatMap(g => g.atoms), ...out.leftOut.flatMap(l => l.atoms)].sort();
+        expect(expected.length).toBeGreaterThan(0);
+        expect(new Set(accounted).size, `an atom twice on ${id}`).toBe(accounted.length);
+        expect(accounted, `atoms of ${id}`).toEqual(expected);
+      }
+    });
+
+    test("the atoms with no shape on the lattice are specks smaller than a lattice cell, and every one of them is under 50 km2", () => {
+      const lost = realAtoms().filter(a => !layer.geometryOf.has(a.id));
+      expect(realAtoms().length).toBeGreaterThan(lost.length);
+      for (const a of lost) expect(a.areaKm2, `${a.id} ${a.name}`).toBeLessThan(50);
+    });
+
+    test("nothing a player could see is left out", () => {
+      const years = yearOfMap(spans);
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) {
+        const out = compileMap(id, years.get(id)!, layer);
+        for (const l of out.leftOut) expect(l.km2).toBeLessThan(50);
+      }
+    });
+
+    test("building twice gives the same bytes", () => {
+      const id = ids[Math.floor(ids.length / 2)];
+      const year = yearOfMap(spans).get(id)!;
+      const one = compileMap(id, year, layer);
+      const two = compileMap(id, year, layer);
+      expect(JSON.stringify(one.play)).toBe(JSON.stringify(two.play));
+      expect(JSON.stringify(one.reveal)).toBe(JSON.stringify(two.reveal));
+    });
+  });
+
+  test("territories read as themselves and colonies wear their ruler's colour", async () => {
+    const colourOfName = async (id: string, name: string, ruler: string | null) => {
+      const names = (await reveal(id)).names;
+      const matches = names.map((n, i) => (n.name === name && n.ruler === ruler ? i : -1)).filter(i => i >= 0);
+      expect(matches, `${name} / ${ruler} on ${id}`).toHaveLength(1);
+      const g = geometriesOf(await play(id))[matches[0]];
+      return g.properties as { c: number; d: number };
+    };
+    const last = spans[spans.length - 1].id;
+    const greenland = await colourOfName(last, "Greenland", null);
+    const denmark = await colourOfName(last, "Denmark", null);
+    expect(greenland.c).toBe(denmark.c);
+    const hongKong = await colourOfName(last, "Hong Kong", null);
+    const china = await colourOfName(last, "People's Republic of China", null);
+    expect(hongKong.c).toBe(china.c);
+
+    const in1950 = spans.find(s => s.startYear <= 1950 && 1950 <= s.endYear)!.id;
+    const nigeria = await colourOfName(in1950, "Nigeria", "United Kingdom");
+    const uk = await colourOfName(in1950, "United Kingdom", null);
+    expect(nigeria.d).toBe(1);
+    expect(nigeria.c).toBe(uk.c);
+    const grl = await colourOfName(in1950, "Greenland", "Denmark");
+    const dk = await colourOfName(in1950, "Denmark", null);
+    expect(grl.d).toBe(1);
+    expect(grl.c).toBe(dk.c);
+  });
+});

@@ -1,0 +1,99 @@
+// Fact tests for the europe-ussr rows of data/periods.csv: dated facts from the task brief and from the research, and full coverage of the region (skipped when sources/ is absent).
+import { describe, expect, test } from "vitest";
+import { hasSources } from "../../src/real.ts";
+import { exists, holder, regionCoverage } from "./helpers.ts";
+
+describe.skipIf(!hasSources())("europe-ussr facts", () => {
+  test("the brief's facts", () => {
+    expect(exists(1985, "ussr")).toBe(true);
+    expect(exists(1985, "germany-east")).toBe(true);
+    expect(exists(1985, "germany-west")).toBe(true);
+    expect(exists(1985, "germany")).toBe(false);
+    expect(exists(1991, "ussr")).toBe(false);
+    expect(exists(1991, "russia")).toBe(true);
+    expect(exists(1990, "germany")).toBe(true);
+    expect(exists(1992, "czechoslovakia")).toBe(true);
+    expect(exists(1993, "czechoslovakia")).toBe(false);
+    expect(exists(2005, "montenegro")).toBe(false);
+    expect(exists(2006, "montenegro")).toBe(true);
+    expect(exists(2007, "kosovo")).toBe(false);
+    expect(exists(2008, "kosovo")).toBe(true);
+  });
+
+  test("the occupation of Germany ends in 1949", () => {
+    expect(holder(1948, "A1:DEU:DE-BY")?.polity).toBe("germany-occupied");
+    expect(holder(1949, "A1:DEU:DE-BY")?.polity).toBe("germany-west");
+    expect(holder(1948, "A1:DEU:DE-SN")?.polity).toBe("germany-occupied");
+    expect(holder(1949, "A1:DEU:DE-SN")?.polity).toBe("germany-east");
+  });
+
+  test("the Saar is French-protected from 1947 and West German from 1957", () => {
+    expect(holder(1946, "A1:DEU:DE-SL")?.polity).toBe("germany-occupied");
+    expect(holder(1947, "A1:DEU:DE-SL")?.polity).toBe("saar");
+    expect(holder(1947, "A1:DEU:DE-SL")?.ruler).toBe("france");
+    expect(holder(1956, "A1:DEU:DE-SL")?.polity).toBe("saar");
+    expect(holder(1957, "A1:DEU:DE-SL")?.polity).toBe("germany-west");
+  });
+
+  test("Berlin is drawn with East Germany, then with Germany", () => {
+    expect(holder(1989, "A1:DEU:DE-BE")?.polity).toBe("germany-east");
+    expect(holder(1990, "A1:DEU:DE-BE")?.polity).toBe("germany");
+  });
+
+  test("the Baltic states are Soviet until 1991", () => {
+    expect(holder(1990, "A0:EST")?.polity).toBe("ussr");
+    expect(holder(1991, "A0:EST")?.polity).toBe("estonia");
+    expect(holder(1990, "A0:LTU")?.polity).toBe("ussr");
+    expect(holder(1991, "A0:LTU")?.polity).toBe("lithuania");
+  });
+
+  test("Cyprus and Malta leave British rule", () => {
+    // a colony and its successor share one slug: only the ruler changes
+    expect(holder(1959, "A0:CYP")?.polity).toBe("cyprus");
+    expect(holder(1959, "A0:CYP")?.ruler).toBe("united-kingdom");
+    expect(holder(1960, "A0:CYP")?.polity).toBe("cyprus");
+    expect(holder(1960, "A0:CYP")?.ruler).toBeNull();
+    expect(holder(1963, "A0:MLT")?.polity).toBe("malta");
+    expect(holder(1963, "A0:MLT")?.ruler).toBe("united-kingdom");
+    expect(holder(1964, "A0:MLT")?.polity).toBe("malta");
+    expect(holder(1964, "A0:MLT")?.ruler).toBeNull();
+    expect(holder(1982, "A0:CYN")?.polity).toBe("cyprus");
+    expect(holder(1983, "A0:CYN")?.polity).toBe("cyprus-north");
+  });
+
+  test("Yugoslavia breaks up", () => {
+    expect(holder(1990, "A0:SVN")?.polity).toBe("yugoslavia");
+    expect(holder(1991, "A0:SVN")?.polity).toBe("slovenia");
+    expect(holder(1991, "A0:BIH")?.polity).toBe("yugoslavia");
+    expect(holder(1992, "A0:BIH")?.polity).toBe("bosnia-and-herzegovina");
+    expect(holder(1992, "A0:SRB")?.polity).toBe("serbia-and-montenegro");
+    expect(holder(2006, "A0:SRB")?.polity).toBe("serbia");
+  });
+
+  test("Baikonur goes with Kazakhstan", () => {
+    expect(holder(1990, "A0:KAB")?.polity).toBe("ussr");
+    expect(holder(1992, "A0:KAB")?.polity).toBe("kazakhstan");
+  });
+
+  test("Crimea is Soviet, then Ukrainian, then Russian from 2014; the rest of Russia and Ukraine stay put", () => {
+    expect(holder(1985, "A1:RUS:UA-43")?.polity).toBe("ussr");
+    expect(holder(2013, "A1:RUS:UA-43")?.polity).toBe("ukraine");
+    expect(holder(2014, "A1:RUS:UA-43")?.polity).toBe("russia");
+    expect(holder(1995, "A1:RUS:RU-MOW")?.polity).toBe("russia");
+    expect(holder(2013, "A1:RUS:RU-MOW")?.polity).toBe("russia");
+    expect(holder(2013, "A0:UKR")?.polity).toBe("ukraine");
+    expect(holder(2014, "A0:UKR")?.polity).toBe("ukraine");
+  });
+
+  test("self-governing parts stay with their state, with no ruler", () => {
+    expect(holder(1947, "A0:FRO")?.polity).toBe("denmark");
+    expect(holder(1948, "A0:FRO")?.polity).toBe("denmark");
+    expect(holder(1948, "A0:FRO")?.ruler).toBeNull();
+    expect(holder(1990, "A0:ALD")?.polity).toBe("finland");
+    expect(holder(1990, "A0:ALD")?.ruler).toBeNull();
+  });
+
+  test("the region is covered on every 31 December", () => {
+    expect(regionCoverage("europe-ussr")).toEqual([]);
+  });
+});

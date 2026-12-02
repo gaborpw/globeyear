@@ -1,0 +1,30 @@
+// Helpers for the fact tests the research tasks write: who held an atom on a 31 December, whether a polity existed, and whether a region is fully covered.
+import type { Problem } from "../../src/world.ts";
+import { checkCoverage, worldAt } from "../../src/world.ts";
+import type { Holder } from "../../src/world.ts";
+import { atomsOfRegion } from "../../src/regions.ts";
+import type { Region } from "../../src/regions.ts";
+import { realAtoms, realPeriods, realRegions, unclaimedIds } from "../../src/real.ts";
+import { FIRST_YEAR, lastFullYear } from "../../src/years.ts";
+
+/** Who held `atom` on 31 December of `year`, or nothing. */
+export function holder(year: number, atom: string): Holder | undefined {
+  return worldAt(realPeriods(), `${year}-12-31`).get(atom);
+}
+
+/** True when some atom is held by `polity` on 31 December of `year`. */
+export function exists(year: number, polity: string): boolean {
+  for (const h of worldAt(realPeriods(), `${year}-12-31`).values()) if (h.polity === polity) return true;
+  return false;
+}
+
+/** Coverage problems for one region's atoms from the first year to the newest full year. */
+export function regionCoverage(region: Region): Problem[] {
+  const atoms = atomsOfRegion(region, realAtoms(), realRegions());
+  const ids = new Set(atoms.map((a) => a.id));
+  // checkCoverage rejects atoms it doesn't know, so each period is cut down to this region's atoms first.
+  const periods = realPeriods()
+    .map((p) => ({ ...p, atoms: p.atoms.filter((id) => ids.has(id)) }))
+    .filter((p) => p.atoms.length > 0);
+  return checkCoverage(periods, atoms, unclaimedIds().filter((id) => ids.has(id)), FIRST_YEAR, lastFullYear());
+}

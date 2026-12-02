@@ -1,0 +1,28 @@
+{
+  "countries": [
+    "DEU",
+    "YEM",
+    "VNM",
+    "MYS",
+    "IDN",
+    "IND",
+    "CAN",
+    "CMR",
+    "CHN",
+    "MAR",
+    "RUS"
+  ],
+  "why": {
+    "DEU": "East and West Germany are built from the German states.",
+    "YEM": "North and South Yemen are built from the governorates.",
+    "VNM": "North and South Vietnam are built from the provinces.",
+    "MYS": "Malaya, Sabah and Sarawak are assigned separately.",
+    "IDN": "Western New Guinea is assigned separately from the rest of Indonesia.",
+    "IND": "Goa and Sikkim are assigned separately from the rest of India.",
+    "CAN": "Newfoundland is assigned separately from the rest of Canada.",
+    "CMR": "The British and French parts of Cameroon are assigned separately.",
+    "CHN": "Tibet is assigned separately from the rest of China.",
+    "MAR": "The Spanish and French zones of Morocco are assigned separately.",
+    "RUS": "Crimea and Sevastopol are assigned separately from the rest of Russia."
+  }
+}

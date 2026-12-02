@@ -1,0 +1,81 @@
+// Clues: the short lines shown after a guess that say why the map is from its years ("East Germany (1949 to 1990)").
+// Built from name runs (names.ts) of states that are visible on the span's map, then chosen so the few shown together pin the years down.
+import type { Atom } from "./atoms.ts";
+import { nameRun, principalAtoms } from "./names.ts";
+import type { NameRun } from "./names.ts";
+import type { Period } from "./periods.ts";
+import { MIN_VISIBLE_KM2 } from "./spans.ts";
+import type { MapSpan } from "./spans.ts";
+import { FIRST_YEAR, lastFullYear } from "./years.ts";
+import { worldAt } from "./world.ts";
+
+type Era = { firstYear: number; lastYear: number };
+type Candidate = { run: NameRun; lo: number; hi: number; area: number };
+
+const yearOf = (date: string) => Number(date.slice(0, 4));
+
+/** The map years a run is on screen for: a map is the world on 31 December, so a state that ended on any earlier day is last on the previous year's map. */
+function bracket(run: NameRun, era: Era): { lo: number; hi: number } {
+  const lo = run.fromFloor ? era.firstYear : yearOf(run.start);
+  const hi = run.end === null ? era.lastYear : run.end.endsWith("-12-31") ? yearOf(run.end) : yearOf(run.end) - 1;
+  return { lo, hi };
+}
+
+/** The years in the clue are history's own, not map years, and a floor start is never printed as a founding. */
+function text(run: NameRun): string {
+  const from = yearOf(run.start);
+  if (run.fromFloor) return `${run.name} (until ${yearOf(run.end!)})`;
+  if (run.end === null) return `${run.name} (since ${from})`;
+  const to = yearOf(run.end);
+  return from === to ? `${run.name} (${from})` : `${run.name} (${from} to ${to})`;
+}
+
+/**
+ * Up to three clues for a span, in pick order. A state is a candidate when its principal atom's label reads the same on
+ * every map of the span, it is not a floor state that never ends (says nothing), and its land is big enough to see.
+ * Each pick must strictly narrow the years still possible, so a clue that adds nothing is left out.
+ */
+export function cluesFor(
+  span: MapSpan,
+  periods: Period[],
+  atoms: Atom[],
+  era: Era = { firstYear: FIRST_YEAR, lastYear: lastFullYear() },
+): string[] {
+  const endDay = `${span.endYear}-12-31`;
+  const startDay = `${span.startYear}-12-31`;
+  const principal = principalAtoms(periods, atoms);
+  const area = new Map(atoms.map(a => [a.id, a.areaKm2]));
+  const held = new Map<string, number>();
+  for (const [id, holder] of worldAt(periods, endDay)) held.set(holder.polity, (held.get(holder.polity) ?? 0) + (area.get(id) ?? 0));
+
+  const candidates: Candidate[] = [];
+  for (const polity of principal.keys()) {
+    const run = nameRun(polity, endDay, periods, principal);
+    if (!run || run.start > startDay) continue;
+    if (run.fromFloor && run.end === null) continue;
+    const visible = held.get(polity) ?? 0;
+    if (visible < MIN_VISIBLE_KM2) continue;
+    candidates.push({ run, ...bracket(run, era), area: visible });
+  }
+
+  const clues: string[] = [];
+  let common = { lo: era.firstYear, hi: era.lastYear };
+  const left = new Set(candidates);
+  while (clues.length < 3) {
+    let best: { c: Candidate; lo: number; hi: number } | undefined;
+    for (const c of left) {
+      const lo = Math.max(common.lo, c.lo);
+      const hi = Math.min(common.hi, c.hi);
+      if (!best) { best = { c, lo, hi }; continue; }
+      const width = hi - lo;
+      const bestWidth = best.hi - best.lo;
+      const wins = width < bestWidth || (width === bestWidth && (c.area > best.c.area || (c.area === best.c.area && c.run.name < best.c.run.name)));
+      if (wins) best = { c, lo, hi };
+    }
+    if (!best || best.hi - best.lo >= common.hi - common.lo) break;
+    clues.push(text(best.c.run));
+    left.delete(best.c);
+    common = { lo: best.lo, hi: best.hi };
+  }
+  return clues;
+}

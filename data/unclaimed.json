@@ -1,0 +1,28 @@
+{
+  "atoms": [
+    "A0:ATA",
+    "A0:BRT",
+    "A0:SPI",
+    "A0:KAS",
+    "A0:BJN",
+    "A0:SER",
+    "A0:SCR",
+    "A0:PGA",
+    "A0:CNM",
+    "A0:BRI",
+    "A1:CHN:PFA00"
+  ],
+  "why": {
+    "A0:ATA": "Antarctica. Left unclaimed by choice: the game draws no Antarctic claims.",
+    "A0:BRT": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:SPI": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:KAS": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:BJN": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:SER": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:SCR": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:PGA": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:CNM": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A0:BRI": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A1:CHN:PFA00": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign."
+  }
+}

@@ -1,0 +1,7 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"ADM0_A3":"AAA","NAME":"Aland","ADMIN":"Aland","TYPE":"Sovereign country"},"geometry":{"type":"Polygon","coordinates":[[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [0.0, 0.0]]]}}
+,
+{"type":"Feature","properties":{"ADM0_A3":"BBB","NAME":"Bland","ADMIN":"Bland","TYPE":"Sovereign country"},"geometry":{"type":"Polygon","coordinates":[[[10.0, 0.0], [12.0, 0.0], [12.0, 2.0], [10.0, 2.0], [10.0, 0.0]]]}}
+,
+{"type":"Feature","properties":{"ADM0_A3":"CCC","NAME":"Cland","ADMIN":"Cland","TYPE":"Sovereign country"},"geometry":{"type":"Polygon","coordinates":[[[20.0, 0.0], [22.0, 0.0], [22.0, 2.0], [20.0, 2.0], [20.0, 0.0]]]}}
+]}
