@@ -93,3 +93,11 @@ describe.skipIf(!real)("real Natural Earth data", () => {
     for (const id of real!.unclaimed) expect(ids.has(id), id).toBe(true);
   });
 });
+
+test("each data file's why map has exactly the keys of its list, and no year", () => {
+  for (const [file, key] of [["split-countries", "countries"], ["unclaimed", "atoms"]] as const) {
+    const j = JSON.parse(readFileSync(new URL(`../data/${file}.json`, import.meta.url), "utf8"));
+    expect(Object.keys(j.why).sort()).toEqual([...j[key]].sort());
+    for (const v of Object.values(j.why) as string[]) expect(v).not.toMatch(/\d{4}/);
+  }
+});
