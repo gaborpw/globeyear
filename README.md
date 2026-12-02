@@ -11,6 +11,7 @@ Each source keeps its own licence. Licences checked on 2026-12-01: Natural Earth
 
 - [Natural Earth](https://www.naturalearthdata.com/) v5.1.2: public domain (its terms of use: free for personal, educational and commercial use, no permission or credit needed). Used for every border from 1945 to today, by joining its countries and provinces.
 - [historical-basemaps](https://github.com/aourednik/historical-basemaps) by A. Ourednik: GPL-3.0, pinned to commit `2bc211ee968eef5706857a171e68c199ae47c80f` (its `LICENSE` is fetched beside the data). Used only for the years before 1880: 42 world snapshots, from 3000 BC to 1879, are fetched, checked against their SHA-256 and compiled into `dist/snapshots/`. Its five older snapshots (123000 BC to 4000 BC) belong to no era and are left out. This data is GPL-3.0, so the files built from it (`dist/snapshots/`) are GPL-3.0 too. Its borders before 1880 are historians' estimates, each drawn with a precision grade. No game mode uses these files yet.
+- [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) v0.2.2, Seshat Global History Databank: CC BY 4.0 (its `LICENSE.md` and its [Zenodo record](https://doi.org/10.5281/zenodo.24518977), both read 2026-12-02), pinned to commit `04b4e06bb4cce4f4834a057efbd23d4453619256` (the `v0.2.2` tag; the release has no assets). `npm run fetch` gets `cliopatria.geojson.zip` and its `LICENSE.md` into `sources/cliopatria/`. Read by `src/cliopatria.ts` for the older-eras study only (`docs/older-eras-proposal.md`, numbers from `node scripts/cliopatria-report.ts <outDir> [previewDir]`); nothing in `dist/` is built from it yet. Credit, when it is: "Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., "Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE", Scientific Data 12, 247, 2025, doi:10.1038/s41597-025-04516-9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://github.com/Seshat-Global-History-Databank/cliopatria. Changed by Globeyear: simplified, recoloured and grouped into maps; land with no recorded polity drawn from Natural Earth (public domain)."
 - [Historical National Boundaries](https://conservancy.umn.edu/handle/11299/227302), University of Minnesota: CC BY 3.0 US. Read as a cross-check only; its shapes are not copied.
 - [CShapes 2.0](https://icr.ethz.ch/data/cshapes/): CC BY-NC-SA 4.0 (non-commercial). Deliberately not used: never downloaded, copied or committed.
 - This repository's own work (the periods table and the build scripts) is GPL-3.0 (see `LICENSE`).
@@ -26,7 +27,7 @@ npm run build   # compile the play maps, reveals and index into dist/
 npm run check   # typecheck and run the tests
 ```
 
-`npm run fetch` downloads the pinned Natural Earth files and the 42 snapshot files and checks each against
+`npm run fetch` downloads the pinned Natural Earth files, the 42 snapshot files and the Cliopatria zip and checks each against
 the SHA-256 in `sources.manifest.json`; a file already present and matching is skipped.
 In a sandbox whose network goes through a proxy, Node's `fetch` ignores the proxy
 unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
