@@ -201,7 +201,7 @@ Database test: `ensureSchedule(10)` on 4 ids writes rows 1 to 10 with no id twic
 - Create: `src/server/player.ts`, `test/player.test.ts`, `test/db/player.db.test.ts`
 
 **Interfaces:**
-- Produces: `signPlayer(id: string, secret: string): string` (`<uuid>.<base64url HMAC-SHA256>`); `readPlayer(cookie: string | undefined, secret: string): string | null` (constant-time compare); `getOrCreatePlayer(): Promise<{ id: string; isNew: boolean }>` reading and setting cookie `gy_player` (httpOnly, Secure, SameSite=Lax, Path=/, Max-Age two years).
+- Produces: `signPlayer(id: string, secret: string): string` (`<uuid>.<base64url HMAC-SHA256>`); `readPlayer(cookie: string | undefined, secret: string): string | null` (constant-time compare); `getOrCreatePlayer(): Promise<{ id: string; isNew: boolean }>` reading and setting cookie `gy_player` (httpOnly, Secure, SameSite=Lax, Path=/, Max-Age two years; set again on every visit, so the expiry slides (Chrome keeps a cookie at most 400 days)).
 - When the browser blocks cookies, every request gets a new player. That is expected: the game must not need the player to stay the same between two requests to play a round (Task 7 makes the puzzle id the key to a round).
 
 - [ ] **Step 1: Write the failing tests:** a signed value reads back to its id; a changed id, a changed signature, a missing dot, an empty string and `undefined` all read as `null`; a value signed with another secret reads as `null`. Database test: a valid cookie whose player row is gone gets a new player.
