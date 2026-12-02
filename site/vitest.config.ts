@@ -1,8 +1,17 @@
 // Vitest settings: unit tests live in test/ and run in plain Node.
 // The browser tests in e2e/ belong to Playwright, so only test/**/*.test.ts is picked up here.
+// "server-only" throws when it is imported outside React's server environment, which is what plain Node is. Next.js
+// does not use the package's code at all (it handles the import itself), so the tests point it at the package's own
+// empty module, the one React's server condition selects. Server modules can then be tested as they are.
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      "server-only": fileURLToPath(new URL("./node_modules/server-only/empty.js", import.meta.url)),
+    },
+  },
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",

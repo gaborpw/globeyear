@@ -1,0 +1,77 @@
+// The shapes of the compiled map files (index.json and each map's reveal file), checked with Zod.
+// Shared by the server's catalogue (src/server/catalogue.ts) and the data step (scripts/sync-data.ts).
+// This file reads nothing and holds no data, so it does not import "server-only": the data step runs under plain
+// Node, where that package throws on import. Anything that reads the map files lives in catalogue.ts, which does.
+// It imports only packages, never another file of ours, so Node's built-in TypeScript support can load it as it is.
+import { z } from "zod";
+
+/** A map id: "m" and twelve lower-case hex digits. Nothing else may reach a file path. */
+export const MAP_ID = /^m[0-9a-f]{12}$/;
+
+export function isMapId(id: unknown): id is string {
+  return typeof id === "string" && MAP_ID.test(id);
+}
+
+export type MapEntry = { id: string; startYear: number; endYear: number; clues: string[] };
+export type Catalogue = { era: "modern"; firstYear: number; lastYear: number; maps: MapEntry[] };
+export type Reveal = { names: Array<{ name: string | null; ruler: string | null }> };
+
+const year = z.number().int();
+
+const entrySchema = z.object({
+  id: z.string().regex(MAP_ID, "bad map id"),
+  startYear: year,
+  endYear: year,
+  clues: z.array(z.string()),
+});
+
+const catalogueSchema = z
+  .object({
+    era: z.literal("modern"),
+    firstYear: year,
+    lastYear: year,
+    maps: z.array(entrySchema).min(1, "at least one map is needed"),
+  })
+  .superRefine((c, ctx) => {
+    if (c.firstYear > c.lastYear) ctx.addIssue({ code: "custom", path: ["firstYear"], message: "firstYear is after lastYear" });
+    c.maps.forEach((m, i) => {
+      if (m.startYear > m.endYear) ctx.addIssue({ code: "custom", path: ["maps", i, "startYear"], message: "startYear is after endYear" });
+      if (m.startYear < c.firstYear || m.endYear > c.lastYear) {
+        ctx.addIssue({ code: "custom", path: ["maps", i], message: "the span is not inside firstYear..lastYear" });
+      }
+    });
+  });
+
+const revealSchema = z.object({
+  names: z.array(z.object({ name: z.string().nullable(), ruler: z.string().nullable() })),
+});
+
+/** Where each problem is and what it is, never the values themselves: `maps[1].endYear: Invalid input: ...`. */
+function describe(error: z.ZodError, label: string): string {
+  const where = (path: PropertyKey[]) =>
+    path.map((p, i) => (typeof p === "number" ? `[${p}]` : i === 0 ? String(p) : `.${String(p)}`)).join("") || "(top level)";
+  const lines = error.issues.slice(0, 5).map((issue) => `${where(issue.path)}: ${issue.message}`);
+  if (error.issues.length > 5) lines.push(`and ${error.issues.length - 5} more`);
+  return `${label} is not valid: ${lines.join("; ")}`;
+}
+
+/** JSON text to a value. The parser's own message can quote the text, so the error names only the file. */
+export function parseJson(text: string, label: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${label} is not valid JSON`);
+  }
+}
+
+export function parseCatalogue(value: unknown, label: string): Catalogue {
+  const result = catalogueSchema.safeParse(value);
+  if (!result.success) throw new Error(describe(result.error, label));
+  return result.data;
+}
+
+export function parseReveal(value: unknown, label: string): Reveal {
+  const result = revealSchema.safeParse(value);
+  if (!result.success) throw new Error(describe(result.error, label));
+  return result.data;
+}
