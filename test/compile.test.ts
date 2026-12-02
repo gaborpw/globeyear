@@ -305,10 +305,11 @@ describe.skipIf(!hasSources())("the real build", () => {
 
     test("neighbouring shapes share a colour only when they share an owner", () => {
       const years = yearOfMap(spans);
-      const pick = [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]];
-      expect(pick.length).toBe(3);
-      for (const id of pick) {
-        const first = id === pick[0] || id === pick[2];
+      // Every map: colours are chosen before the shapes are snapped and cleaned, so a strait that closes on the lattice could join two shapes that were not neighbours when they were coloured.
+      expect(ids.length).toBeGreaterThan(0);
+      let allPairs = 0;
+      for (const id of ids) {
+        const first = id === ids[0] || id === ids[ids.length - 1];
         const out = compileMap(id, years.get(id)!, layer);
         const geometries = (out.play as Topology).objects.w.geometries!;
         const holderOf = new Map(out.groups.map((g, i) => [i, g]));
@@ -331,10 +332,12 @@ describe.skipIf(!hasSources())("the real build", () => {
         });
         expect(geometries.length).toBeGreaterThan(0);
         expect(pairs, `neighbouring pairs on ${id}`).toBeGreaterThan(0);
+        allPairs += pairs;
         // The earliest map has colonies of one ruler touching each other, and the latest has Hong Kong touching China, so equal-colour pairs exist there.
         if (first) expect(checked, `equal-colour pairs compared on ${id}`).toBeGreaterThan(0);
       }
-    });
+      expect(allPairs).toBeGreaterThan(ids.length);
+    }, 120_000);
 
     test("every atom of the year is in exactly one group, or is reported left out", () => {
       const years = yearOfMap(spans);
