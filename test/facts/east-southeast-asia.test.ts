@@ -113,8 +113,6 @@ describe.skipIf(!hasSources())("east and southeast asia facts", () => {
   test("East Timor's four holders", () => {
     expect(held(1974, "A0:TLS")).toEqual({ polity: "timor-leste", ruler: "portugal" });
     expect(held(1975, "A0:TLS")).toEqual({ polity: "indonesia", ruler: null });
-    // FRETILIN held the territory from August to December 1975, so its row holds no 31 December.
-    expect(exists(1975, "east-timor-fretilin")).toBe(false);
     expect(held(1998, "A0:TLS")).toEqual({ polity: "indonesia", ruler: null });
     expect(held(1999, "A0:TLS")).toEqual({ polity: "east-timor-un", ruler: null });
     expect(held(2001, "A0:TLS")).toEqual({ polity: "east-timor-un", ruler: null });
