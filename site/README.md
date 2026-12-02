@@ -41,8 +41,9 @@ only run against a Postgres on this machine. Each test gets a new database with 
 
 ## The game API
 
-The browser plays through six routes in `src/app/api/`, each a few lines that hand the request to
-`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, and the stats in `src/server/stats.ts`.
+The browser plays through seven routes in `src/app/api/`, each a few lines that hand the request to
+`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, the stats in `src/server/stats.ts`, and
+today's spread in `src/server/spread.ts`.
 
 - `GET /api/daily?date=YYYY-MM-DD`: the day's puzzle for the player's own date (one day either side of the server's
   UTC date is taken).
@@ -51,13 +52,20 @@ The browser plays through six routes in `src/app/api/`, each a few lines that ha
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first.
 - `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats, with the date taken as the daily's is:
-  `{ daily: { played, current, best, average, buckets }, random: { played, average } }`. `buckets[i]` counts the
-  daily scores that fill `i` of the share text's ten squares; an average is a whole number, or `null` with no games.
+  `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `current`
+  and `best` are streaks; `bestScore` is the best daily score; `buckets[i]` counts the daily scores that fill `i` of
+  the share text's ten squares; `days` is `[{ date, score, distance }]`, one per daily played, by the result's stored
+  local date, oldest first. An average or best score is a whole number, or `null` with no games.
+- `GET /api/puzzle/{id}/spread`: how everyone scored on a daily, for a player who has played it:
+  `{ players, average, buckets, beaten }`, `beaten` being the share of the other results with a strictly lower score,
+  as a whole percentage rounded down. A player with no result for the puzzle, or a random puzzle, gets `not_found`.
+  Under five results only `players` is given (`average` and `beaten` are `null`, the buckets zero), so no one's
+  score can be read back from it.
 
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
-request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily and stats
+request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily, stats and spread
 together) to 60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since
 one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
@@ -92,17 +100,22 @@ bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wide
 where the reveal never goes: at the top right under the header's tools on a tall screen (the panel stops short of
 them), at the bottom left of the globe's area on a wide one. A daily already played opens on its reveal. How to play
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`) opens from the header:
-the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar for each number of squares,
-with random rounds on a line of their own. It is fetched when it opens and after each guess, and it says the progress
+the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
+streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
+(`Calendar.tsx`) and a bar for each number of squares, with random rounds on a line of their own, and Share stats. It is fetched when it opens and after each guess, and it says the progress
 is kept on this browser: the player is the cookie's. What the number box takes is checked by `parseYear`
-(`src/game/yearInput.ts`) before anything is sent; Share copies `shareText` (`src/game/share.ts`).
+(`src/game/yearInput.ts`) before anything is sent. After a daily the reveal also counts down to the player's own
+midnight (`src/game/countdown.ts`), says what keeps the streak, names a streak milestone just reached, and shows
+today's spread (`RevealDaily.tsx`), the average and bars folded behind "How everyone did" so the panel keeps its
+height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
+device's share sheet where there is one, and copies them where there is not or it fails (`src/lib/share.ts`).
 
 ## Security headers and the fixed pages
 
 Every answer, pages, API and files alike, carries the security headers of `src/server/security-headers.ts`:
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a
 `Permissions-Policy` that turns off what the game never uses (camera, microphone, geolocation, payment, USB and more;
-the clipboard stays allowed for Share), and in production `Strict-Transport-Security` for two years, without
+the share sheet and the clipboard stay allowed for Share), and in production `Strict-Transport-Security` for two years, without
 `preload` while the domain is not settled. `next.config.ts` sends these, and leaves out `X-Powered-By`.
 
 The Content Security Policy comes from the proxy (`src/proxy.ts`), because a page's policy carries a nonce that is new

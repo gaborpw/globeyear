@@ -10,9 +10,9 @@
 //
 // Rate limits (src/server/ratelimit.ts), per player and per address:
 // - guesses (POST /api/guess): 30 a minute;
-// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily and GET /api/stats together. A daily request
-//   makes a daily puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random
-//   does, and so does a stats request.
+// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/stats and GET /api/puzzle/{id}/spread
+//   together. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
+//   player row, as /api/random does, and so does a stats or spread request.
 // The map and names of a puzzle make nothing and need no player, so they are not limited here.
 import "server-only";
 import { z } from "zod";
@@ -23,8 +23,9 @@ import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
 import { GUESS_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
-import { dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import { PUZZLE_ID, dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
+import { getSpread } from "./spread";
 import { getStats } from "./stats";
 
 /** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
@@ -89,6 +90,23 @@ export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Re
     return json(await getStats(me, date, deps));
   } catch (e) {
     return answerError(e, "GET /api/stats");
+  }
+}
+
+/**
+ * GET /api/puzzle/{id}/spread: how everyone scored on this daily and the share of them this player beat
+ * (src/server/spread.ts). Only for the cookie's player, once their own result is stored: before that, and for a
+ * random puzzle, not_found. Counted with the new puzzles and the stats, since it too may make a player row.
+ */
+export async function spreadGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    // checked before a player is made, as a bad date is for the stats
+    if (!PUZZLE_ID.test(puzzleId)) throw new ApiError("not_found");
+    const me = await player(deps, "puzzle");
+    return json(await getSpread(me, puzzleId, deps));
+  } catch (e) {
+    return answerError(e, "GET /api/puzzle/[id]/spread");
   }
 }
 

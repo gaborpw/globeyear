@@ -74,9 +74,11 @@ test("a nonce is 32 hex characters (128 random bits), new each time", () => {
 });
 
 describe("the fixed headers", () => {
-  test("turn off the features the game never uses, and leave the clipboard to Share", () => {
+  test("turn off the features the game never uses, and leave the share sheet and the clipboard to Share", () => {
     for (const feature of ["camera", "microphone", "geolocation", "payment", "usb"]) expect(PERMISSIONS_POLICY).toContain(`${feature}=()`);
     expect(PERMISSIONS_POLICY).not.toContain("clipboard");
+    // web-share's default is the page's own origin; turning it off would make navigator.share refuse every call
+    expect(PERMISSIONS_POLICY).not.toContain("web-share");
   });
 
   test("Strict-Transport-Security in production only, and never with preload", () => {

@@ -9,7 +9,9 @@
 // globe from its first frame). The year, the span and the clues arrive only in the guess's answer, once the guess is
 // stored. A daily already played comes back with its result and opens on the reveal.
 //
-// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play.
+// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play. The round
+// holds the stats (useStats): asked for when the sheet opens, after each guess, and when a played daily opens on its
+// reveal, which shows the current streak from them (Task 10b).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,7 +25,7 @@ import type { PlayFile } from "./globe/draw";
 import type { Names } from "./globe/labels";
 import { HowToPlay, useSeenHowToPlay } from "./HowToPlay";
 import { Reveal } from "./Reveal";
-import { Stats } from "./Stats";
+import { Stats, useStats } from "./Stats";
 import { usePalette } from "./usePalette";
 import { YearPicker } from "./YearPicker";
 import styles from "./Round.module.css";
@@ -79,8 +81,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
   const [seen, markSeen] = useSeenHowToPlay();
   const [helpAsked, setHelpAsked] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  // goes up after each guess made here, so the Stats sheet asks for fresh numbers
-  const [guesses, setGuesses] = useState(0);
+  const { stats, failed: statsFailed, load: loadStats, reset: resetStats } = useStats();
 
   const [status, setStatus] = useState<Status>("loading");
   const [round, setRound] = useState<Loaded | null>(null);
@@ -122,6 +123,8 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
         setRound({ puzzle, map, names });
         setResult(puzzle.result);
         setJustGuessed(false);
+        // a played daily opens on its reveal, which shows the streak
+        if (puzzle.kind === "daily" && puzzle.result) loadStats();
         setYear(middle);
         setText(String(middle));
         setStatus("ready");
@@ -132,7 +135,12 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     return () => {
       cancelled = true;
     };
-  }, [kind, attempt]);
+  }, [kind, attempt, loadStats]);
+
+  // fresh numbers each time the sheet opens
+  useEffect(() => {
+    if (statsOpen) loadStats();
+  }, [statsOpen, loadStats]);
 
   /** Starts the round again from nothing: "Try again", or the next random round. */
   const reload = useCallback(() => {
@@ -180,7 +188,9 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
       const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: localDate() });
       setResult(scored);
       setJustGuessed(true);
-      setGuesses((n) => n + 1);
+      // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile
+      resetStats();
+      loadStats();
     } catch (e) {
       if (retiredOrNot(e) === "retired") {
         setRound(null);
@@ -280,10 +290,19 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
         {status === "ready" && result ? <p className={styles.after}>Turn the globe and tap a country to see its name.</p> : null}
       </div>
 
-      {status === "ready" && round && result ? <Reveal result={result} number={round.puzzle.number} onRandom={playRandom} focus={justGuessed} /> : null}
+      {status === "ready" && round && result ? (
+        <Reveal
+          result={result}
+          number={round.puzzle.number}
+          puzzleId={round.puzzle.puzzleId}
+          streak={stats ? stats.daily.current : null}
+          onRandom={playRandom}
+          focus={justGuessed}
+        />
+      ) : null}
 
       <HowToPlay open={!seen || helpAsked} onClose={closeHelp} />
-      <Stats open={statsOpen} onClose={closeStats} refresh={guesses} />
+      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} />
     </main>
   );
 }

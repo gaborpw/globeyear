@@ -1,0 +1,314 @@
+// Task 10b in a real browser, on a phone (Pixel 7) and a desktop window: after a daily guess, the countdown, the
+// streak and today's spread; Share through the device's share sheet or, without one, the clipboard; and the Stats
+// sheet's best score, calendar, badges, streak rule and Share stats. Played through the real API and maps
+// (playwright.config.ts starts the production build on the database in DATABASE_URL). Each test is a new browser
+// context, so a new player: today's daily is unplayed for it, and its streak starts at 1.
+//
+// Today's spread counts every player of today's daily in that database, other test runs included, so a test accepts
+// either the spread or "Not enough players yet today". One test stores a result of its own player's directly in the
+// database, on a day of the month before, so the calendar has a month to move back to.
+import { devices } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
+import postgres from "postgres";
+import { expect, test } from "./fixtures";
+import { shareText, statsShareText } from "../src/game/share";
+
+const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
+const desktop = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
+
+/** The local database from docker-compose.yml (playwright.config.ts). Its password is for local use only. */
+const LOCAL_DATABASE_URL = "postgres://globeyear:globeyear@127.0.0.1:5433/globeyear";
+
+const RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
+const COUNTDOWN = /^Next puzzle in ((\d+h )?\d+m|less than a minute)$/;
+const SPREAD = /^(You scored higher than \d{1,3}% of today's players|Not enough players yet today)$/;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+type PuzzleView = { puzzleId: string; number: number | null };
+type RoundResult = { guess: number; distance: number; score: number };
+
+const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
+const isSpread = (url: string) => /\/api\/puzzle\/[^/]+\/spread$/.test(url);
+
+/** Opens a round on its first visit, closes How to play, and returns the puzzle the page was given. */
+async function openRound(page: Page, path: "/" | "/random"): Promise<PuzzleView> {
+  const puzzle = page.waitForResponse(isPuzzle);
+  await page.goto(path);
+  const help = page.getByRole("dialog", { name: "How to play" });
+  await expect(help).toBeVisible();
+  await help.getByRole("button", { name: "Close" }).click();
+  const view: PuzzleView = await (await puzzle).json();
+  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  return view;
+}
+
+/** Types a year, presses Guess, and returns the stored result. */
+async function guess(page: Page, year: string): Promise<RoundResult> {
+  await page.getByRole("textbox", { name: "Year" }).fill(year);
+  const answer = page.waitForResponse((r) => r.url().endsWith("/api/guess"));
+  await page.getByRole("button", { name: "Guess" }).click();
+  const response = await answer;
+  expect(response.status()).toBe(200);
+  await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+  return response.json();
+}
+
+/** Replaces navigator.share with one that records what it is given, and the clipboard with one that records writes. */
+async function stubShare(page: Page, behaviour: "share" | "refuse" | "missing"): Promise<void> {
+  await page.addInitScript((how) => {
+    const w = window as unknown as { shared: unknown[]; copied: string[] };
+    w.shared = [];
+    w.copied = [];
+    if (how === "missing") {
+      delete (Navigator.prototype as { share?: unknown }).share;
+      return;
+    }
+    Object.defineProperty(Navigator.prototype, "share", {
+      configurable: true,
+      value: async (data: unknown) => {
+        w.shared.push(data);
+        if (how === "refuse") throw new DOMException("refused for the test", "NotAllowedError");
+      },
+    });
+    // with a share sheet, nothing may be copied: record any write instead of making one
+    if (how === "share") {
+      Object.defineProperty(Clipboard.prototype, "writeText", { configurable: true, value: async (text: string) => void w.copied.push(text) });
+    }
+  }, behaviour);
+}
+
+/** What the stubs recorded: the data given to navigator.share, and the text written to the clipboard. */
+const recorded = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { shared: unknown[]; copied: string[] };
+  return { shared: w.shared, copied: w.copied };
+});
+
+/** Collects what the Content Security Policy refuses, and any error the page logs (as e2e/headers.spec.ts does). */
+async function watchForTrouble(page: Page): Promise<() => string[]> {
+  const trouble: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") trouble.push(`console: ${m.text()}`); });
+  page.on("pageerror", (e) => trouble.push(`page error: ${e.message}`));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      console.error(`CSP violation: ${e.violatedDirective} blocked ${e.blockedURI || "(inline)"} at ${e.sourceFile}:${e.lineNumber}`);
+    });
+  });
+  return () => trouble.slice();
+}
+
+const noScroll = (page: Page) => page.evaluate(() => ({
+  fits: document.scrollingElement!.scrollHeight <= window.innerHeight,
+  scrollY: window.scrollY,
+}));
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The player's own date as the page counts it (localDate in src/lib/api.ts), in the browser. */
+const pageDate = (page: Page) => page.evaluate(() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+});
+
+/** "3 December: 86, off by 6 years": how the calendar labels a played day. */
+function dayLabel(date: string, r: RoundResult): string {
+  const off = r.distance === 0 ? "exact" : r.distance === 1 ? "off by 1 year" : `off by ${r.distance} years`;
+  return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}: ${r.score}, ${off}`;
+}
+
+for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as const) {
+  test.describe(`after a daily guess on ${name}`, () => {
+    test.use(device);
+
+    test("the countdown, the streak, the spread (only once the guess is stored) and Share show, with nothing overlapping and no scrolling", async ({ page }) => {
+      const spreadAsked: string[] = [];
+      page.on("request", (r) => { if (isSpread(r.url())) spreadAsked.push(r.url()); });
+      const view = await openRound(page, "/");
+      const reveal = page.getByRole("region", { name: "Your result" });
+      // before the guess: no spread asked for, and none of it on the page
+      expect(spreadAsked).toEqual([]);
+      await expect(page.getByText(SPREAD)).toHaveCount(0);
+
+      const spread = page.waitForResponse((r) => isSpread(r.url()));
+      const result = await guess(page, "1990");
+      expect((await spread).status()).toBe(200);
+      expect(spreadAsked).toEqual([expect.stringContaining(`/api/puzzle/${view.puzzleId}/spread`)]);
+
+      await expect(reveal.getByText(COUNTDOWN)).toBeVisible();
+      await expect(reveal.getByText("Come back tomorrow to keep your 1-day streak", { exact: true })).toBeVisible();
+      await expect(reveal.getByText(SPREAD)).toBeVisible();
+      await expect(reveal.getByRole("button", { name: "Share" })).toBeVisible();
+      // a first day is no milestone
+      await expect(reveal.getByText(/^New streak/)).toHaveCount(0);
+      if (await reveal.getByText(/^You scored higher/).count()) {
+        const everyone = reveal.getByRole("button", { name: "How everyone did" });
+        await expect(everyone).toHaveAttribute("aria-expanded", "false");
+        await everyone.click();
+        await expect(reveal.getByText(/^Today's average: \d{1,3}$/)).toBeVisible();
+        const bars = reveal.getByRole("list", { name: /^Today's scores/ }).getByRole("listitem");
+        await expect(bars).toHaveCount(11);
+        await expect(bars.nth(Math.round(result.score / 10))).toContainText("yours");
+        await everyone.click();
+      }
+      expect(await reveal.innerText()).not.toContain("!");
+
+      // nothing scrolls: not the page, and not the panel, which holds all of it within its cap
+      expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0 });
+      expect(await reveal.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      // and nothing overlaps it: the header's buttons and the globe's zoom buttons stay clear of the panel
+      const panel = (await reveal.boundingBox())!;
+      for (const control of ["Stats", "How to play", "Zoom in", "Zoom out"]) {
+        const box = (await page.getByRole("button", { name: control, exact: true }).boundingBox())!;
+        expect(overlaps(box, panel), control).toBe(false);
+      }
+      // every line of the reveal is inside the panel's box, so none is cut off
+      for (const line of await reveal.locator("p, button").all()) {
+        if (!(await line.isVisible())) continue;
+        const box = (await line.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(panel.y - 1);
+        expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height + 1);
+      }
+    });
+
+    test("Share uses the device's share sheet when there is one: the text as built, and nothing copied", async ({ page, baseURL }) => {
+      await stubShare(page, "share");
+      const view = await openRound(page, "/");
+      const result = await guess(page, "1990");
+      await page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Share" }).click();
+      await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
+      const origin = new URL(baseURL!).origin;
+      const { shared, copied } = await recorded(page);
+      expect(shared).toEqual([{ text: shareText({ number: view.number, distance: result.distance, score: result.score }, origin) }]);
+      expect(copied).toEqual([]);
+      // it keeps its label: the sheet showed what happened
+      await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(0);
+    });
+  });
+}
+
+test.describe("Share without a share sheet", () => {
+  test.use({ ...pixel7, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("with navigator.share missing, Share copies the text and says Copied", async ({ page, baseURL }) => {
+    await stubShare(page, "missing");
+    const view = await openRound(page, "/");
+    expect(await page.evaluate(() => "share" in navigator)).toBe(false);
+    const result = await guess(page, "1990");
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    const origin = new URL(baseURL!).origin;
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, origin));
+  });
+
+  test("when the share sheet refuses (anything but the player closing it), Share copies instead", async ({ page }) => {
+    await stubShare(page, "refuse");
+    await openRound(page, "/random");
+    await guess(page, "1990");
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect((await recorded(page)).shared).toHaveLength(1);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Globeyear, random year\n/);
+  });
+});
+
+for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as const) {
+  test.describe(`the Stats sheet on ${name}`, () => {
+    test.use(device);
+
+    test("shows the best score, today's score in the calendar, the badges, the streak rule and Share stats, with no policy violation", async ({ page, baseURL }) => {
+      const troubles = await watchForTrouble(page);
+      await stubShare(page, "share");
+      await openRound(page, "/");
+      const result = await guess(page, "1990");
+      const today = await pageDate(page);
+
+      await page.getByRole("button", { name: "Stats" }).click();
+      const sheet = page.getByRole("dialog", { name: "Your stats" });
+      await expect(sheet).toBeVisible();
+      const stat = (label: string) => sheet.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+      await expect(stat("Best score")).toHaveText(String(result.score));
+      // the sheet opens at its top, with the numbers in view, though Close at its foot has the focus
+      await expect(stat("Best score")).toBeInViewport();
+      await expect(sheet.getByRole("button", { name: "Close" })).toBeFocused();
+      await expect(stat("Played")).toHaveText("1");
+      await expect(sheet.getByText(RULE, { exact: true })).toBeVisible();
+
+      // the calendar opens on this month, with today's score in today's cell
+      const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+      await expect(sheet.getByText(`${MONTHS[month - 1]} ${year}`, { exact: true })).toBeVisible();
+      const cell = sheet.getByRole("cell", { name: dayLabel(today, result), exact: true });
+      await expect(cell).toBeVisible();
+      await expect(cell).toContainText(String(result.score));
+      // one month only: both arrows are at their end
+      await expect(sheet.getByRole("button", { name: "Previous month" })).toBeDisabled();
+      await expect(sheet.getByRole("button", { name: "Next month" })).toBeDisabled();
+
+      // a 1-day best streak: no badge yet, the 5-day one next with 4 days to go, the rest not yet
+      const badges = sheet.getByRole("list", { name: "Streak badges" }).getByRole("listitem");
+      await expect(badges).toHaveCount(4);
+      await expect(badges.nth(0)).toContainText("4 days to go");
+      for (let i = 0; i < 4; i++) await expect(badges.nth(i)).not.toHaveAttribute("data-earned");
+
+      await sheet.getByRole("button", { name: "Share stats" }).click();
+      await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
+      expect((await recorded(page)).shared).toEqual([
+        { text: statsShareText({ current: 1, best: 1, played: 1, average: result.score }, new URL(baseURL!).origin) },
+      ]);
+      expect(await sheet.innerText()).not.toContain("!");
+      expect(troubles()).toEqual([]);
+    });
+  });
+}
+
+test.describe("the calendar's months", () => {
+  test.use(pixel7);
+
+  test("a keyboard moves back to the first month played and forward again; each played day is labelled", async ({ page, context }) => {
+    const view = await openRound(page, "/");
+    const result = await guess(page, "1990");
+    const today = await pageDate(page);
+    // the player is the cookie's: its id is the part before the dot
+    const cookie = (await context.cookies()).find((c) => c.name === "gy_player")!;
+    const playerId = cookie.value.split(".")[0];
+
+    // a result on the day before today's daily, stored as played on the 3rd of the month before
+    const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+    const before = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+    const earlier = `${before.year}-${String(before.month).padStart(2, "0")}-03`;
+    const sql = postgres(process.env.DATABASE_URL || LOCAL_DATABASE_URL, { max: 1, onnotice: () => {} });
+    try {
+      const n = view.number! - 1;
+      await sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, daily_number)
+        select 'daily', map_id, year, view_lon, view_lat, number from daily where number = ${n}
+        on conflict (daily_number) where kind = 'daily' do nothing`;
+      const [day] = await sql`select id from puzzle where kind = 'daily' and daily_number = ${n}`;
+      await sql`insert into result (player_id, puzzle_id, guess_year, distance, score, local_date, took_ms)
+        values (${playerId}, ${day.id}, 1990, 6, 86, ${earlier}, 1000)`;
+    } finally {
+      await sql.end();
+    }
+
+    await page.getByRole("button", { name: "Stats" }).click();
+    const sheet = page.getByRole("dialog", { name: "Your stats" });
+    const previous = sheet.getByRole("button", { name: "Previous month" });
+    const next = sheet.getByRole("button", { name: "Next month" });
+    // the sheet asks for fresh stats as it opens: the two days in a row make a 2-day streak once they are in
+    await expect(sheet.locator("dl > div").filter({ has: page.getByText("Current streak", { exact: true }) }).locator("dd")).toHaveText("2");
+    await expect(sheet.getByRole("cell", { name: dayLabel(today, result), exact: true })).toBeVisible();
+    await expect(next).toBeDisabled();
+    await expect(previous).toBeEnabled();
+
+    await previous.focus();
+    await page.keyboard.press("Enter");
+    await expect(sheet.getByText(`${MONTHS[before.month - 1]} ${before.year}`, { exact: true })).toBeVisible();
+    await expect(sheet.getByRole("cell", { name: `3 ${MONTHS[before.month - 1]}: 86, off by 6 years`, exact: true })).toBeVisible();
+    // the first month played: no further back
+    await expect(previous).toBeDisabled();
+    await next.focus();
+    await page.keyboard.press("Enter");
+    await expect(sheet.getByText(`${MONTHS[month - 1]} ${year}`, { exact: true })).toBeVisible();
+    await expect(next).toBeDisabled();
+    await expect(sheet.getByRole("cell", { name: dayLabel(today, result), exact: true })).toBeVisible();
+  });
+});

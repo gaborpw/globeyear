@@ -1,28 +1,71 @@
 "use client";
 // The Stats sheet (design section 10, personal stats only): this browser's player's daily streaks, games played,
-// average and spread of scores, with random rounds on a line of their own. It opens over the game from the header,
-// as How to play does (HowToPlay.tsx): a native modal <dialog> named by its heading, Tab kept inside it, closed by
-// Close, Escape or a tap outside.
+// average, best score and spread of scores, with random rounds on a line of their own. Task 10b added the streak rule,
+// the streak badges (src/game/milestones.ts), a month calendar of the dailies played (Calendar.tsx) and Share stats.
+// It opens over the game from the header, as How to play does (HowToPlay.tsx): a native modal <dialog> named by its
+// heading, Tab kept inside it, closed by Close, Escape or a tap outside.
 //
-// The numbers come from GET /api/stats for the player's own date. They are asked for each time the sheet opens, and
-// again after every guess (the round bumps `refresh`), so the sheet is right when it is opened straight after one.
-// Only the latest answer is shown, whichever comes back first. The player is the cookie's, so clearing cookies starts
-// the stats again; the sheet says so.
+// The numbers come from GET /api/stats for the player's own date, through useStats, which the round holds: it asks
+// each time the sheet opens and after every guess, so the sheet is right when it is opened straight after one, and the
+// reveal reads the current streak from the same answer. Only the latest answer is shown, whichever comes back first.
+// The player is the cookie's, so clearing cookies starts the stats again; the sheet says so.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import { badges, daysToGo, nextMilestone } from "../game/milestones";
+import { statsShareText } from "../game/share";
 import { getStats, localDate } from "../lib/api";
 import type { Stats as PlayerStats } from "../lib/api";
+import { Calendar } from "./Calendar";
 import { keepTabInside } from "./HowToPlay";
+import { ShareButton } from "./ShareButton";
 import styles from "./Stats.module.css";
 
 export const KEPT_HERE = "Your progress is kept on this browser.";
+export const STREAK_RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
 const FAILED = "Can't load your stats. Check your connection and try again.";
+
+/**
+ * The player's stats and how asking for them went. `load` asks again; `reset` forgets the numbers held (and any answer
+ * still on its way), for after a guess, so nothing reads a streak from before it.
+ */
+export function useStats(): { stats: PlayerStats | null; failed: boolean; load: () => void; reset: () => void } {
+  const [stats, setStats] = useState<PlayerStats | null>(null);
+  const [failed, setFailed] = useState(false);
+  // the number of the latest request: an older answer that comes back after it is dropped
+  const latest = useRef(0);
+
+  /** Asks for the stats. The answer is shown when it comes, unless a newer request was made meanwhile. */
+  const load = useCallback(() => {
+    const asked = ++latest.current;
+    void getStats(localDate()).then(
+      (fresh) => {
+        if (asked !== latest.current) return;
+        setStats(fresh);
+        setFailed(false);
+      },
+      () => {
+        if (asked === latest.current) setFailed(true);
+      },
+    );
+  }, []);
+
+  const reset = useCallback(() => {
+    latest.current++;
+    setStats(null);
+    setFailed(false);
+  }, []);
+
+  return { stats, failed, load, reset };
+}
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** Goes up by one after each guess: the stats are fetched again then, open or not. */
-  refresh: number;
+  /** From useStats: the numbers, or null while they load. */
+  stats: PlayerStats | null;
+  failed: boolean;
+  /** Asks for the stats again, from Try again. */
+  onRetry: () => void;
 };
 
 /** "1 game", "2 games". */
@@ -79,42 +122,47 @@ function Spread({ buckets }: { buckets: number[] }) {
   );
 }
 
-export function Stats({ open, onClose, refresh }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [stats, setStats] = useState<PlayerStats | null>(null);
-  const [failed, setFailed] = useState(false);
-  // the number of the latest request: an older answer that comes back after it is dropped
-  const latest = useRef(0);
+/** The four badges, earned ones in ink and the rest faded; the next one says how many days it still needs. */
+function Badges({ best, current }: { best: number; current: number }) {
+  const next = nextMilestone(best, current);
+  return (
+    <>
+      <h3 id="stats-badges" className={styles.heading}>
+        Streak badges
+      </h3>
+      <ul className={styles.badges} aria-labelledby="stats-badges">
+        {badges(best).map(({ days, earned }) => {
+          const toGo = !earned && next?.days === days ? daysToGo(next.toGo) : null;
+          return (
+            <li key={days} className={earned ? styles.earned : styles.unearned} data-earned={earned ? "" : undefined}>
+              <span className={styles.badgeDays}>{days}</span>
+              <span className={styles.badgeUnit}>days</span>
+              {toGo ? <span className={styles.toGo}>{toGo}</span> : null}
+              <span className={styles.hidden}>{earned ? ", earned" : toGo ? "" : ", not yet"}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
 
-  /** Asks for the stats. The answer is shown when it comes, unless a newer request was made meanwhile. */
-  const load = useCallback(() => {
-    const asked = ++latest.current;
-    void getStats(localDate()).then(
-      (fresh) => {
-        if (asked !== latest.current) return;
-        setStats(fresh);
-        setFailed(false);
-      },
-      () => {
-        if (asked === latest.current) setFailed(true);
-      },
-    );
-  }, []);
+export function Stats({ open, onClose, stats, failed, onRetry }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Close takes the focus (autoFocus), which scrolls the sheet down to it: the sheet is longer than a phone's
+      // screen, so it is put back to its top, where the numbers are
+      if (sheetRef.current) sheetRef.current.scrollTop = 0;
+    }
     else if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  // fresh numbers each time the sheet opens, and after each guess
-  useEffect(() => {
-    if (open) load();
-  }, [open, load]);
-  useEffect(() => {
-    if (refresh > 0) load();
-  }, [refresh, load]);
 
   // a click whose target is the dialog itself landed on its backdrop: the sheet inside fills the dialog's box
   const onClick = (event: MouseEvent<HTMLDialogElement>) => {
@@ -126,7 +174,7 @@ export function Stats({ open, onClose, refresh }: Props) {
     body = (
       <div className={styles.note}>
         <p role="alert">{FAILED}</p>
-        <button type="button" className={styles.again} onClick={load}>
+        <button type="button" className={styles.again} onClick={onRetry}>
           Try again
         </button>
       </div>
@@ -139,17 +187,26 @@ export function Stats({ open, onClose, refresh }: Props) {
     );
   } else {
     const { daily } = stats;
+    const share = () =>
+      statsShareText({ current: daily.current, best: daily.best, played: daily.played, average: daily.average }, window.location.origin);
     body = (
       <>
         <h3 className={styles.heading}>Daily puzzle</h3>
         <dl className={styles.tiles}>
           <Tile label="Played" value={daily.played} />
           <Tile label="Average" value={daily.average} />
+          <Tile label="Best score" value={daily.bestScore} />
           <Tile label="Current streak" value={daily.current} />
           <Tile label="Best streak" value={daily.best} />
         </dl>
+        <p className={styles.rule}>{STREAK_RULE}</p>
+        <Badges best={daily.best} current={daily.current} />
+        <h3 className={styles.heading}>Your dailies</h3>
+        {/* the player's own date as the stats are drawn: the calendar's last month */}
+        <Calendar days={daily.days} today={localDate()} />
         <Spread buckets={daily.buckets} />
         <p className={styles.random}>{randomLine(stats.random)}</p>
+        <ShareButton label="Share stats" text={share} className={styles.share} />
       </>
     );
   }
@@ -157,7 +214,7 @@ export function Stats({ open, onClose, refresh }: Props) {
   return (
     // Escape is the browser's own: it fires cancel, then closes the dialog, which fires close a moment later.
     <dialog ref={ref} className={styles.dialog} aria-labelledby="stats-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
-      <div className={styles.sheet}>
+      <div ref={sheetRef} className={styles.sheet}>
         <h2 id="stats-title" className={styles.title}>
           Your stats
         </h2>

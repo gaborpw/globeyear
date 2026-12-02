@@ -12,9 +12,10 @@
 const HSTS_MAX_AGE = 63_072_000;
 
 /**
- * Browser features the game never uses, turned off for the page and anything it might embed. Share writes to the
- * clipboard from a tap: clipboard-write is left out, so it keeps its default (the page's own origin may use it).
- * Only features Chrome recognises are listed: it reports any other in the console.
+ * Browser features the game never uses, turned off for the page and anything it might embed. Share opens the device's
+ * share sheet, or else writes to the clipboard, from a tap: web-share and clipboard-write are left out, so each keeps
+ * its default (the page's own origin may use it, nothing it embeds). Only features Chrome recognises are listed: it
+ * reports any other in the console.
  */
 const FEATURES_OFF = [
   "accelerometer",

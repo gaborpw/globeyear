@@ -1,0 +1,118 @@
+/* The month calendar in the Stats sheet (Calendar.tsx): the month between two arrows, then seven columns from Monday.
+   A day played is a small tile with its date in the corner and its score in the middle, shaded from paper to the
+   accent by the squares it filled (s0 to s10); a day not played is its date alone. */
+.calendar {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.month {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font: 600 16px/1.3 Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+.arrow {
+  min-width: 44px;
+  min-height: 44px;
+  font: 22px/1 system-ui, sans-serif;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.arrow:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.grid {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: separate;
+  border-spacing: 3px;
+  table-layout: fixed;
+}
+
+.grid th {
+  color: var(--soft);
+  font: 600 12px/20px system-ui, sans-serif;
+  text-align: center;
+}
+
+.grid td {
+  position: relative;
+  height: 38px;
+  padding: 0;
+  border-radius: 6px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.plain {
+  color: var(--soft);
+}
+
+.date {
+  font: 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.played .date {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 9px;
+  opacity: 0.8;
+}
+
+.score {
+  display: block;
+  padding-top: 6px;
+  font: 600 14px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.played {
+  color: var(--ink);
+}
+
+.s0 { background: color-mix(in srgb, var(--accent) 5%, var(--card)); box-shadow: inset 0 0 0 1px var(--line); }
+.s1 { background: color-mix(in srgb, var(--accent) 9%, var(--card)); box-shadow: inset 0 0 0 1px var(--line); }
+.s2 { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.s3 { background: color-mix(in srgb, var(--accent) 20%, var(--card)); }
+.s4 { background: color-mix(in srgb, var(--accent) 27%, var(--card)); }
+.s5 { background: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+.s6 { background: color-mix(in srgb, var(--accent) 45%, var(--card)); }
+.s7 { background: color-mix(in srgb, var(--accent) 55%, var(--card)); }
+/* from eight squares the shade is dark enough for light text: at least 4.5 to 1 either side of the switch */
+.s8 { background: color-mix(in srgb, var(--accent) 88%, var(--card)); color: #fff8ec; }
+.s9 { background: color-mix(in srgb, var(--accent) 94%, var(--card)); color: #fff8ec; }
+.s10 { background: var(--accent); color: #fff8ec; }
+
+/* read by screen readers, not shown */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
