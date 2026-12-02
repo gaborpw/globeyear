@@ -1,8 +1,9 @@
 // Tests for atoms: fixture cases for the rules, and real Natural Earth checks that are skipped when sources/ is absent.
 import { describe, expect, test } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { buildAtoms } from "../src/atoms.ts";
+import { hasSources, realAtoms, realWholeCountries, splitCodes, unclaimedIds } from "../src/real.ts";
 
 const load = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8")) as FeatureCollection;
 const admin0 = load("./fixtures/mini-admin0.geojson");
@@ -58,39 +59,30 @@ test("a ring wound the other way gets the same small area, not the rest of the g
   expect(b).toBeCloseTo(a, 3);
 });
 
-const hasSources = existsSync(new URL("../sources/natural-earth/ne_10m_admin_1_states_provinces.geojson", import.meta.url));
-const real = hasSources
-  ? {
-      a0: load("../sources/natural-earth/ne_10m_admin_0_countries.geojson"),
-      a1: load("../sources/natural-earth/ne_10m_admin_1_states_provinces.geojson"),
-      split: JSON.parse(readFileSync(new URL("../data/split-countries.json", import.meta.url), "utf8")).countries as string[],
-      unclaimed: JSON.parse(readFileSync(new URL("../data/unclaimed.json", import.meta.url), "utf8")).atoms as string[],
-    }
-  : undefined;
-
-describe.skipIf(!real)("real Natural Earth data", () => {
-  const built = real ? buildAtoms(real.a0, real.a1, real.split) : undefined;
+describe.skipIf(!hasSources())("real Natural Earth data", () => {
+  const built = { atoms: hasSources() ? realAtoms() : [] };
+  const real = { split: hasSources() ? splitCodes() : [], unclaimed: hasSources() ? unclaimedIds() : [] };
 
   test("every split country's provinces sum to within 2% of the country", () => {
-    const whole = buildAtoms(real!.a0, real!.a1, []).atoms;
-    for (const code of real!.split) {
+    const whole = realWholeCountries();
+    for (const code of real.split) {
       const country = whole.find((a) => a.id === `A0:${code}`)!.areaKm2;
-      const sum = built!.atoms.filter((a) => a.parent === code && a.id.startsWith("A1:")).reduce((s, a) => s + a.areaKm2, 0);
+      const sum = built.atoms.filter((a) => a.parent === code && a.id.startsWith("A1:")).reduce((s, a) => s + a.areaKm2, 0);
       expect(Math.abs(sum - country) / country, code).toBeLessThan(0.02);
     }
   });
 
   test("areas are sane: Germany, and the largest atom", () => {
-    const whole = buildAtoms(real!.a0, real!.a1, []).atoms;
+    const whole = realWholeCountries();
     const de = whole.find((a) => a.id === "A0:DEU")!.areaKm2;
     expect(de).toBeGreaterThan(340_000);
     expect(de).toBeLessThan(370_000);
-    expect(Math.max(...built!.atoms.map((a) => a.areaKm2))).toBeLessThan(18_000_000);
+    expect(Math.max(...built.atoms.map((a) => a.areaKm2))).toBeLessThan(18_000_000);
   });
 
   test("every id in unclaimed.json is a real atom", () => {
-    const ids = new Set(built!.atoms.map((a) => a.id));
-    for (const id of real!.unclaimed) expect(ids.has(id), id).toBe(true);
+    const ids = new Set(built.atoms.map((a) => a.id));
+    for (const id of real.unclaimed) expect(ids.has(id), id).toBe(true);
   });
 });
 
