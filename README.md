@@ -18,7 +18,7 @@ Each source keeps its own licence. Licences checked on 2026-12-01: Natural Earth
 Needs Node 24 (`.nvmrc`). Scripts run with Node 24 directly (its built-in TypeScript support).
 
 ```sh
-npm ci
+npm ci --ignore-scripts   # the same install CI and the release use: no package runs code while installing
 npm run fetch   # download the source datasets into sources/
 npm run build   # compile the play maps, reveals and index into dist/
 npm run check   # typecheck and run the tests
@@ -35,7 +35,7 @@ Borders are approximate and drawn for world scale.
 
 Every border comes from one table, `data/periods.csv`: a row says which polity held which pieces of land (atoms) from one day to another, under which ruler, with the page that shows the date. The columns are `polity,name,start,end,ruler,atoms,source,source_kind,note`. The rules for every column are in [`docs/conventions.md`](docs/conventions.md). Read the part that matches your change first.
 
-1. Run `npm ci` and `npm run fetch` once. The checks need the source files, and without them most of them are skipped.
+1. Run `npm ci --ignore-scripts` and `npm run fetch` once. The checks need the source files, and without them most of them are skipped.
 2. Open `data/periods.csv` and find the row. To move a border, end the old row the day before the new one starts: a change on 1961-12-19 is `end` 1961-12-18 on the old row and `start` 1961-12-19 on the new one, with no gap and no overlap.
 3. Put the page that shows the date in `source`, set `source_kind`, and say in `note` what the page says. Do not write a date you have not seen on a page.
 4. Run `npm run check`. It typechecks and runs every test. It fails with one of these:
