@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,15 +20,30 @@ export const viewport: Viewport = {
   themeColor: "#ece7dc",
 };
 
+/**
+ * Renders nothing, and only once a request has come. It is what lets every page run under the Content Security
+ * Policy's nonce (src/proxy.ts) and still be prerendered: with Cache Components a page's prerendered shell holds none
+ * of Next.js's inline scripts, and Next.js writes them (the bootstrap and the page's data) when it finishes the page
+ * for a request, with that request's nonce. A page with nothing left to finish would be sent whole as it was built,
+ * its inline scripts without a nonce, and the policy would refuse them. This leaves every page something to finish.
+ */
+async function PerRequest() {
+  await connection();
+  return null;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-GB">
       <body>
         <div className="site">{children}</div>
-        {/* The foot of every page (the plan's Global Constraints). The Credits page comes with Task 11. */}
+        {/* The foot of every page (the plan's Global Constraints), with the Credits page (src/app/credits). */}
         <footer className="foot">
           Borders are approximate, drawn for world scale · <a href="/credits">Credits</a>
         </footer>
+        <Suspense fallback={null}>
+          <PerRequest />
+        </Suspense>
       </body>
     </html>
   );

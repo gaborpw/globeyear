@@ -69,23 +69,51 @@ The two palettes are in `src/game/palette.ts`; the one the player picks is kept 
 
 `/dev/globe` shows the globe on its own, on the newest map, with a palette switch: a development page, for building
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
-the browser tests set for the server they start. A deployed site must never set it; without it the page shows the
-not-found page and sends no map. `/dev/globe?lon=0&lat=0` starts it over another point.
+the browser tests set for the server they start. A deployed site must never set it; without it every address under
+`/dev` answers 404 with the not-found page (the proxy, `src/proxy.ts`) and no map is sent. `/dev/globe?lon=0&lat=0`
+starts it over another point.
 
 ## The round
 
 `src/components/Round.tsx` is the screen a player plays on, for `/` (the daily, for the browser's own local date) and
-`/random`. Both pages are static HTML that holds no puzzle: the round asks the API for one once it runs in the browser
-(`src/lib/api.ts`), and the year, the span and the clues arrive only in the guess's answer. One layout serves phone and
-desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and Guess),
-and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the bottom
-on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. A daily already played opens on its
-reveal. How to play (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`)
-opens from the header: the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar
-for each number of squares, with random rounds on a line of their own. It is fetched when it opens and after each
-guess, and it says the progress is kept on this browser: the player is the cookie's. What the number box
-takes is checked by `parseYear` (`src/game/yearInput.ts`) before anything is sent; Share copies `shareText`
-(`src/game/share.ts`).
+`/random`. Both pages are prerendered HTML that holds no puzzle: the round asks the API for one once it runs in the
+browser (`src/lib/api.ts`), and the year, the span and the clues arrive only in the guess's answer. One layout serves
+phone and desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and
+Guess), and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the
+bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. A daily already played opens on
+its reveal. How to play (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`)
+opens from the header: the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar for
+each number of squares, with random rounds on a line of their own. It is fetched when it opens and after each guess, and
+it says the progress is kept on this browser: the player is the cookie's. What the number box takes is checked by
+`parseYear` (`src/game/yearInput.ts`) before anything is sent; Share copies `shareText` (`src/game/share.ts`).
+
+## Security headers and the fixed pages
+
+Every answer, pages, API and files alike, carries the security headers of `src/server/security-headers.ts`:
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a
+`Permissions-Policy` that turns off what the game never uses (camera, microphone, geolocation, payment, USB and more;
+the clipboard stays allowed for Share), and in production `Strict-Transport-Security` for two years, without
+`preload` while the domain is not settled. `next.config.ts` sends these, and leaves out `X-Powered-By`.
+
+The Content Security Policy comes from the proxy (`src/proxy.ts`), because a page's policy carries a nonce that is new
+for each answer: `default-src 'self'`, scripts only from the site itself or with the nonce (and the hash of one fixed
+React script, below), styles only from the site's CSS files, `connect-src 'self'`, no plugins, no other base or form
+target, and `frame-ancestors 'none'`. No `'unsafe-inline'` for scripts ever; only `npm run dev` adds `'unsafe-eval'`
+(React's development build) and inline styles (Next.js's overlay). Next.js reads the nonce from the request's policy and
+puts it on the inline scripts it writes (the bootstrap and the page's data).
+
+How that fits the prerendered pages: with Cache Components, a page's prerendered shell holds no inline script of
+Next.js's own, and Next.js writes those scripts when it finishes the page for a request, with that request's nonce.
+The root layout (`src/app/layout.tsx`) holds a small part that waits for the request, so every page is finished per
+request: its shell is still built ahead and sent at once, and the scripts follow it. The one inline script left in the
+shell is React's, always the same text, so the policy allows it by its SHA-256 (`test/security-headers.test.ts`
+checks the hash against the React that Next.js bundles). The cost: each page view runs a small render on the server,
+and pages are sent `private, no-store`, so a shared cache will not keep them.
+
+`/credits` names the sources of the borders and their licences, says borders are approximate, and gives the rules the
+border data follows. `src/app/not-found.tsx` answers an unknown address with status 404, and `src/app/error.tsx` (with
+`global-error.tsx` for a failure in the root layout) shows a plain sentence, never the error itself. The foot line of
+every page links to Credits.
 
 ## Map data
 
@@ -119,9 +147,11 @@ and only once the new files are checked, so a failed run leaves the old data in 
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
   `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
   environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local
-  one from `docker-compose.yml`, so start it first. Then they start the production build on port 3100, with the
-  development pages on. A server already running on port 3100 is reused instead; if it was started without
-  `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it.
+  one from `docker-compose.yml`, so start it first. Then they start the production build on port 3100 (or the port in
+  `E2E_PORT`), with the development pages on. A server already running on that port is reused instead; if it was
+  started without `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it. `e2e/headers.spec.ts` also
+  starts a second production server of its own, on a free port and without the development pages, to check that
+  `/dev/globe` answers 404 there.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 
