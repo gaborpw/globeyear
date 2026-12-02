@@ -4,7 +4,8 @@
 # A Postgres 17 service, with the same local-only database, user and password as site/docker-compose.yml, is ready for the database tests of later tasks.
 # Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
 # Next.js telemetry is off (NEXT_TELEMETRY_DISABLED, as nextjs.org/telemetry documents), so the build sends nothing to Vercel.
-# Cost: TODO measured on the first run.
+# Cost: about one and a half Actions minutes a run. Measured on the first run (2 December 2026): 1 minute 14 seconds in all,
+# of which 22 seconds installed Chromium and its system libraries and 17 seconds started the Postgres service.
 name: Site
 on:
   pull_request:

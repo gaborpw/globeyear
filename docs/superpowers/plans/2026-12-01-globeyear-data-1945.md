@@ -1,5 +1,7 @@
 # Globeyear Data (1945 to today) Implementation Plan
 
+> **Status: done, kept as a record.** This plan was carried out and merged on 2 December 2026 (pull request 1), and release `v0.1.0` was published from a commit that holds `release.yml`. Its steps describe how the data build was set up then and are not to be run again: the repository already exists, was renamed `globeyear`, and now also holds the website in `site/`. The calls made during the build, including where its instructions turned out wrong, are in `docs/data-build-rulings.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A repository that compiles, for every year from 1945 to the last full year, a names-free globe map, its answer span, its reveal names and its clue facts, from a cited table of who held what and when.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Node 24, TypeScript 7.0.2, tsx 4.23.15, Vitest 5.1.2, Zod 4.6.7, mapshaper 0.8.17, topojson-server 3.0.1, topojson-client 3.1.0, topojson-simplify 3.0.3, d3-geo 3.1.2. Versions read from the npm registry on 2026-12-01.
 
-**Spec:** `~/Globeyear/docs/superpowers/specs/2026-12-01-globeyear-design.md` (sections 5, 7, 8, 14).
+**Spec:** `docs/superpowers/specs/2026-12-01-globeyear-design.md` (sections 5, 7, 8, 14).
 
 ## Global Constraints
 

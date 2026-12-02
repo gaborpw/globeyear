@@ -39,7 +39,7 @@
 2. Two tabs or a double tap submit a guess at once: one result is stored, both answers show the same score. Test in Task 7.
 3. Year input that is not a whole number in range (`19.5`, `1e3`, `-5`, empty, pasted text): the Guess button explains and nothing is sent; the server refuses the same. Tests in Tasks 7 and 9.
 4. A stored puzzle whose map is missing after a data update: the round says the puzzle was retired and offers a new one, never an error page. Test in Task 7.
-5. Cookies blocked or cleared: the game still plays; stats start again; the page says progress is kept on this browser. Test in Task 6.
+5. Cookies blocked or cleared: the game still plays, random rounds included (with cookies blocked every request may be a new player, so nothing but stats and the already-played reveal may depend on the player staying the same); stats start again; the page says progress is kept on this browser. Tests in Tasks 6 and 7.
 6. Dragging the globe on a phone must not scroll the page, and pinching must not zoom the page. Test in Task 8.
 7. Names on a turning globe: a name must never sit outside its country, overlap another name, flip upside down or jump about while dragging, and drawing them must not make the drag stutter. Tests in Task 8.
 8. A name that hints at the year is fine; the year itself is not. Nothing sent before the guess may hold a year, a span, a clue or a map id, in a body, a header or an address. Test in Task 7.
@@ -202,6 +202,7 @@ Database test: `ensureSchedule(10)` on 4 ids writes rows 1 to 10 with no id twic
 
 **Interfaces:**
 - Produces: `signPlayer(id: string, secret: string): string` (`<uuid>.<base64url HMAC-SHA256>`); `readPlayer(cookie: string | undefined, secret: string): string | null` (constant-time compare); `getOrCreatePlayer(): Promise<{ id: string; isNew: boolean }>` reading and setting cookie `gy_player` (httpOnly, Secure, SameSite=Lax, Path=/, Max-Age two years).
+- When the browser blocks cookies, every request gets a new player. That is expected: the game must not need the player to stay the same between two requests to play a round (Task 7 makes the puzzle id the key to a round).
 
 - [ ] **Step 1: Write the failing tests:** a signed value reads back to its id; a changed id, a changed signature, a missing dot, an empty string and `undefined` all read as `null`; a value signed with another secret reads as `null`. Database test: a valid cookie whose player row is gone gets a new player.
 - [ ] **Step 2: Run them.** Expected: FAIL.
@@ -229,10 +230,13 @@ GET  /api/daily?date=YYYY-MM-DD   -> 200 PuzzleView
 POST /api/random                  -> 200 PuzzleView          (puzzle owned by this player)
 GET  /api/puzzle/{id}/map         -> 200 the play file, Cache-Control: private, no-store
 GET  /api/puzzle/{id}/names       -> 200 { names: Array<{ name: string | null; ruler: string | null }> }, in the play file's order, Cache-Control: private, no-store
-POST /api/guess  { puzzleId: uuid, year: integer, tookMs: integer 0..86400000 } -> 200 RoundResult
+POST /api/guess  { puzzleId: uuid, year: integer, tookMs: integer 0..86400000, localDate: "YYYY-MM-DD" } -> 200 RoundResult
 ```
 
-- Error codes: `bad_request` 400, `bad_date` 400, `not_found` 404 (unknown puzzle, or another player's random puzzle), `already_guessed` is not an error: a repeat guess answers 200 with the stored `RoundResult`, `puzzle_retired` 410, `too_many` 429, `internal` 500.
+- `localDate` on a guess is the browser's own calendar date (`localDate()` of Task 9). It is checked with `acceptsLocalDate` (`bad_date` when it is more than a day off the server's UTC date) and stored as the result's `local_date`, for daily and random rounds alike.
+- A puzzle id is a random UUID and works as the key to its round: whoever holds it may fetch its map and names and guess on it, as for a daily. The server sends a random puzzle's id only to the request that created it, and the puzzle still records that player. This is what keeps random play working when cookies are blocked (Review Focus 5). A guess is always stored under the guessing request's own player.
+- A daily date that the server accepts but that falls before `DAILY_EPOCH` is `bad_date`, never an error page.
+- Error codes: `bad_request` 400, `bad_date` 400, `not_found` 404 (unknown puzzle), `already_guessed` is not an error: a repeat guess answers 200 with the stored `RoundResult`, `puzzle_retired` 410, `too_many` 429, `internal` 500.
 - `fail(code, status, message)` and `internal(err, where)` in `errors.ts` write the one error shape and log with a request id.
 - `limit(key: string, max: number, windowMs: number, now?: number): boolean` in `ratelimit.ts`, in memory, with at most 10,000 keys kept. Limits per player and per IP: guesses 30 a minute, new puzzles 60 a minute.
 
@@ -240,14 +244,16 @@ POST /api/guess  { puzzleId: uuid, year: integer, tookMs: integer 0..86400000 } 
   - `limit`: the 31st call in a window is refused; the next window allows again; key count never exceeds the cap.
   - Rounds, against Postgres with the fixture data:
     - the `PuzzleView` for a fresh daily, serialised, matches none of `/year|span|map_?id|clue/i` except the key `range`; the same holds for every response header of the daily, map and names answers, and no address the page requests before the guess contains a map id (`/m[0-9a-f]{12}/`);
-    - the names answer lines up with the play file (same length; `name` is null exactly where the shape's `c` is 8) and is served under the same rules as the map (anyone for a daily, only its owner for a random puzzle, `puzzle_retired` when the file is missing);
+    - the names answer lines up with the play file (same length; `name` is null exactly where the shape's `c` is 8) and is served under the same rules as the map (anyone holding the puzzle id, `puzzle_retired` when the file is missing);
     - `range` is the era's `{ min: firstYear, max: lastYear }`, the same for every puzzle;
     - a guess stores a row and returns the span and clues; `distance` and `score` match `score.ts`;
     - a second guess with another year returns the first result unchanged, and one row exists;
     - twenty guesses fired at once leave one row and twenty identical answers;
     - `year` of `19.5`, `"1960"`, `1e9`, `1944` (below range) and a missing `year` are each `bad_request`; a body over 2 KB is `bad_request`;
-    - `date=2027-01-12` when the server's UTC date is `2027-01-10` is `bad_date`; `2027-01-11` and `2027-01-09` are served and have different puzzle numbers;
-    - player B guessing or fetching the map of player A's random puzzle gets `not_found`; a daily's map is served to anyone;
+    - `date=2027-01-12` when the server's UTC date is `2027-01-10` is `bad_date`; `2027-01-11` and `2027-01-09` are served and have different puzzle numbers; a date the server accepts but that falls before `DAILY_EPOCH` is `bad_date`;
+    - a guess whose `localDate` is two days off the server's UTC date, or not a real date, is `bad_date` and stores nothing; an accepted one is stored as the result's `local_date`;
+    - player B, holding the id of player A's random puzzle, is served its map and names, and B's guess is stored as B's own result and leaves A's untouched; an unknown puzzle id is `not_found`; a daily's map is served to anyone;
+    - with no cookie on any request (cookies blocked), creating a random puzzle, fetching its map and names, and guessing on it all succeed;
     - a puzzle whose play file is missing answers `puzzle_retired` on map and on guess;
     - a POST to `/api/guess` or `/api/random` with `Origin: https://evil.example` is `bad_request` and stores nothing; one with a form content type is `bad_request`;
     - the map answer is byte-identical to the fixture play file.
@@ -352,7 +358,7 @@ Changes a live service. Every step here needs Peter's yes in that session, and t
 
 - [ ] **Step 1: Read Railway's current documentation** for deploying Next.js with Postgres and for a pre-deploy command.
 - [ ] **Step 2: Write `scripts/migrate.ts`** (runs Drizzle migrations; the pre-deploy command) and `docs/deploy.md` (the variables by name, never by value; how a release of the data is pinned; that the service's root directory is `site/`).
-- [ ] **Step 3: With Peter's yes:** create the Railway project and its Postgres; set the service's root directory to `site`; set `DATABASE_URL` (reference), `PLAYER_COOKIE_SECRET` (generated on Railway, never shown), `DAILY_EPOCH` (the day of the first deploy), `DATA_RELEASE` and `DATA_SHA256` (the deployed build takes the map files from that release, so it does not rebuild them); connect the `globeyear` repository; deploy `main`. The release is private while the repository is: say in `docs/deploy.md` how the build reads it, and never put a token in the repository.
+- [ ] **Step 3: With Peter's yes:** create the Railway project and its Postgres; set the service's root directory to `site`; set `DATABASE_URL` (reference), `PLAYER_COOKIE_SECRET` (generated on Railway, never shown), `DAILY_EPOCH` (the UTC day before the first deploy, so a player whose local date is still the day before gets puzzle number 1 rather than `bad_date`), `DATA_RELEASE` and `DATA_SHA256` (the deployed build takes the map files from that release, so it does not rebuild them); connect the `globeyear` repository; deploy `main`. The release is private while the repository is: say in `docs/deploy.md` how the build reads it, and never put a token in the repository.
 - [ ] **Step 4: Verify on the generated address:** play the daily on a phone and a laptop; `curl -sI` shows the security headers; `/api/daily?date=<today>` holds no year; a second device gets the same puzzle number.
 - [ ] **Step 5: Commit** (`chore: deploy to the test address`), and give Peter the link.
 
