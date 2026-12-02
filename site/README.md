@@ -19,10 +19,12 @@ npm run dev                   # the site on http://localhost:3000
 `.env.example` shows the local database's address in a comment above `DATABASE_URL`; copy it there. `.env` is
 git-ignored; never commit a real value. `docker compose down` stops the database and keeps its data.
 
-`PLAYER_COOKIE_SECRET` signs the anonymous player cookie. `npm run dev` and `npm run start` check it when the server
-starts (`src/instrumentation.ts`). If it is unset or under 32 characters, both print why: `npm run dev` then stops, and
-`npm run start` keeps running but answers every request with an error. `openssl rand -base64 32` makes a good one. `npm run build` does not need it, and the browser tests
-(`npm run test:e2e`) make a random one for their server when it is not set.
+`PLAYER_COOKIE_SECRET` signs the anonymous player cookie, and `DAILY_EPOCH` is the date of daily puzzle number 1
+(`YYYY-MM-DD`). `npm run dev` and `npm run start` check both when the server starts (`src/instrumentation.ts`). If the
+secret is unset or under 32 characters, or the epoch is not a real date, both print why: `npm run dev` then stops, and
+`npm run start` keeps running but answers every request with an error. `openssl rand -base64 32` makes a good secret.
+`npm run build` needs neither, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
+back for their server when they are not set.
 
 ## Database
 
@@ -36,6 +38,25 @@ Without `DATABASE_URL` they use the local database from `docker-compose.yml`; in
 only run against a Postgres on this machine. Each test gets a new database with a random name, migrated from
 `drizzle/`, and drops it afterwards, so the tests can run side by side and never change the database in
 `DATABASE_URL`. If Postgres is not running they stop within seconds and say how to start it.
+
+## The game API
+
+The browser plays through five routes in `src/app/api/`, each a few lines that hand the request to
+`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`.
+
+- `GET /api/daily?date=YYYY-MM-DD`: the day's puzzle for the player's own date (one day either side of the server's
+  UTC date is taken).
+- `POST /api/random`: a new random puzzle. No body, or `{}`.
+- `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
+- `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
+  stored. One result per player and puzzle: a second guess answers the first.
+
+Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
+`Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
+Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
+request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random and daily together) to
+60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since one client
+usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## Map data
 
@@ -67,7 +88,8 @@ and only once the new files are checked, so a failed run leaves the old data in 
 - `npm run db:migrate`: applies the migrations in `drizzle/` to the database in `DATABASE_URL` (read from `.env` if
   there is one; real environment variables win).
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
-  `npx playwright install chromium`. They start the production build on port 3100.
+  `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` (outside CI, the
+  local one from `docker-compose.yml`, so start it first), then start the production build on port 3100.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 

@@ -10,7 +10,7 @@ import { distinctIds, spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
 import { daily } from "../../src/server/db/schema";
-import { ensureSchedule, pickView } from "../../src/server/schedule";
+import { MAX_SCHEDULE_GAP, ensureSchedule, pickView } from "../../src/server/schedule";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
 
@@ -154,6 +154,22 @@ describe("ensureSchedule", () => {
         // From a whole-cycle boundary, the latest day (stored + 9) needs three more cycles of four.
         expectSchedule(await rows(db), FOUR, stored + 12);
       }
+    });
+  });
+
+  test(`refuses to add more than ${MAX_SCHEDULE_GAP} days past the last stored day in one call, writing nothing`, async () => {
+    await withDb(async (db) => {
+      const tooFar = ensureSchedule(MAX_SCHEDULE_GAP + 1, { db, catalogue: FOUR, rng: seeded(11) });
+      await expect(tooFar).rejects.toMatchObject({ code: "schedule_too_far" });
+      expect(await rows(db)).toHaveLength(0);
+      // Exactly the gap is allowed, in whole cycles, and the gap counts from the last stored day.
+      await ensureSchedule(MAX_SCHEDULE_GAP, { db, catalogue: FOUR, rng: seeded(12) });
+      expect(await rows(db)).toHaveLength(368);
+      await expect(ensureSchedule(368 + MAX_SCHEDULE_GAP + 1, { db, catalogue: FOUR, rng: seeded(13) })).rejects.toMatchObject({
+        code: "schedule_too_far",
+      });
+      await ensureSchedule(368 + MAX_SCHEDULE_GAP, { db, catalogue: FOUR, rng: seeded(14) });
+      expectSchedule(await rows(db), FOUR, 736);
     });
   });
 

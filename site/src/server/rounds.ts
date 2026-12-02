@@ -1,0 +1,267 @@
+// The rounds of the game: the daily and random puzzles, the map and names of a puzzle, and the guess. The route
+// handlers (src/server/api.ts) check the request and find the player; everything here is about puzzles and results.
+// Server only: puzzles hold their answer year and map id, which leave the server only inside a RoundResult, after the
+// guess is stored.
+//
+// The rules this module keeps:
+// - Before the guess, a PuzzleView holds the puzzle's id, kind, daily number, the era's range (the same for every
+//   puzzle), and the starting view. Never the map id, the year, the span or the clues. Views are built field by
+//   field, never by passing a row on.
+// - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it. The
+//   guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
+//   second guess, or twenty at once, all answer the first stored result.
+// - A puzzle whose map entry (the span holding its year) or play file is gone after a data update is retired
+//   (`puzzle_retired`), never a server error.
+// - A refusal the request caused is an ApiError with its code; anything else thrown is a fault of the server.
+import "server-only";
+import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { acceptsLocalDate, dailyNumber, isLocalDate } from "../game/dates";
+import { distance as distanceOf, score as scoreOf } from "../game/score";
+import { dataDir, distinctIds, hasPlayFile, loadCatalogue, playFile, reveal, spanFor } from "./catalogue";
+import type { Catalogue, MapEntry, Reveal } from "./catalogue";
+import { db as defaultDb } from "./db/client";
+import type { Db } from "./db/client";
+import { daily, puzzle, result } from "./db/schema";
+import { dailyEpoch } from "./env";
+import { ApiError } from "./errors";
+import { ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
+
+/** A stored guess, scored, with the answer: sent only once the guess is stored. */
+export type RoundResult = {
+  guess: number;
+  distance: number;
+  score: number;
+  span: { startYear: number; endYear: number };
+  clues: string[];
+};
+
+/** A puzzle as the page gets it. Before the guess `result` is null and nothing in it hints at the answer. */
+export type PuzzleView = {
+  puzzleId: string;
+  kind: "daily" | "random";
+  number: number | null;
+  range: { min: number; max: number };
+  view: { lon: number; lat: number };
+  result: RoundResult | null;
+};
+
+/** The guess as the API takes it, checked by parseGuess. */
+export type GuessInput = { puzzleId: string; year: number; tookMs: number; localDate: string };
+
+/**
+ * What the rounds work with; each defaults to the real one: the database, the catalogue and the data folder it came
+ * from, the clock, the random numbers, and DAILY_EPOCH. Tests pass their own.
+ */
+export type RoundDeps = {
+  db?: Db;
+  catalogue?: Catalogue;
+  dataDir?: string;
+  now?: () => Date;
+  rng?: () => number;
+  epoch?: string;
+};
+
+/** A puzzle id: a uuid as Postgres writes it, lower-case hex in groups of 8, 4, 4, 4 and 12. */
+export const PUZZLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The longest a round may take, in milliseconds: one day, as the result table allows. */
+export const MAX_TOOK_MS = 86_400_000;
+
+type PuzzleRow = typeof puzzle.$inferSelect;
+type ResultRow = typeof result.$inferSelect;
+
+const catalogueOf = (deps: RoundDeps): Catalogue => deps.catalogue ?? loadCatalogue(deps.dataDir);
+const dirOf = (deps: RoundDeps): string => deps.dataDir ?? dataDir();
+const databaseOf = (deps: RoundDeps): Db => deps.db ?? defaultDb();
+const nowOf = (deps: RoundDeps): Date => (deps.now ? deps.now() : new Date());
+
+/** The era's first and last years: the range of every puzzle, and of the years a guess may name. */
+function rangeOf(c: Catalogue): { min: number; max: number } {
+  return { min: c.firstYear, max: c.lastYear };
+}
+
+/** A whole number from 0 to n - 1, drawn with `rng`; throws if `rng` gives anything outside [0, 1). */
+function pick(n: number, rng: () => number): number {
+  const r = rng();
+  if (!(r >= 0 && r < 1)) throw new Error("the random number generator must give numbers in [0, 1)");
+  return Math.floor(r * n);
+}
+
+function viewOf(row: PuzzleRow, c: Catalogue, stored: RoundResult | null): PuzzleView {
+  return {
+    puzzleId: row.id,
+    kind: row.kind,
+    number: row.dailyNumber,
+    range: rangeOf(c),
+    view: { lon: row.viewLon, lat: row.viewLat },
+    result: stored,
+  };
+}
+
+function resultOf(row: ResultRow, entry: MapEntry): RoundResult {
+  return {
+    guess: row.guessYear,
+    distance: row.distance,
+    score: row.score,
+    span: { startYear: entry.startYear, endYear: entry.endYear },
+    clues: [...entry.clues],
+  };
+}
+
+/** The puzzle with this id. An id that is not a canonical uuid is not_found before the database is asked. */
+async function findPuzzle(puzzleId: string, deps: RoundDeps): Promise<PuzzleRow> {
+  if (!PUZZLE_ID.test(puzzleId)) throw new ApiError("not_found");
+  const [row] = await databaseOf(deps).select().from(puzzle).where(eq(puzzle.id, puzzleId)).limit(1);
+  if (!row) throw new ApiError("not_found");
+  return row;
+}
+
+/**
+ * The catalogue entry holding the puzzle's answer, checked to be still playable: its span is in the catalogue and its
+ * play file is in the data folder. Either missing means a data update took the puzzle away: puzzle_retired.
+ */
+async function liveEntry(row: PuzzleRow, deps: RoundDeps): Promise<MapEntry> {
+  const entry = spanFor(catalogueOf(deps), row.mapId, row.year);
+  if (!entry || !(await hasPlayFile(row.mapId, dirOf(deps)))) throw new ApiError("puzzle_retired");
+  return entry;
+}
+
+async function storedResult(playerId: string, puzzleId: string, deps: RoundDeps): Promise<ResultRow | undefined> {
+  const [row] = await databaseOf(deps)
+    .select()
+    .from(result)
+    .where(and(eq(result.playerId, playerId), eq(result.puzzleId, puzzleId)))
+    .limit(1);
+  return row;
+}
+
+/**
+ * The schedule's day number for a player's local date. bad_date when the date is not a real YYYY-MM-DD, is more than
+ * a day from the server's UTC date, or is before DAILY_EPOCH. Reads no database, so the API can check a date before
+ * it makes a player. A DAILY_EPOCH that is not a date is the server's fault, not the player's: a plain Error.
+ */
+export function dayNumber(localDate: string, deps: Pick<RoundDeps, "now" | "epoch"> = {}): number {
+  if (!isLocalDate(localDate) || !acceptsLocalDate(localDate, nowOf(deps))) throw new ApiError("bad_date");
+  const epoch = deps.epoch ?? dailyEpoch();
+  if (!isLocalDate(epoch)) throw new Error("DAILY_EPOCH is not a real date in the form YYYY-MM-DD");
+  // Both are checked YYYY-MM-DD dates, so comparing the text compares the days.
+  if (localDate < epoch) throw new ApiError("bad_date");
+  return dailyNumber(localDate, epoch);
+}
+
+/**
+ * The daily puzzle for the player's local date, shared by everyone, with this player's result when they have guessed
+ * it. The schedule is filled up to that day first (ensureSchedule), and the day's puzzle is made from its schedule row
+ * on the first request: insert ... on conflict do nothing on the one-puzzle-a-day index, then read it, so requests at
+ * once all get the same puzzle.
+ */
+export async function getDaily(playerId: string, localDate: string, deps: RoundDeps = {}): Promise<PuzzleView> {
+  const n = dayNumber(localDate, deps);
+  const c = catalogueOf(deps);
+  const database = databaseOf(deps);
+  const isDay = and(eq(puzzle.kind, "daily"), eq(puzzle.dailyNumber, n));
+
+  let [row] = await database.select().from(puzzle).where(isDay).limit(1);
+  if (!row) {
+    await ensureSchedule(n, { db: database, catalogue: c, rng: deps.rng });
+    const [day] = await database.select().from(daily).where(eq(daily.number, n)).limit(1);
+    if (!day) throw new Error("the schedule has no row for the day it was filled to");
+    await database
+      .insert(puzzle)
+      .values({ kind: "daily", mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, dailyNumber: n })
+      .onConflictDoNothing({ target: puzzle.dailyNumber, where: sql`kind = 'daily'` });
+    [row] = await database.select().from(puzzle).where(isDay).limit(1);
+    if (!row) throw new Error("the daily puzzle was not stored");
+  }
+
+  const entry = await liveEntry(row, deps);
+  const stored = await storedResult(playerId, row.id, deps);
+  return viewOf(row, c, stored ? resultOf(stored, entry) : null);
+}
+
+/**
+ * A new random puzzle for the player: a map id picked evenly from the catalogue's distinct ids, a year picked from its
+ * spans (pickYear), a starting view (pickView). It records the player it was made for; its id is the key to it.
+ */
+export async function newRandom(playerId: string, deps: RoundDeps = {}): Promise<PuzzleView> {
+  const c = catalogueOf(deps);
+  const rng = deps.rng ?? secureRandom;
+  const ids = distinctIds(c);
+  const mapId = ids[pick(ids.length, rng)];
+  const year = pickYear(
+    c.maps.filter((m) => m.id === mapId),
+    rng,
+  );
+  const view = pickView(rng);
+  const [row] = await databaseOf(deps)
+    .insert(puzzle)
+    .values({ kind: "random", mapId, year, viewLon: view.lon, viewLat: view.lat, playerId })
+    .returning();
+  return viewOf(row, c, null);
+}
+
+/** The puzzle's play file, exactly as built. Anyone holding the id may have it; no player is needed. */
+export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Buffer> {
+  const row = await findPuzzle(puzzleId, deps);
+  await liveEntry(row, deps);
+  const bytes = await playFile(row.mapId, dirOf(deps));
+  if (bytes === null) throw new ApiError("puzzle_retired");
+  return bytes;
+}
+
+/** The puzzle's names, one per shape of the play file and in its order. Same rules as getMap. */
+export async function getNames(puzzleId: string, deps: RoundDeps = {}): Promise<Reveal> {
+  const row = await findPuzzle(puzzleId, deps);
+  await liveEntry(row, deps);
+  const file = await reveal(row.mapId, dirOf(deps));
+  if (file === null) throw new ApiError("puzzle_retired");
+  // Field by field, so nothing else the reveal file may hold one day is passed on.
+  return { names: file.names.map(({ name, ruler }) => ({ name, ruler })) };
+}
+
+/**
+ * A guess body checked: exactly puzzleId (a canonical uuid), year (a whole number in the era's range), tookMs (a whole
+ * number of milliseconds from 0 to one day) and localDate, with no other key: anything else is bad_request. A
+ * localDate that is not a real date within a day of the server's UTC date is bad_date. Reads no database.
+ */
+export function parseGuess(body: unknown, deps: Pick<RoundDeps, "catalogue" | "dataDir" | "now"> = {}): GuessInput {
+  const c = catalogueOf(deps);
+  const schema = z.strictObject({
+    puzzleId: z.string().regex(PUZZLE_ID),
+    year: z.number().int().min(c.firstYear).max(c.lastYear),
+    tookMs: z.number().int().min(0).max(MAX_TOOK_MS),
+    localDate: z.string(),
+  });
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new ApiError("bad_request");
+  if (!acceptsLocalDate(parsed.data.localDate, nowOf(deps))) throw new ApiError("bad_date");
+  return parsed.data;
+}
+
+/**
+ * The player's guess at a puzzle, scored and stored once. A first guess is stored with the player's local date and
+ * the time taken; any later guess by the same player stores nothing. Either way the answer is the stored result, read
+ * back from the database after the insert, so it is only ever sent once it is stored.
+ */
+export async function guess(
+  playerId: string,
+  puzzleId: string,
+  year: number,
+  tookMs: number,
+  localDate: string,
+  deps: RoundDeps = {},
+): Promise<RoundResult> {
+  parseGuess({ puzzleId, year, tookMs, localDate }, deps);
+  const row = await findPuzzle(puzzleId, deps);
+  const entry = await liveEntry(row, deps);
+  const distance = distanceOf(year, entry);
+  const score = scoreOf(distance, rangeOf(catalogueOf(deps)));
+  await databaseOf(deps)
+    .insert(result)
+    .values({ playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs })
+    .onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+  const stored = await storedResult(playerId, puzzleId, deps);
+  if (!stored) throw new Error("the result was not stored");
+  return resultOf(stored, entry);
+}

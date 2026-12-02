@@ -97,6 +97,15 @@ export type ScheduleDeps = { db?: Db; catalogue?: Catalogue; rng?: () => number 
  */
 export const SCHEDULE_LOCK = 0x5c4ed01e;
 
+/**
+ * The most days one call of ensureSchedule may add past the last stored day: a year. In normal running a request adds
+ * at most one cycle, as the schedule is always within a day or two of today. A gap this wide means DAILY_EPOCH is set
+ * years in the past (or the site has had no daily request for a year), and filling it in one request would write
+ * thousands of rows, so ensureSchedule refuses instead. With whole cycles the rows written by one call stay under
+ * MAX_SCHEDULE_GAP plus one cycle.
+ */
+export const MAX_SCHEDULE_GAP = 366;
+
 /** The last stored day and its map, or undefined when the schedule is empty. */
 async function lastDay(database: Pick<Db, "select">) {
   const [last] = await database
@@ -110,7 +119,9 @@ async function lastDay(database: Pick<Db, "select">) {
 /**
  * Makes sure the schedule has a row for every day from 1 to `upTo`, appending whole cycles after the last stored day
  * until it does. The first cycle appended starts with a map other than the last stored day's. Stored rows are never
- * changed. Each cycle is written in one statement, and all of them in one transaction, so a failure writes nothing.
+ * changed. Throws an error with code "schedule_too_far", writing nothing, when `upTo` is more than MAX_SCHEDULE_GAP
+ * days past the last stored day. Each cycle is written in one statement, and all of them in one transaction, so a
+ * failure writes nothing.
  *
  * Safe to call at once from many requests or servers: the appending runs under a Postgres advisory lock taken for
  * the transaction, so callers append one after another, and each reads the last day only once it holds the lock.
@@ -127,6 +138,12 @@ export async function ensureSchedule(upTo: number, deps: ScheduleDeps = {}): Pro
   // and the lock is only taken when something has to be written.
   const seen = await lastDay(database);
   if (seen && seen.number >= upTo) return;
+  // Checked once, before the lock: days are never removed, so the gap can only be smaller once the lock is held.
+  if (upTo - (seen?.number ?? 0) > MAX_SCHEDULE_GAP) {
+    throw Object.assign(new Error(`the schedule is more than ${MAX_SCHEDULE_GAP} days short of the day asked for: check DAILY_EPOCH`), {
+      code: "schedule_too_far",
+    });
+  }
 
   const entries = new Map<string, MapEntry[]>(ids.map((id) => [id, []]));
   for (const m of catalogue.maps) entries.get(m.id)?.push(m);
