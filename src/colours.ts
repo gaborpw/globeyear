@@ -1,5 +1,5 @@
 // Colours: who owns each patch of the map and which owners touch, then a stable assignment of eight colours to polities.
-// The map compiler (next task) writes the result into each map; the site draws a ruled territory in a lighter tint of its ruler's colour.
+// src/compile.ts writes the result into each modern map (the snapshot compiler colours its own shapes from the written file, with the same palette); the site draws a ruled territory in a lighter tint of its ruler's colour.
 import type { Period } from "./periods.ts";
 import { worldAt } from "./world.ts";
 import type { Holder } from "./world.ts";

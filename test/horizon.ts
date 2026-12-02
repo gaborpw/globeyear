@@ -1,11 +1,10 @@
 // Shared by the snapshot and modern real-data tests: does one part of a play file make d3's geoPath draw a ring round the whole visible disc?
 // A thin sliver sitting on the horizon of an orthographic view can (clipAngle 90), which paints every ocean in the part's colour, and neither
 // geoArea nor geoContains notices. The probe puts the part's centroid on the horizon at twelve bearings and looks at what geoPath draws.
-import { geoArea, geoCentroid, geoLength, geoOrthographic, geoPath } from "d3-geo";
+import { geoArea, geoCentroid, geoContains, geoLength, geoOrthographic, geoPath } from "d3-geo";
 import type { Polygon } from "geojson";
 import type { Topology } from "topojson-client";
 import { feature } from "topojson-client";
-import { geoContains } from "d3-geo";
 import { PALETTE_SIZE } from "../src/colours.ts";
 import { LAT_STEP, LON_STEP, latOf, lonOf, ringFaults } from "../src/lattice.ts";
 

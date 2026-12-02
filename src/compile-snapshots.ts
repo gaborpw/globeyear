@@ -49,7 +49,7 @@ type Group = { key: string; name: string | null; ruler: string | null; d: number
 export const snapshotMapId = (year: number): string => `m${createHash("sha256").update(`snapshot:${year}`).digest("hex").slice(0, 12)}`;
 
 /** The owner whose colour a group takes: its ruler if any, else its name; unnamed land has none. */
-const ownerOf = (f: { name: string | null; ruler: string | null }): string | null => f.ruler ?? f.name;
+const snapshotOwnerOf = (f: { name: string | null; ruler: string | null }): string | null => f.ruler ?? f.name;
 
 /** One group per distinct name and ruler, plus one for all unnamed land, with its parts joined into one MultiPolygon. Sorted by key, then shuffled by the map id. */
 function groupsOf(snapshot: Snapshot): Group[] {
@@ -96,7 +96,7 @@ const validArea = (a: number) => a > 0 && a < 2 * Math.PI;
  */
 function colourPlay(year: number, play: Topology, kept: Array<{ g: Group }>): void {
   const geometries = play.objects.w.geometries!;
-  const owners = kept.map(({ g }) => ownerOf(g));
+  const owners = kept.map(({ g }) => snapshotOwnerOf(g));
   const seen = new Map<string, [string, string]>();
   neighbors(geometries).forEach((list, i) => {
     const a = owners[i];
@@ -129,7 +129,7 @@ function colourPlay(year: number, play: Topology, kept: Array<{ g: Group }>): vo
  */
 async function compileAt(snapshot: Snapshot, live: Group[], covered: Group[], onLattice: Array<MultiPolygon | undefined>, percent: number): Promise<BuiltSnapshot> {
   const have = live.map((g, i) => ({ g, shape: onLattice[i] })).filter((x): x is { g: Group; shape: MultiPolygon } => x.shape !== undefined);
-  const shapes = aligned(await repaired(await simplified(collection(have.map(x => x.shape)), percent), "overlap-rule=min-area"), have.length);
+  const shapes = aligned(await repaired(await simplified(collection(have.map(x => x.shape)), percent), "overlap-rule=min-area", `snapshot ${snapshot.year} at ${percent}%`), have.length);
   const dropped: Group[] = live.filter(g => !have.some(h => h.g === g));
   // A part can be simple on the lattice and still wound inside out for d3, whose edges are great circles: a thin sliver whose middle point lies on the other side of the
   // great circle between its ends than it does on the flat map. geoArea then says nearly the whole globe, and d3 would fill it. Such a part is dropped (rule 11b).
@@ -180,7 +180,7 @@ export async function buildSnapshot(snapshot: Snapshot): Promise<BuiltSnapshot> 
     }
   });
   // On the lattice, once for every step of the ladder; a group that has nothing left here (a shape thinner than a lattice cell) is left out at every step.
-  const onLattice = aligned(await repaired(collection(live.map(g => g.clean!)), "overlap-rule=min-area"), live.length);
+  const onLattice = aligned(await repaired(collection(live.map(g => g.clean!)), "overlap-rule=min-area", `snapshot ${snapshot.year}`), live.length);
   for (const percent of SNAPSHOT_LADDER) {
     const built = await compileAt(snapshot, live, covered, onLattice, percent);
     if (built.shapes > 0 && Buffer.byteLength(JSON.stringify(built.play)) < MAX_PLAY_BYTES) return built;

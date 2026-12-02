@@ -111,8 +111,8 @@ export async function prepare(
   tuning: Tuning = { percent: SIMPLIFY_PERCENT },
 ): Promise<Layer> {
   const colours = assignColours(periods, ownerPairs(periods, atomNeighbours(geo), from, to));
-  const onLattice = await repaired(geo);
-  const flat = await repaired(await simplified(onLattice, tuning.percent));
+  const onLattice = await repaired(geo, "", "modern atoms");
+  const flat = await repaired(await simplified(onLattice, tuning.percent), "", "modern atoms, simplified");
   // No quantization: the points are already lattice points, and `encode` writes the integers at the end.
   const simplifiedTopology = topology({ a: flat });
   const geometryOf: Layer["geometryOf"] = new Map();

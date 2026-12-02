@@ -1,6 +1,7 @@
 // Loader for data/periods.csv: which polity held which atoms from when to when, each row with a cited source.
 // Parses RFC 4180 CSV with our own small parser and checks every row, so a bad row fails the build with its line number.
 import { z } from "zod";
+import { PROVINCE_ATOM_ID, WHOLE_ATOM_ID } from "./atoms.ts";
 
 export type Period = {
   polity: string;
@@ -105,7 +106,8 @@ function isCitableUrl(s: string): boolean {
   return !BANNED_HOSTS.some((b) => host === b || host.endsWith("." + b));
 }
 
-const ATOM_ID = /^(A0:[A-Z0-9]{3}|A1:[A-Z0-9]{3}:[A-Za-z0-9-]+)$/;
+// The atom id patterns have one home, src/atoms.ts, which builds the ids.
+const isAtomId = (s: string) => WHOLE_ATOM_ID.test(s) || PROVINCE_ATOM_ID.test(s);
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const rowSchema = z
@@ -116,7 +118,7 @@ const rowSchema = z
     end: z.string().refine((s) => s === "" || isRealDate(s), "not a YYYY-MM-DD date"),
     ruler: z.string().refine((s) => s === "" || SLUG.test(s), "not a lowercase slug"),
     atoms: z
-      .array(z.string().regex(ATOM_ID, "malformed atom id"))
+      .array(z.string().refine(isAtomId, "malformed atom id"))
       .min(1, "none listed")
       .refine((a) => new Set(a).size === a.length, "duplicate atom id"),
     source: z.string().refine(isCitableUrl, "must be an https URL, not Wikipedia, Wikidata or Wikimedia"),

@@ -257,7 +257,7 @@ export async function reshape(fc: FeatureCollection, commands: string, rounded =
 export const simplified = (fc: FeatureCollection, percent: number): Promise<FeatureCollection> => reshape(fc, `-simplify ${percent}% keep-shapes`);
 
 /** `repaired`, and how many rounds it took. Tests use the count to show the loop stops at once on clean input. */
-export async function repairedIn(fc: FeatureCollection, cleanOptions = ""): Promise<{ fc: FeatureCollection; rounds: number }> {
+export async function repairedIn(fc: FeatureCollection, cleanOptions = "", label = ""): Promise<{ fc: FeatureCollection; rounds: number }> {
   let current = fc;
   let off = 0;
   let bad = 0;
@@ -268,12 +268,12 @@ export async function repairedIn(fc: FeatureCollection, cleanOptions = ""): Prom
     bad = faults(current).filter(f => f.faults.some(k => k !== "repeatedPoint")).length;
     if (off === 0 && bad === 0) return { fc: current, rounds: round };
   }
-  throw new Error(`lattice: still ${bad} rings with faults and ${off} points off the lattice after ${MAX_ROUNDS} rounds`);
+  throw new Error(`lattice: ${label === "" ? "" : `${label}: `}still ${bad} rings with faults and ${off} points off the lattice after ${MAX_ROUNDS} rounds`);
 }
 
-/** The shapes on the lattice with every ring simple: snap, `-clean` (with `cleanOptions`), measure, and repeat until nothing is off the lattice and no ring has a fault (`-clean` adds points where edges cross, which can be off the lattice). Throws after 8 rounds. */
-export async function repaired(fc: FeatureCollection, cleanOptions = ""): Promise<FeatureCollection> {
-  return (await repairedIn(fc, cleanOptions)).fc;
+/** The shapes on the lattice with every ring simple: snap, `-clean` (with `cleanOptions`), measure, and repeat until nothing is off the lattice and no ring has a fault (`-clean` adds points where edges cross, which can be off the lattice). Throws after 8 rounds, naming `label` (what was being repaired: a layer, a snapshot year) when one is given. */
+export async function repaired(fc: FeatureCollection, cleanOptions = "", label = ""): Promise<FeatureCollection> {
+  return (await repairedIn(fc, cleanOptions, label)).fc;
 }
 
 /** One arc as lattice integers, delta-encoded: the first point absolute, every other the step from the one before. Throws on a point that is not on the lattice. */
