@@ -16,9 +16,12 @@ export type Period = {
 
 const COLUMNS = ["polity", "name", "start", "end", "ruler", "atoms", "source", "source_kind", "note"];
 
-type Rec = { line: number; fields: string[] };
+type Rec = { line: number; fields: string[]; bad: boolean };
 
-/** Splits CSV text into records, each tagged with the 1-based physical line it starts on (a quoted field may span lines). */
+/**
+ * Splits CSV text into records, each tagged with the 1-based physical line it starts on (a quoted field may span lines).
+ * Quoting is strict RFC 4180: a malformed record is reported once and flagged `bad`, never repaired.
+ */
 function parseCsv(text: string): { records: Rec[]; problems: string[] } {
   const records: Rec[] = [];
   const problems: string[] = [];
@@ -26,37 +29,53 @@ function parseCsv(text: string): { records: Rec[]; problems: string[] } {
   let field = "";
   let quoted = false; // the current field started with a quote
   let inQuotes = false;
+  let closed = false; // the quoted field's closing quote has been read
+  let bad = false;
   let line = 1;
   let startLine = 1;
   const endRecord = () => {
     fields.push(field);
     // A line with nothing on it is not a record.
-    if (!(fields.length === 1 && fields[0] === "" && !quoted)) records.push({ line: startLine, fields });
+    if (!(fields.length === 1 && fields[0] === "" && !quoted)) records.push({ line: startLine, fields, bad });
     fields = [];
     field = "";
     quoted = false;
+    closed = false;
+    bad = false;
+  };
+  // One problem per record is enough; the rest of the record is still consumed so line numbers stay right.
+  const flag = (detail: string) => {
+    if (!bad) problems.push(`line ${startLine}: columns (${detail})`);
+    bad = true;
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (inQuotes) {
       if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+        if (text[i + 1] === '"') { field += '"'; i++; } else { inQuotes = false; closed = true; }
       } else {
-        if (c === "\n") line++;
+        // A lone \r is a line break too (it is outside quotes), but \r\n counts once.
+        if (c === "\n" || (c === "\r" && text[i + 1] !== "\n")) line++;
         field += c;
       }
-    } else if (c === '"' && field === "" && !quoted) {
-      inQuotes = true;
-      quoted = true;
+    } else if (c === '"') {
+      if (field === "" && !quoted) {
+        inQuotes = true;
+        quoted = true;
+      } else if (closed) flag("text after closing quote");
+      else flag("quote in unquoted field");
     } else if (c === ",") {
       fields.push(field);
       field = "";
       quoted = false;
+      closed = false;
     } else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
       endRecord();
       line++;
       startLine = line;
+    } else if (closed) {
+      flag("text after closing quote");
     } else {
       field += c;
     }
@@ -76,10 +95,13 @@ function isRealDate(s: string): boolean {
 const BANNED_HOSTS = ["wikipedia.org", "wikidata.org", "wikimedia.org"];
 
 function isCitableUrl(s: string): boolean {
+  // Strict shape first: new URL() alone would accept "https:foo" and strings with spaces.
+  if (!/^https:\/\/[^\s]+$/.test(s)) return false;
   let u: URL;
   try { u = new URL(s); } catch { return false; }
   if (u.protocol !== "https:") return false;
-  const host = u.hostname.toLowerCase();
+  // One trailing dot is the same host in DNS, so "wikipedia.org." must not slip past the ban.
+  const host = u.hostname.toLowerCase().replace(/\.$/, "");
   return !BANNED_HOSTS.some((b) => host === b || host.endsWith("." + b));
 }
 
@@ -112,22 +134,25 @@ export function loadPeriods(csv: string): Period[] {
   const text = csv.charCodeAt(0) === 0xfeff ? csv.slice(1) : csv;
   const { records, problems } = parseCsv(text);
   const header = records[0];
-  if (!header || header.line !== 1 || header.fields.length !== COLUMNS.length || header.fields.some((f, i) => f !== COLUMNS[i])) {
+  if (!header || header.bad || header.line !== 1 || header.fields.length !== COLUMNS.length || header.fields.some((f, i) => f !== COLUMNS[i])) {
     throw new Error("line 1: header (expected exactly: " + COLUMNS.join(",") + ")");
   }
 
   const periods: Period[] = [];
-  const lines: number[] = [];
-  // Every polity named by a well-shaped row, valid or not, so one bad row does not make its dependents look orphaned.
+  // Every polity named by a nine-column row, valid or not, so one bad row does not make its dependents look orphaned.
   const allPolities = new Set<string>();
-  for (const { line, fields } of records.slice(1)) {
+  const rulers: { line: number; ruler: string }[] = [];
+  for (const { line, fields, bad } of records.slice(1)) {
+    if (bad) continue; // already reported by the parser
     if (fields.length !== COLUMNS.length) {
       problems.push(`line ${line}: columns (expected ${COLUMNS.length}, got ${fields.length})`);
       continue;
     }
     const raw: Record<string, unknown> = Object.fromEntries(COLUMNS.map((c, i) => [c, fields[i]]));
     raw.atoms = fields[5] === "" ? [] : fields[5].split(";").map((a) => a.trim());
+    raw.source = fields[6].trim();
     allPolities.add(fields[0]);
+    if (SLUG.test(fields[4])) rulers.push({ line, ruler: fields[4] });
     const parsed = rowSchema.safeParse(raw);
     if (!parsed.success) {
       const seen = new Set<string>();
@@ -149,16 +174,16 @@ export function loadPeriods(csv: string): Period[] {
       sourceKind: r.source_kind,
       note: r.note,
     });
-    lines.push(line);
   }
 
-  // A ruler must be some row's polity; checked after the loop so row order does not matter.
-  periods.forEach((p, i) => {
-    if (p.ruler !== null && !allPolities.has(p.ruler)) problems.push(`line ${lines[i]}: ruler (no row has this polity)`);
-  });
+  // A ruler must be some row's polity; checked after the loop, and on rows with other problems too, so row order does not matter.
+  for (const { line, ruler } of rulers) {
+    if (!allPolities.has(ruler)) problems.push(`line ${line}: ruler (no row has this polity)`);
+  }
 
   if (problems.length > 0) {
-    problems.sort((a, b) => Number(/^line (\d+)/.exec(a)![1]) - Number(/^line (\d+)/.exec(b)![1]));
+    // By line, then by field name for two problems on one line.
+    problems.sort((a, b) => Number(/^line (\d+)/.exec(a)![1]) - Number(/^line (\d+)/.exec(b)![1]) || (a < b ? -1 : a > b ? 1 : 0));
     throw new Error(problems.join("\n"));
   }
   return periods;

@@ -87,3 +87,78 @@ test("the real data/periods.csv loads as empty", () => {
   const csv = readFileSync(new URL("../data/periods.csv", import.meta.url), "utf8");
   expect(loadPeriods(csv)).toEqual([]);
 });
+
+test("text after a closing quote is refused, not merged", () => {
+  expect(() => loadPeriods(head + 'prk,"Korea" North,1948-09-09,,,A0:PRK,https://un.org/b,official,\n'))
+    .toThrow(/^line 2: columns \(text after closing quote\)$/m);
+});
+
+test("a quote inside an unquoted field is refused", () => {
+  expect(() => loadPeriods(head + 'prk,Ko"rea,1948-09-09,,,A0:PRK,https://un.org/b,official,\n'))
+    .toThrow(/^line 2: columns \(quote in unquoted field\)$/m);
+});
+
+test("an unterminated quote names its starting line", () => {
+  expect(() => loadPeriods(head + 'a,A,1950-01-01,,,A0:AAA,https://a.org,official,\nb,"B,1950-01-01,,,A0:BBB,https://a.org,official,\n'))
+    .toThrow(/^line 3: columns \(unterminated quote\)$/m);
+});
+
+test("a doubled quote is one quote", () => {
+  const [p] = loadPeriods(head + 'x,"The ""Old"" Republic",1950-01-01,,,A0:AAA,https://a.org,official,\n');
+  expect(p.name).toBe('The "Old" Republic');
+});
+
+test("a one-day period is allowed", () => {
+  const [p] = loadPeriods(head + 'x,X,1950-01-01,1950-01-01,,A0:AAA,https://a.org,official,\n');
+  expect(p.end).toBe("1950-01-01");
+});
+
+test("leap years", () => {
+  expect(loadPeriods(head + 'x,X,2000-02-29,,,A0:AAA,https://a.org,official,\n')).toHaveLength(1);
+  expect(() => loadPeriods(head + 'x,X,1900-02-29,,,A0:AAA,https://a.org,official,\n')).toThrow(/^line 2: start/m);
+});
+
+test.each([
+  ["https://notwikipedia.org/x", true],
+  ["https://example.org/wikipedia.org/x", true],
+  ["https://en.wikipedia.org./x", false],
+  ["https://en.m.wikipedia.org/x", false],
+  ["https:foo", false],
+  ["http://a.org", false],
+  ["https://a.org/with space", false],
+])("source %s accepted: %s", (source, ok) => {
+  const csv = head + `x,X,1950-01-01,,,A0:AAA,${source},official,\n`;
+  if (ok) expect(loadPeriods(csv)).toHaveLength(1);
+  else expect(() => loadPeriods(csv)).toThrow(/^line 2: source/m);
+});
+
+test("source is stored trimmed", () => {
+  const [p] = loadPeriods(head + 'x,X,1950-01-01,,," A0:AAA ", https://a.org ,official,\n');
+  expect(p.source).toBe("https://a.org");
+});
+
+test("an unknown ruler is reported beside another problem on the same row", () => {
+  let msg = "";
+  try { loadPeriods(head + 'x,X,1950-13-01,,nobody,A0:AAA,https://a.org,official,\n'); } catch (e) { msg = (e as Error).message; }
+  expect(msg.split("\n").map(l => l.replace(/ \(.*\)$/, "")).sort()).toEqual(["line 2: ruler", "line 2: start"]);
+});
+
+test("a ruler whose own row is invalid still counts as known", () => {
+  let msg = "";
+  try { loadPeriods(head + 'boss,Boss,1950-13-01,,,A0:AAA,https://a.org,official,\nx,X,1950-01-01,,boss,A0:BBB,https://a.org,official,\n'); } catch (e) { msg = (e as Error).message; }
+  expect(msg).toMatch(/^line 2: start/m);
+  expect(msg).not.toMatch(/ruler/);
+});
+
+test("a bare carriage return inside quotes counts as a line", () => {
+  expect(() => loadPeriods(head + 'a,"A\rA",1950-01-01,,,A0:AAA,https://a.org,official,\nb,B,1950-13-01,,,A0:BBB,https://a.org,official,\n'))
+    .toThrow(/^line 4: start/m);
+});
+
+test("an error never echoes a row's content", () => {
+  let msg = "";
+  try { loadPeriods(head + 'x,SECRETNAME,1950-13-01,,,A0:AAA,https://secret.example/path,official,SECRETNOTE\n'); } catch (e) { msg = (e as Error).message; }
+  expect(msg.split("\n")).toHaveLength(1);
+  expect(msg).toMatch(/^line 2: start/);
+  expect(msg).not.toMatch(/SECRET|secret\.example|1950-13-01/);
+});

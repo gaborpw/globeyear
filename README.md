@@ -30,3 +30,7 @@ In a sandbox whose network goes through a proxy, Node's `fetch` ignores the prox
 unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
 
 Borders are approximate and drawn for world scale.
+
+## Lessons
+
+- The periods parser merged text after a closing quote and accepted loose source URLs; `test/periods.test.ts` now locks in the refusals.
