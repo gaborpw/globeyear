@@ -7,11 +7,9 @@
     "IDN",
     "IND",
     "CAN",
-    "TZA",
     "CMR",
     "CHN",
-    "MAR",
-    "ITA"
+    "MAR"
   ],
   "why": {
     "DEU": "East and West Germany are built from the German states.",
@@ -21,10 +19,8 @@
     "IDN": "Western New Guinea is assigned separately from the rest of Indonesia.",
     "IND": "Goa and Sikkim are assigned separately from the rest of India.",
     "CAN": "Newfoundland is assigned separately from the rest of Canada.",
-    "TZA": "Tanganyika and Zanzibar are assigned separately.",
     "CMR": "The British and French parts of Cameroon are assigned separately.",
     "CHN": "Tibet is assigned separately from the rest of China.",
-    "MAR": "The Spanish and French zones of Morocco are assigned separately.",
-    "ITA": "Trieste is assigned separately from the rest of Italy."
+    "MAR": "The Spanish and French zones of Morocco are assigned separately."
   }
 }

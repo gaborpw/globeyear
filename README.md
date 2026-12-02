@@ -34,3 +34,4 @@ Borders are approximate and drawn for world scale.
 ## Lessons
 
 - The periods parser merged text after a closing quote and accepted loose source URLs; `test/periods.test.ts` now locks in the refusals.
+- Italy and Tanzania were split for Trieste (176 km²) and Zanzibar (2,511 km²), both under the 3,000 km² visibility threshold, adding 138 atoms the globe never shows; `test/facts/europe-ussr.test.ts` checks the region against the unsplit atoms.
