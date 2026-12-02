@@ -6,9 +6,9 @@ import { describe, expect, test } from "vitest";
 import { LAT_STEP, LON_STEP, encode, faults, offLattice, repaired, repairedIn, ringFaults, snap } from "../src/lattice.ts";
 import type { RingFault } from "../src/lattice.ts";
 
-// Lattice points are written to three decimals: lon = -180 + i * 0.036, lat = -90 + j * 0.018. 5000 steps is lon 0 and lat 0.
-const lon = (i: number) => Number((-180 + i * LON_STEP).toFixed(3));
-const lat = (j: number) => Number((-90 + j * LAT_STEP).toFixed(3));
+// Lattice points are written to three decimals: lon = -179.982 + i * 0.036, lat = -89.991 + j * 0.018 (half a step in from the edge, so none is ever at 0, 90 or 180).
+const lon = (i: number) => Number((-179.982 + i * LON_STEP).toFixed(3));
+const lat = (j: number) => Number((-89.991 + j * LAT_STEP).toFixed(3));
 /** A ring from lattice indexes, given as [i, j] pairs counted from the centre of the lattice, closed automatically. */
 const ring = (...pts: Array<[number, number]>): number[][] => {
   const r = pts.map(([i, j]) => [lon(5000 + i), lat(5000 + j)]);
@@ -52,10 +52,23 @@ describe("snap and offLattice", () => {
     expect([lon(5100), lon(5101)]).toContain(run());
     expect(run()).toBe(run());
     const out = (snap(fc(polygon([[-0.001, -0.0089], [-90.017, -45.5], [-0.001, 45.51], [-0.001, -0.0089]]))).features[0].geometry as { coordinates: number[][][] }).coordinates[0];
-    expect(out[0]).toEqual([0, 0]);
-    expect(out[1]).toEqual([lon(2500), lat(2472)]);
-    expect(out[1][1]).toBe(-45.504);
-    expect(out[2]).toEqual([0, lat(7528)]);
+    expect(out[0]).toEqual([lon(4999), lat(4999)]);
+    expect(out[0]).toEqual([-0.018, -0.009]);
+    expect(out[1]).toEqual([lon(2499), lat(2472)]);
+    expect(out[2]).toEqual([lon(4999), lat(7528)]);
+  });
+
+  test("no lattice point is on the equator, a pole, longitude 0, 90 or 180, and 180 or 90 snap to the last point", () => {
+    for (let i = 0; i < 10000; i++) {
+      expect([0, 90, -90, 180, -180]).not.toContain(lon(i));
+      expect([0, 90, -90]).not.toContain(lat(i));
+      expect(String(lon(i)).split(".")[1].length).toBeLessThanOrEqual(3);
+    }
+    expect(lon(0)).toBe(-179.982);
+    expect(lat(0)).toBe(-89.991);
+    const out = (snap(fc(polygon([[180, 90], [-180, -90], [0, 0], [180, 90]]))).features[0].geometry as { coordinates: number[][][] }).coordinates[0];
+    expect(out[0]).toEqual([lon(9999), lat(9999)]);
+    expect(out[1]).toEqual([lon(0), lat(0)]);
   });
 
   test("the output has at most three decimals, and offLattice is 0 after snap", () => {
@@ -205,7 +218,7 @@ describe("encode", () => {
   test("the arcs are integers and delta-encoded, and the top-level keys are exactly these", () => {
     const topology = encode(fc(a, b), "w");
     expect(Object.keys(topology).sort()).toEqual(["arcs", "bbox", "objects", "transform", "type"]);
-    expect(topology.transform).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-180, -90] });
+    expect(topology.transform).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-179.982, -89.991] });
     expect(topology.bbox).toEqual([lon(5000), lat(5000), lon(5020), lat(5010)]);
     for (const arc of topology.arcs) for (const p of arc) for (const v of p) expect(Number.isInteger(v)).toBe(true);
     // The first point of an arc is absolute (the shared edge starts at a corner of both squares, index 5010 across and 5000 or 5010 up); the rest are small steps.

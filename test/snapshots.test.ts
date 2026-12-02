@@ -14,7 +14,7 @@ import { PALETTE_SIZE } from "../src/colours.ts";
 import { MAX_PLAY_BYTES } from "../src/compile.ts";
 import { buildSnapshot, buildSnapshots, SNAPSHOT_LADDER } from "../src/compile-snapshots.ts";
 import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
-import { checkPlay, flashesAtHorizon, suspectParts } from "./horizon.ts";
+import { allParts, axisParts, checkPlay, flashesAtHorizon, suspectParts, wrongPainters } from "./horizon.ts";
 import { hasSnapshots, realEras, realSnapshot, snapshotSource } from "../src/real.ts";
 import { eraOf, loadEras, loadSnapshot, yearFromFilename } from "../src/snapshots.ts";
 import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
@@ -454,7 +454,7 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
   test("the arcs are the lattice's integers, delta-encoded", () => {
     for (const y of YEARS) {
       const t = play.get(y)!;
-      expect(t.transform, `${y}`).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-180, -90] });
+      expect(t.transform, `${y}`).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-179.982, -89.991] });
       for (const arc of t.arcs) for (const p of arc) expect(p.every(Number.isInteger)).toBe(true);
     }
   });
@@ -472,6 +472,30 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
     expect(tested).toBeGreaterThan(0);
     expect(flashing.slice(0, 5), `${flashing.length} flashing parts of ${tested}`).toEqual([]);
   }, 300_000);
+
+  test("what a canvas paints for the parts on or near the axes matches where the land is, at nine axis views", () => {
+    let tested = 0;
+    const wrong: string[] = [];
+    for (const y of YEARS) {
+      const parts = axisParts(play.get(y)!);
+      tested += parts.length;
+      wrong.push(...wrongPainters(parts, false).map(w => `${y} ${w}`));
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
+  }, 600_000);
+
+  test("every part of snapshots -1000, 100, 1492 and 1815 paints as the land is, at the axis views and with its own centroid on the horizon", () => {
+    let tested = 0;
+    const wrong: string[] = [];
+    for (const y of [-1000, 100, 1492, 1815]) {
+      const parts = allParts(play.get(y)!).map(x => x.part);
+      tested += parts.length;
+      wrong.push(...wrongPainters(parts, true).map(w => `${y} ${w}`));
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
+  }, 1_800_000);
 
   test("the index lists 42 snapshots in year order with their era and kept percentage", () => {
     expect(index.source).toEqual({ repository: "aourednik/historical-basemaps", commit: snapshotSource().commit, licence: "GPL-3.0" });

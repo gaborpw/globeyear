@@ -10,18 +10,27 @@ import { feature } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { topology } from "topojson-server";
 
-/** One step of the lattice in degrees of longitude (10,000 steps from -180 to 180) and of latitude (10,000 steps from -90 to 90). Every point is exact at three decimals. */
+/**
+ * One step of the lattice in degrees of longitude and of latitude, and its first point: half a step in from -180 and from -90, so lattice points are -179.982 + i * 0.036
+ * and -89.991 + j * 0.018 with i and j from 0 to 9999. Every point is exact at three decimals. The half-step shift is deliberate: d3 paints the whole visible disc when a
+ * ring vertex lies exactly on the horizon, which round views (centred on the equator, a pole or a meridian) produce for a vertex at latitude 0 or +-90 or at longitude 0,
+ * +-90 or +-180. On this lattice no vertex can have such a coordinate, and the pole is never a vertex. A source coordinate of exactly 180 or 90 snaps to the last point.
+ */
 export const LON_STEP = 0.036;
 export const LAT_STEP = 0.018;
+const LON_ORIGIN = -179.982;
+const LAT_ORIGIN = -89.991;
+const LAST = 9999;
 /** The most rounds of snap and clean `repaired` tries before it gives up. */
 export const MAX_ROUNDS = 8;
 
-const lonIndex = (x: number) => Math.round((x + 180) / LON_STEP);
-const latIndex = (y: number) => Math.round((y + 90) / LAT_STEP);
+const clamp = (i: number) => Math.min(LAST, Math.max(0, i));
+const lonIndex = (x: number) => clamp(Math.round((x - LON_ORIGIN) / LON_STEP));
+const latIndex = (y: number) => clamp(Math.round((y - LAT_ORIGIN) / LAT_STEP));
 // The lattice's own value, three decimals as text and back, is the one that survives a JSON round trip.
 /** The longitude and latitude of lattice index i and j. */
-export const lonOf = (i: number) => Number((-180 + i * LON_STEP).toFixed(3));
-export const latOf = (j: number) => Number((-90 + j * LAT_STEP).toFixed(3));
+export const lonOf = (i: number) => Number((LON_ORIGIN + i * LON_STEP).toFixed(3));
+export const latOf = (j: number) => Number((LAT_ORIGIN + j * LAT_STEP).toFixed(3));
 
 type Rings = number[][][];
 const ringsOf = (g: Polygon | MultiPolygon): Rings[] => (g.type === "Polygon" ? [g.coordinates] : g.coordinates);
@@ -226,7 +235,7 @@ const delta = (arc: number[][], context: string): number[][] => {
 
 /**
  * TopoJSON of the shapes with arcs written as lattice integers, delta-encoded (the first point absolute, then steps), and the transform that turns them back into degrees:
- * x = value * 0.036 - 180, y = value * 0.018 - 90. Lossless for input on the lattice, and it throws on a coordinate that is not. The topology is built WITHOUT topojson-server's
+ * x = value * 0.036 - 179.982, y = value * 0.018 - 89.991. Lossless for input on the lattice, and it throws on a coordinate that is not. The topology is built WITHOUT topojson-server's
  * own quantization, so equal lattice points share arcs and a border between two shapes is one arc, which the colouring finds with `neighbors`.
  */
 export function encode(fc: FeatureCollection, objectName: string): Topology {
@@ -241,5 +250,5 @@ export function encode(fc: FeatureCollection, objectName: string): Topology {
   }
   const arcs = exact.arcs.map(arc => delta(arc, objectName));
   const bbox = arcs.length === 0 ? [0, 0, 0, 0] : [lonOf(minI), latOf(minJ), lonOf(maxI), latOf(maxJ)];
-  return { type: "Topology", transform: { scale: [LON_STEP, LAT_STEP], translate: [-180, -90] }, bbox, objects: exact.objects, arcs };
+  return { type: "Topology", transform: { scale: [LON_STEP, LAT_STEP], translate: [LON_ORIGIN, LAT_ORIGIN] }, bbox, objects: exact.objects, arcs };
 }

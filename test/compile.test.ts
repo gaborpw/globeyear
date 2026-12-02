@@ -17,7 +17,7 @@ import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "../sr
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import { worldAt } from "../src/world.ts";
-import { checkPlay, flashesAtHorizon, suspectParts } from "./horizon.ts";
+import { allParts, axisParts, checkPlay, flashesAtHorizon, suspectParts, wrongPainters } from "./horizon.ts";
 
 const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity): Period =>
   ({ polity, name, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note: "" });
@@ -239,7 +239,7 @@ describe.skipIf(!hasSources())("the real build", () => {
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) {
       const t = await play(id);
-      expect(t.transform).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-180, -90] });
+      expect(t.transform).toEqual({ scale: [LON_STEP, LAT_STEP], translate: [-179.982, -89.991] });
       for (const arc of t.arcs) for (const p of arc) expect(p.every(Number.isInteger)).toBe(true);
     }
   });
@@ -257,6 +257,30 @@ describe.skipIf(!hasSources())("the real build", () => {
     expect(tested).toBeGreaterThan(0);
     expect(flashing.slice(0, 5), `${flashing.length} flashing parts of ${tested}`).toEqual([]);
   }, 300_000);
+
+  test("what a canvas paints for the parts on or near the axes matches where the land is, at nine axis views", async () => {
+    let tested = 0;
+    const wrong: string[] = [];
+    for (const id of ids) {
+      const parts = axisParts(await play(id));
+      tested += parts.length;
+      wrong.push(...wrongPainters(parts, false).map(w => `${id} ${w}`));
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
+  }, 600_000);
+
+  test("every part of the first, a middle and the last map paints as the land is, at the axis views and with its own centroid on the horizon", async () => {
+    let tested = 0;
+    const wrong: string[] = [];
+    for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
+      const parts = allParts(await play(id)).map(x => x.part);
+      tested += parts.length;
+      wrong.push(...wrongPainters(parts, true).map(w => `${id} ${w}`));
+    }
+    expect(tested).toBeGreaterThan(0);
+    expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
+  }, 1_800_000);
 
   test("reveal names line up with play geometries", async () => {
     expect(ids.length).toBeGreaterThan(0);
