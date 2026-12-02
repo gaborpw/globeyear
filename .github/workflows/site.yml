@@ -1,6 +1,8 @@
 # Site: lint, typecheck and unit tests for the website in site/, then its production build and its browser tests against that build.
-# Runs on every pull request and push to main that changes site/ or this file. The data build at the root has its own workflow (ci.yml).
-# Until Task 2 the site's tests use no map data, so this workflow does not build the data.
+# Runs on every pull request and push to main that changes site/, this file, or anything the map build at the root reads
+# (its code, data, source manifest and dependencies), because the site's build and browser tests use those maps.
+# The data build has its own checks (ci.yml); here it is only built: at the root, npm ci, the same sources cache as ci.yml,
+# npm run fetch and npm run build write dist/, and the site's npm run build copies it into site/data (its prebuild step, npm run data).
 # A Postgres 17 service, with the same local-only database, user and password as site/docker-compose.yml, is ready for the database tests of later tasks.
 # Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
 # Next.js telemetry is off (NEXT_TELEMETRY_DISABLED, as nextjs.org/telemetry documents), so the build sends nothing to Vercel.
@@ -12,17 +14,29 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/site.yml"
+      - "src/**"
+      - "scripts/**"
+      - "data/**"
+      - "sources.manifest.json"
+      - "package.json"
+      - "package-lock.json"
   push:
     branches: [main]
     paths:
       - "site/**"
       - ".github/workflows/site.yml"
+      - "src/**"
+      - "scripts/**"
+      - "data/**"
+      - "sources.manifest.json"
+      - "package.json"
+      - "package-lock.json"
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: site
@@ -52,7 +66,24 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            site/package-lock.json
+      # The map data, built at the root of the repository into dist/.
+      - name: Install the data build
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: sources
+          key: sources-${{ hashFiles('sources.manifest.json') }}
+      - name: Fetch the map sources
+        working-directory: .
+        run: npm run fetch
+      - name: Build the map data
+        working-directory: .
+        run: npm run build
+      # The site. Its npm run build runs npm run data first, which copies dist/ into site/data.
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm audit --audit-level=high

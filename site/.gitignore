@@ -14,8 +14,10 @@
 .env.*
 !.env.example
 
-# map files copied or downloaded by the data step, never committed
+# map files copied or downloaded by the data step, never committed, and the folders it builds beside data/
+# (left behind only if the step is killed half-way)
 /data/
+/.data-*/
 
 # Playwright output
 /test-results/

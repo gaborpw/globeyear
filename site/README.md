@@ -17,8 +17,25 @@ npm run dev            # the site on http://localhost:3000
 Copy `.env.example` to `.env` and fill in the values the site needs. `.env` is git-ignored; never commit a real value.
 `docker compose down` stops the database and keeps its data.
 
+## Map data
+
+The site serves the maps the data build at the root of the repository compiles. `npm run data` puts them in
+`data/` (git-ignored): `index.json` and `maps/<id>.play.json` and `<id>.reveal.json`, nothing else. `npm run dev`
+and `npm run build` run it first.
+
+- By default it copies them from the repository's `dist/`. Run `npm ci && npm run fetch && npm run build` at the
+  root first; without `dist/index.json` it stops and says so.
+- With `DATA_RELEASE` set (like `v0.1.0`) it downloads `globeyear-data-<DATA_RELEASE>.tgz` from that release instead,
+  and refuses it unless its SHA-256 is `DATA_SHA256` (from the release notes). While the repository is private the
+  download needs `DATA_RELEASE_TOKEN`, a GitHub token that can read the repository's contents.
+
+It reads these from `.env` if there is one; variables set in the environment win. `data/` is replaced as a whole
+and only once the new files are checked, so a failed run leaves the old data in place. The server reads it through
+`src/server/catalogue.ts`; the unit tests use the small fixture in `test/fixtures/data/` instead.
+
 ## Scripts
 
+- `npm run data`: fills `data/` with the map files (see above).
 - `npm run dev`: the development server.
 - `npm run build`: the production build.
 - `npm run start`: serves the production build.
