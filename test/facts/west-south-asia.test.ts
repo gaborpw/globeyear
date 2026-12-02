@@ -73,6 +73,8 @@ describe.skipIf(!hasSources())("west and south asia facts", () => {
     expect(held(1967, "A1:YEM:YE-AD")).toEqual({ polity: "yemen-south", ruler: null });
     expect(held(1967, "A1:YEM:YE-HD")).toEqual({ polity: "yemen-south", ruler: null });
     expect(held(1989, "A1:YEM:YE-HD")).toEqual({ polity: "yemen-south", ruler: null });
+    expect(holder(1966, "A1:YEM:YE-SA")?.name).toBe("Yemen");
+    expect(holder(1967, "A1:YEM:YE-SA")?.name).toBe("North Yemen");
     expect(held(1989, "A1:YEM:YE-SA")).toEqual({ polity: "yemen-north", ruler: null });
     expect(held(1990, "A1:YEM:YE-SA")).toEqual({ polity: "yemen", ruler: null });
     expect(held(1990, "A1:YEM:YE-AD")).toEqual({ polity: "yemen", ruler: null });
@@ -91,7 +93,9 @@ describe.skipIf(!hasSources())("west and south asia facts", () => {
     expect(held(1971, "A0:PAK")).toEqual({ polity: "pakistan", ruler: null });
     expect(held(1960, "A1:IND:IN-GA")).toEqual({ polity: "portuguese-india", ruler: "portugal" });
     expect(held(1961, "A1:IND:IN-GA")).toEqual({ polity: "india", ruler: null });
-    expect(held(1960, "A1:IND:IN-DH")).toEqual({ polity: "portuguese-india", ruler: "portugal" });
+    // The atom follows Dadra and Nagar Haveli, its larger part, freed in 1954; Daman and Diu stayed Portuguese until 1961.
+    expect(held(1953, "A1:IND:IN-DH")).toEqual({ polity: "portuguese-india", ruler: "portugal" });
+    expect(held(1954, "A1:IND:IN-DH")).toEqual({ polity: "india", ruler: null });
     expect(held(1961, "A1:IND:IN-DH")).toEqual({ polity: "india", ruler: null });
     expect(held(1953, "A1:IND:IN-PY")).toEqual({ polity: "french-india", ruler: "france" });
     expect(held(1954, "A1:IND:IN-PY")).toEqual({ polity: "india", ruler: null });
