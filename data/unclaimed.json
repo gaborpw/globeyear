@@ -9,7 +9,8 @@
     "A0:SCR",
     "A0:PGA",
     "A0:CNM",
-    "A0:BRI"
+    "A0:BRI",
+    "A1:CHN:PFA00"
   ],
   "why": {
     "A0:ATA": "Antarctica. Left unclaimed by choice: the game draws no Antarctic claims.",
@@ -21,6 +22,7 @@
     "A0:SCR": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
     "A0:PGA": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
     "A0:CNM": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
-    "A0:BRI": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign."
+    "A0:BRI": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
+    "A1:CHN:PFA00": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign."
   }
 }
