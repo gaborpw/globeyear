@@ -1,0 +1,110 @@
+// The game API's request handlers, one per route. Each route file in src/app/api/ only hands its request here. They
+// live outside the route files because a route file may export only its HTTP methods and Next.js's settings, and
+// the database tests (test/db/api.db.test.ts) call these with their own database, catalogue, clock, cookie store and
+// rate limiter.
+//
+// Each handler, in order: the checks that need nothing (a POST's content type and Origin), the per-address rate
+// limit, reading and checking the input, then the player (which may make a player row and sets the cookie), the
+// per-player rate limit, and the round itself. So a refused request makes no player and stores nothing. Every answer,
+// errors included, has Cache-Control: private, no-store, and every error has the one shape of src/server/errors.ts.
+//
+// Rate limits (src/server/ratelimit.ts), per player and per address:
+// - guesses (POST /api/guess): 30 a minute;
+// - new puzzles: 60 a minute, counting POST /api/random and GET /api/daily together. A daily request makes a daily
+//   puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random does.
+// The map and names of a puzzle make nothing and need no player, so they are not limited here.
+import "server-only";
+import type { CookieJar } from "./player";
+import { getOrCreatePlayer } from "./player";
+import { ApiError, NO_STORE, answerError } from "./errors";
+import { checkPost, clientIp, json, parseJson, readBody } from "./http";
+import { GUESS_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
+import type { Limiter } from "./ratelimit";
+import { dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import type { RoundDeps } from "./rounds";
+
+/** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
+export type ApiDeps = RoundDeps & { cookies?: CookieJar; secret?: string; limiter?: Pick<Limiter, "limit"> };
+
+type Bucket = "guess" | "puzzle";
+
+/** Counts one call against `bucket` for this address or player, and refuses it (too_many) past the limit. */
+function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string): void {
+  const { max, windowMs } = bucket === "guess" ? GUESS_LIMIT : PUZZLE_LIMIT;
+  const allowed = (deps.limiter ?? { limit }).limit(`${bucket}:${who}:${key}`, max, windowMs);
+  if (!allowed) throw new ApiError("too_many");
+}
+
+/** The player making this request (made if new, the cookie set either way), then counted against `bucket`. */
+async function player(deps: ApiDeps, bucket: Bucket): Promise<string> {
+  const { id } = await getOrCreatePlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies });
+  count(deps, bucket, "player", id);
+  return id;
+}
+
+/** GET /api/daily?date=YYYY-MM-DD: the daily puzzle for the player's local date, as a PuzzleView. */
+export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    const dates = new URL(request.url).searchParams.getAll("date");
+    if (dates.length !== 1) throw new ApiError("bad_date");
+    dayNumber(dates[0], deps);
+    const me = await player(deps, "puzzle");
+    return json(await getDaily(me, dates[0], deps));
+  } catch (e) {
+    return answerError(e, "GET /api/daily");
+  }
+}
+
+/** POST /api/random, with no body or `{}`: a new random puzzle for this player, as a PuzzleView. */
+export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    checkPost(request);
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    const text = await readBody(request);
+    const body = text.trim() === "" ? {} : parseJson(text);
+    if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length > 0) {
+      throw new ApiError("bad_request");
+    }
+    const me = await player(deps, "puzzle");
+    return json(await newRandom(me, deps));
+  } catch (e) {
+    return answerError(e, "POST /api/random");
+  }
+}
+
+/** GET /api/puzzle/{id}/map: the puzzle's play file, exactly as built. */
+export async function mapGet(puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    const bytes = await getMap(puzzleId, deps);
+    // The file's own bytes, not a copy. A Buffer from readFile is backed by a plain ArrayBuffer, never a shared one,
+    // which is what TypeScript's Response wants to be told.
+    return new Response(new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength), {
+      headers: { "Content-Type": "application/json", "Cache-Control": NO_STORE },
+    });
+  } catch (e) {
+    return answerError(e, "GET /api/puzzle/[id]/map");
+  }
+}
+
+/** GET /api/puzzle/{id}/names: `{ names }`, one per shape of the play file, in its order. */
+export async function namesGet(puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    return json(await getNames(puzzleId, deps));
+  } catch (e) {
+    return answerError(e, "GET /api/puzzle/[id]/names");
+  }
+}
+
+/** POST /api/guess `{ puzzleId, year, tookMs, localDate }`: the stored result of this player's guess, a RoundResult. */
+export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    checkPost(request);
+    count(deps, "guess", "ip", clientIp(request.headers));
+    const input = parseGuess(parseJson(await readBody(request)), deps);
+    const me = await player(deps, "guess");
+    return json(await guess(me, input.puzzleId, input.year, input.tookMs, input.localDate, deps));
+  } catch (e) {
+    return answerError(e, "POST /api/guess");
+  }
+}

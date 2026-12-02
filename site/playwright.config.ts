@@ -2,14 +2,22 @@
 // They run against the production build, so run `npm run build` first. The web server is `next start` on
 // 127.0.0.1:3100 (not 3000, so a dev server on its usual port is never mistaken for it).
 // Outside CI a server already answering on that port is reused; in CI a fresh one is always started.
-// The server answers no request without PLAYER_COOKIE_SECRET (src/instrumentation.ts), so the one Playwright starts is
-// given the secret from the environment, or else a random one made for this run. It only signs the cookies of the
-// players the tests make, so nothing needs to know it, and no secret is written in the repository.
+// The server answers no request without PLAYER_COOKIE_SECRET and DAILY_EPOCH (src/instrumentation.ts), so the one
+// Playwright starts is given them from the environment, or else made for this run: a random secret (it only signs the
+// cookies of the players the tests make, so nothing needs to know it, and no secret is written in the repository), and
+// an epoch seven days before today in UTC, so today's daily is number 8 and every date the server takes is after it.
+// The game API's tests (e2e/api.spec.ts) need the database: DATABASE_URL from the environment (CI sets it), or else
+// the local one from docker-compose.yml, as the database tests do. Its migrations are applied before the server starts
+// (`npm run db:migrate`, which changes nothing when they are already there). Those tests write players, puzzles and
+// results to that database, like any player would.
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 3100;
 const baseURL = `http://127.0.0.1:${port}`;
+/** The local database from docker-compose.yml (test/db/helpers.ts). Its password is for local use only. */
+const LOCAL_DATABASE_URL = "postgres://globeyear:globeyear@127.0.0.1:5433/globeyear";
+const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
 
 export default defineConfig({
   testDir: "e2e",
@@ -28,9 +36,14 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run start -- --hostname 127.0.0.1 --port ${port}`,
+    command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
     // Added to the environment Playwright passes on, not in place of it.
-    env: { PLAYER_COOKIE_SECRET: process.env.PLAYER_COOKIE_SECRET || randomBytes(32).toString("base64url") },
+    env: {
+      PLAYER_COOKIE_SECRET: process.env.PLAYER_COOKIE_SECRET || randomBytes(32).toString("base64url"),
+      DAILY_EPOCH: process.env.DAILY_EPOCH || sevenDaysAgo,
+      // In CI DATABASE_URL must be set, as for the database tests; outside CI it falls back to the local database.
+      DATABASE_URL: process.env.DATABASE_URL || (process.env.CI ? "" : LOCAL_DATABASE_URL),
+    },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

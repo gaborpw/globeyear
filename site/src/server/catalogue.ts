@@ -3,7 +3,7 @@
 // clues, which the browser must not see before a guess, so importing this from a client component fails the build.
 import "server-only";
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isMapId, parseCatalogue, parseJson, parseReveal } from "./catalogue-schema";
 import type { Catalogue, MapEntry, Reveal } from "./catalogue-schema";
@@ -72,6 +72,16 @@ async function readOrNull(file: string): Promise<Buffer | null> {
 /** The play file exactly as built (it is sent as it is), or null when the map has none. */
 export async function playFile(mapId: string, dir: string = dataDir()): Promise<Buffer | null> {
   return readOrNull(mapFile(mapId, "play", dir));
+}
+
+/** True when the map has a play file. Cheaper than playFile when only the file's presence matters. */
+export async function hasPlayFile(mapId: string, dir: string = dataDir()): Promise<boolean> {
+  try {
+    return (await stat(mapFile(mapId, "play", dir))).isFile();
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw e;
+  }
 }
 
 /** The map's names, one per shape of the play file and in its order, or null when the map has no reveal file. */

@@ -1,0 +1,70 @@
+// Rate limits for the game API, kept in this server process's memory: a fixed window per key ("guess:ip:<address>",
+// "puzzle:player:<id>"), counting calls from the first call of the window until `windowMs` later.
+//
+// At most MAX_KEYS keys are kept. The keys are held in a Map, which keeps the order keys were added in, and a key is
+// added again (at the end) each time its window starts, so the first key in the Map is always the one whose window
+// started longest ago. When a new key would pass the cap, keys whose window is over are dropped from the front first,
+// and if none is, the oldest key is dropped even though its window is still running: that key starts again from
+// zero, which lets it through sooner but never refuses anyone wrongly. A call does a constant amount of work, apart
+// from dropping expired keys, each of which is dropped once.
+//
+// The limits hold per server process. The site runs one process (Railway, one instance); a second instance would keep
+// its own counts, so the real limit would be the sum. Restarting the server clears them.
+import "server-only";
+
+/** The most keys kept at once. */
+export const MAX_KEYS = 10_000;
+
+/** Guesses: 30 a minute, per player and per address. */
+export const GUESS_LIMIT = { max: 30, windowMs: 60_000 };
+
+/** New puzzles (POST /api/random and GET /api/daily): 60 a minute, per player and per address. */
+export const PUZZLE_LIMIT = { max: 60, windowMs: 60_000 };
+
+export type Limiter = {
+  /** True when this call is allowed: fewer than `max` calls of `key` so far in its window. Counts the call. */
+  limit(key: string, max: number, windowMs: number, now?: number): boolean;
+  /** How many keys are kept now. */
+  size(): number;
+};
+
+type Window = { endsAt: number; count: number };
+
+/** A limiter of its own, keeping at most `maxKeys` keys. The site uses the one shared instance behind `limit`. */
+export function createLimiter(maxKeys: number = MAX_KEYS): Limiter {
+  if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new Error("a limiter must keep at least one key");
+  const windows = new Map<string, Window>();
+
+  /** Drops keys from the front (oldest window first) while their window is over, or while the Map is full. */
+  function makeRoom(now: number): void {
+    for (const [key, window] of windows) {
+      if (window.endsAt <= now || windows.size >= maxKeys) windows.delete(key);
+      else break;
+    }
+  }
+
+  return {
+    limit(key, max, windowMs, now = Date.now()) {
+      if (!Number.isSafeInteger(max) || max < 1) throw new Error("max must be a whole number from 1");
+      if (!(windowMs > 0)) throw new Error("windowMs must be more than zero");
+      let window = windows.get(key);
+      if (window === undefined || window.endsAt <= now) {
+        windows.delete(key);
+        makeRoom(now);
+        window = { endsAt: now + windowMs, count: 0 };
+        windows.set(key, window);
+      }
+      if (window.count >= max) return false;
+      window.count += 1;
+      return true;
+    },
+    size: () => windows.size,
+  };
+}
+
+const shared = createLimiter();
+
+/** The site's limiter: true when this call of `key` is allowed, at most `max` in a window of `windowMs`. */
+export function limit(key: string, max: number, windowMs: number, now?: number): boolean {
+  return shared.limit(key, max, windowMs, now);
+}

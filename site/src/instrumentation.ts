@@ -3,15 +3,17 @@
 // app/guides/instrumentation). When it throws, the error is printed at once; `next dev` then stops, and `next start`
 // keeps running but answers every request with a 500 and the same error in its log (Next.js 16.4.6, tried).
 //
-// Today it checks one thing: PLAYER_COOKIE_SECRET is set and at least 32 characters long (src/server/env.ts).
+// It checks two things (src/server/env.ts): PLAYER_COOKIE_SECRET is set and at least 32 characters long, and
+// DAILY_EPOCH is set to a real date as YYYY-MM-DD.
 //
 // `next build` does not call register(): Next.js returns early when NEXT_PHASE is phase-production-build (in
 // registerInstrumentation, next/dist/server/lib/router-utils/instrumentation-globals.external.js), so the build needs
-// no secret. register() runs in each runtime the server uses; the check runs in the Node.js runtime, where the site's
-// routes run, and the module is loaded inside it so the other runtimes never load it.
+// no secret and no epoch. register() runs in each runtime the server uses; the check runs in the Node.js runtime,
+// where the site's routes run, and the module is loaded inside it so the other runtimes never load it.
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { playerSecret } = await import("./server/env");
+    const { dailyEpoch, playerSecret } = await import("./server/env");
     playerSecret();
+    dailyEpoch();
   }
 }
