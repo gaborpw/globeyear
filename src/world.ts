@@ -1,0 +1,55 @@
+// The world on a date, and the coverage check: who holds each atom on a day, and whether every atom is held by exactly one polity at each year end.
+// Dates are ISO strings and compare as strings; start and end are both inclusive, and a null end means still held.
+import type { Atom } from "./atoms.ts";
+import type { Period } from "./periods.ts";
+
+export type Holder = { polity: string; name: string; ruler: string | null };
+export type Problem = { year: number; atom: string; kind: "unclaimed" | "claimed-twice"; polities: string[] };
+
+/** Every holder of every atom on a date; the one place that decides who holds what. */
+function claimsAt(periods: Period[], date: string): Map<string, Period[]> {
+  const claims = new Map<string, Period[]>();
+  for (const p of periods) {
+    if (p.start > date || (p.end !== null && p.end < date)) continue;
+    for (const atom of p.atoms) {
+      const list = claims.get(atom);
+      if (list) list.push(p); else claims.set(atom, [p]);
+    }
+  }
+  return claims;
+}
+
+const politiesOf = (ps: Period[]) => ps.map(p => p.polity).sort();
+
+/** Atom id to its holder on `date`. Throws if two periods claim one atom, so a data error never picks a winner silently. */
+export function worldAt(periods: Period[], date: string): Map<string, Holder> {
+  const world = new Map<string, Holder>();
+  for (const [atom, ps] of claimsAt(periods, date)) {
+    if (ps.length > 1) throw new Error(`claimed twice: ${atom} on ${date} by ${politiesOf(ps).join(", ")}`);
+    world.set(atom, { polity: ps[0].polity, name: ps[0].name, ruler: ps[0].ruler });
+  }
+  return world;
+}
+
+/** Problems at each year's 31 December, from `from` to `to`: atoms nobody holds (outside `unclaimed`) and atoms held twice. */
+export function checkCoverage(periods: Period[], atoms: Atom[], unclaimed: string[], from: number, to: number): Problem[] {
+  const known = new Set(atoms.map(a => a.id));
+  const unknown = [...periods.flatMap(p => p.atoms), ...unclaimed].filter(id => !known.has(id)).sort();
+  if (unknown.length > 0) throw new Error(`unknown atom ${unknown[0]}`);
+  const left = new Set(unclaimed);
+  for (const p of periods) {
+    const hit = p.atoms.find(id => left.has(id));
+    if (hit !== undefined) throw new Error(`unclaimed atom ${hit} is claimed by ${p.polity}`);
+  }
+  const ids = atoms.map(a => a.id).filter(id => !left.has(id)).sort();
+  const problems: Problem[] = [];
+  for (let year = from; year <= to; year++) {
+    const claims = claimsAt(periods, `${year}-12-31`);
+    for (const atom of ids) {
+      const ps = claims.get(atom) ?? [];
+      if (ps.length === 0) problems.push({ year, atom, kind: "unclaimed", polities: [] });
+      else if (ps.length > 1) problems.push({ year, atom, kind: "claimed-twice", polities: politiesOf(ps) });
+    }
+  }
+  return problems;
+}
