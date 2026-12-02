@@ -24,4 +24,9 @@ npm run build   # compile the yearly maps into build/
 npm run check   # typecheck and run the tests
 ```
 
+`npm run fetch` downloads the pinned Natural Earth files and checks each against
+the SHA-256 in `sources.manifest.json`; a file already present and matching is skipped.
+In a sandbox whose network goes through a proxy, Node's `fetch` ignores the proxy
+unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
+
 Borders are approximate and drawn for world scale.
