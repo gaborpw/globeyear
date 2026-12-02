@@ -80,21 +80,41 @@ async function timeDrag(page: Page, where: string) {
   const stats = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return { median: s[Math.floor(s.length / 2)], worst: s[s.length - 1], count: s.length }; };
   const draw = stats(drawn.map((f) => f.ms)), frame = stats(gaps);
   const report = `${where}, globe radius ${radiusFor(box.width).toFixed(0)} px: drawing median ${draw.median.toFixed(1)} ms, worst ${draw.worst.toFixed(1)} ms over ${draw.count} frames; ` +
-    `between animation frames median ${frame.median.toFixed(1)} ms, worst ${frame.worst.toFixed(1)} ms over ${frame.count}`;
+    `between animation frames median ${frame.median.toFixed(1)} ms, worst ${frame.worst.toFixed(1)} ms over ${frame.count}; ` +
+    `budget (${process.env.CI ? "CI" : "real machine"}): drawing median under ${FRAME_BUDGET.drawMedian} ms, worst under ${FRAME_BUDGET.drawWorst} ms, ` +
+    `between frames worst under ${FRAME_BUDGET.gapWorst} ms`;
   test.info().annotations.push({ type: "frame times", description: report });
   console.log(`300 px drag: ${report}`);
   return { draw, frame };
 }
 
 /**
- * The plan's measure: every frame drawn in under 50 ms. The time between animation frames is also bounded, more
- * loosely, against a stall (a frame that waits six screen refreshes or more): it rises in steps of a refresh (16.7 ms
- * at 60 Hz), so a drawing time near one refresh already gives gaps of 33 ms, and 50 ms gaps appear when the machine
- * is busy (seen with five test workers at once).
+ * The frame-time budgets for a 300 px drag, in ms: the drawing time's median and worst, and the worst time between
+ * animation frames.
+ *
+ * On a real machine it is the plan's measure: every frame drawn in under 50 ms (this Mac draws a median of about
+ * 14 ms on the phone and 17 ms on the desktop, worst under 25 ms). The time between animation frames is also bounded,
+ * more loosely, against a stall (a frame that waits six screen refreshes or more): it rises in steps of a refresh
+ * (16.7 ms at 60 Hz), so a drawing time near one refresh already gives gaps of 33 ms, and 50 ms gaps appear when the
+ * machine is busy (seen with five test workers at once).
+ *
+ * In CI (process.env.CI, which GitHub Actions sets) the budget is looser, because GitHub's ubuntu-latest runner has no
+ * GPU and draws the canvas in software on two CPUs: the same correct globe took up to 184 ms a frame there (phone)
+ * and 107 ms (desktop), so 50 ms would fail it on every run. A limit there is to catch a real regression, not a slow
+ * machine. The worst frame may take 400 ms, about twice the worst seen there, so one slow frame on a busy runner does
+ * not fail the test but drawing that becomes several times slower, or a frame that stalls, does. The median, steadier
+ * than any single frame, must stay under 150 ms, below the phone's worst frame seen there (184 ms), which catches a steady
+ * slowdown the worst-frame limit would let through. The gap between animation frames can be no shorter than the
+ * drawing it waits for, so it gets the 400 ms drawing limit plus a dozen refreshes (600 ms).
  */
-function expectSmooth(draw: { worst: number }, frame: { worst: number }) {
-  expect(draw.worst).toBeLessThan(50);
-  expect(frame.worst).toBeLessThan(100);
+const FRAME_BUDGET = process.env.CI
+  ? { drawMedian: 150, drawWorst: 400, gapWorst: 600 }
+  : { drawMedian: 50, drawWorst: 50, gapWorst: 100 };
+
+function expectSmooth(draw: { median: number; worst: number }, frame: { worst: number }) {
+  expect(draw.median).toBeLessThan(FRAME_BUDGET.drawMedian);
+  expect(draw.worst).toBeLessThan(FRAME_BUDGET.drawWorst);
+  expect(frame.worst).toBeLessThan(FRAME_BUDGET.gapWorst);
 }
 
 /** How many names the first frame drew, recorded for the report. */
@@ -204,7 +224,7 @@ test.describe("the globe", () => {
     for (const land of [...ink.land, ink.neutral]) expect(distance([r, g, b], hex(land))).toBeGreaterThan(sea);
   });
 
-  test("a 300 px drag keeps every frame under 50 ms", async ({ page }) => {
+  test(`a 300 px drag keeps every frame under ${FRAME_BUDGET.drawWorst} ms`, async ({ page }) => {
     await open(page);
     const { draw, frame } = await timeDrag(page, "Pixel 7");
     expect(draw.count).toBeGreaterThan(20);
@@ -289,7 +309,7 @@ test.describe("the globe", () => {
 test.describe("the globe on a desktop, 1920 by 1080", () => {
   test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent });
 
-  test("fills the window's height, draws more names, and a 300 px drag keeps every frame under 50 ms", async ({ page }) => {
+  test(`fills the window's height, draws more names, and a 300 px drag keeps every frame under ${FRAME_BUDGET.drawWorst} ms`, async ({ page }) => {
     await open(page);
     const box = await canvasBox(page);
     expect(box.height).toBe(1080);
