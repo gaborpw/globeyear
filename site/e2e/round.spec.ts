@@ -362,7 +362,7 @@ test.describe("the reveal on a phone", () => {
   test("covers less than half the globe, the globe stays put and still turns, and Hide gives the globe back", async ({ page }) => {
     await openRound(page, "/random");
     const canvas = (await page.locator("canvas").boundingBox())!;
-    await guess(page, "1960");
+    const result = await guess(page, "1960");
     const reveal = page.getByRole("region", { name: "Your result" });
     await expect(reveal).toBeVisible();
     expect(await page.locator("canvas").boundingBox()).toEqual(canvas);
@@ -378,10 +378,28 @@ test.describe("the reveal on a phone", () => {
     await page.mouse.up();
     await expect.poll(() => picture(page)).not.toBe(before);
 
+    // the reveal's body, which Hide folds away; each part is shown visible first, so "hidden" below cannot mean "never there"
+    const body = [
+      reveal.getByText(`It was ${spanText(result.span)}.`),
+      ...result.clues.map((clue) => reveal.getByText(clue, { exact: true })),
+      reveal.getByRole("button", { name: "Share" }),
+      reveal.getByRole("button", { name: "Play a random year" }),
+    ];
+    for (const part of body) await expect(part).toBeVisible();
+
+    // Hide folds the panel down to its score line. The open panel barely touches the globe on a phone (0 to 1% of the
+    // disc), so its cover of the globe cannot show that Hide did anything: the panel itself must take less of the
+    // screen, lower down, its body gone and its score kept, and never cover more of the globe than before.
+    const open = (await reveal.boundingBox())!;
     await reveal.getByRole("button", { name: "Hide" }).click();
     await expect(reveal.getByRole("button", { name: "Show" })).toBeVisible();
-    expect(await discCovered(page, (await reveal.boundingBox())!)).toBeLessThan(covered + 1e-9);
+    const folded = (await reveal.boundingBox())!;
+    expect(folded.height).toBeLessThan(open.height);
+    expect(folded.y).toBeGreaterThan(open.y);
+    for (const part of body) await expect(part).toBeHidden();
+    await expect(reveal.getByText(`${result.score} / 100`, { exact: true })).toBeVisible();
+    expect(await discCovered(page, folded)).toBeLessThanOrEqual(covered);
     await reveal.getByRole("button", { name: "Show" }).click();
-    await expect(reveal.getByRole("button", { name: "Share" })).toBeVisible();
+    for (const part of body) await expect(part).toBeVisible();
   });
 });
