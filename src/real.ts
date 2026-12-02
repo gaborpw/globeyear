@@ -19,14 +19,21 @@ export function hasSources(): boolean {
   return existsSync(path(ADMIN0)) && existsSync(path(ADMIN1));
 }
 
+let collections: { admin0: FeatureCollection; admin1: FeatureCollection } | undefined;
 let cached: Atom[] | undefined;
 let cachedWhole: Atom[] | undefined;
 
 const splitCountries = (): string[] => json("data/split-countries.json").countries;
 
-function build(split: string[]): Atom[] {
+/** The two Natural Earth files, parsed once per process. */
+export function realCollections(): { admin0: FeatureCollection; admin1: FeatureCollection } {
   if (!hasSources()) throw new Error("sources missing: run npm run fetch");
-  return buildAtoms(json(ADMIN0) as FeatureCollection, json(ADMIN1) as FeatureCollection, split).atoms;
+  return (collections ??= { admin0: json(ADMIN0) as FeatureCollection, admin1: json(ADMIN1) as FeatureCollection });
+}
+
+function build(split: string[]): Atom[] {
+  const { admin0, admin1 } = realCollections();
+  return buildAtoms(admin0, admin1, split).atoms;
 }
 
 /** Every atom, built once from the real sources and the split list. */

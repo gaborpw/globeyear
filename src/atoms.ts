@@ -6,8 +6,12 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 export type Atom = { id: string; name: string; parent: string; areaKm2: number };
 
 const EARTH_RADIUS_KM = 6371.0088;
-// Province codes we trust as ids; anything else (Natural Earth has odd ones for China) falls back to adm1_code.
+// Province codes we trust as ids; anything else (Natural Earth has odd ones for China and Russia) falls back to adm1_code with the punctuation removed.
 const CLEAN_ISO = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
+
+/** What an atom id looks like: one shared definition for the builder's output and anything that checks it. */
+export const WHOLE_ATOM_ID = /^A0:[A-Z0-9]{3}$/;
+export const PROVINCE_ATOM_ID = /^A1:[A-Z0-9]{3}:[A-Za-z0-9-]+$/;
 
 type Props = Record<string, unknown>;
 
@@ -15,6 +19,15 @@ function str(props: Props | null | undefined, key: string): string {
   const v = props?.[key];
   if (typeof v !== "string" || v === "") throw new Error(`feature is missing property ${key}`);
   return v;
+}
+
+/** The first property of `keys` that holds a non-empty string; null, empty and absent all count as missing. */
+function firstText(props: Props | null | undefined, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const v = props?.[key];
+    if (typeof v === "string" && v !== "") return v;
+  }
+  return undefined;
 }
 
 /** Area of a geometry in km². A ring wound the "wrong" way makes d3 return the whole globe minus the shape, so any polygon over a hemisphere is flipped back. */
@@ -49,7 +62,13 @@ export function buildAtoms(
   const splitSet = new Set(split);
   for (const f of admin0.features) {
     const code = str(f.properties, "ADM0_A3");
-    if (!splitSet.has(code)) add(`A0:${code}`, str(f.properties, "NAME"), code, f.geometry);
+    if (!splitSet.has(code)) add(`A0:${code}`, firstText(f.properties, ["NAME", "ADMIN"]) ?? code, code, f.geometry);
+  }
+
+  const isoOwners = new Map<string, Set<unknown>>();
+  for (const f of admin1.features) {
+    const key = `${f.properties?.adm0_a3}:${f.properties?.iso_3166_2}`;
+    isoOwners.set(key, (isoOwners.get(key) ?? new Set()).add(f.properties?.adm1_code));
   }
 
   const found = new Set<string>();
@@ -58,8 +77,15 @@ export function buildAtoms(
     if (!splitSet.has(parent)) continue;
     found.add(parent);
     const iso = f.properties?.iso_3166_2;
-    const code = typeof iso === "string" && CLEAN_ISO.test(iso) ? iso : str(f.properties, "adm1_code");
-    add(`A1:${parent}:${code}`, str(f.properties, "name"), parent, f.geometry);
+    // An ISO code shared by different provinces of one country (Natural Earth has dozens, e.g. Manila's cities) names none of them, so they all use adm1_code.
+    // A repeat of the very same province (same adm1_code) keeps its ISO code and still fails as a duplicate.
+    const code =
+      typeof iso === "string" && CLEAN_ISO.test(iso) && isoOwners.get(`${parent}:${iso}`)?.size === 1
+        ? iso
+        : (firstText(f.properties, ["adm1_code"]) ?? "").replace(/[^A-Za-z0-9-]/g, "");
+    if (code === "") throw new Error(`province of ${parent} has no usable code`);
+    const name = firstText(f.properties, ["name", "name_en", "woe_name", "gn_name"]) ?? code;
+    add(`A1:${parent}:${code}`, name, parent, f.geometry);
   }
   for (const code of split) if (!found.has(code)) throw new Error(`no provinces for ${code}`);
 

@@ -35,3 +35,4 @@ Borders are approximate and drawn for world scale.
 
 - The periods parser merged text after a closing quote and accepted loose source URLs; `test/periods.test.ts` now locks in the refusals.
 - Italy and Tanzania were split for Trieste (176 km²) and Zanzibar (2,511 km²), both under the 3,000 km² visibility threshold, adding 138 atoms the globe never shows; `test/facts/europe-ussr.test.ts` checks the region against the unsplit atoms.
+- A nameless Natural Earth province with punctuation in its code (Russia's `RUS+99?`) crashed the atom builder and would have made an id the loader refuses, and dozens of provinces share one ISO code; `every province in the file can become an atom` builds the whole province file and checks every id.
