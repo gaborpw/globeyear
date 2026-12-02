@@ -1,4 +1,5 @@
 # Typecheck and test on every pull request and push to main.
+# A change that touches only site/, docs/ or .github/workflows/site.yml skips this data build (paths-ignore below); the site has its own workflow.
 # Source files are cached by manifest hash, so only a manifest change downloads them.
 # Dependencies are installed with --ignore-scripts, as in the release workflow, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
 # Cost: about three Actions minutes a run. Measured on the first run (2 December 2026, sources not yet cached): 3 minutes 1 second in all,
@@ -6,8 +7,16 @@
 name: CI
 on:
   pull_request:
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - ".github/workflows/site.yml"
   push:
     branches: [main]
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - ".github/workflows/site.yml"
 permissions:
   contents: read
 jobs:

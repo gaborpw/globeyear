@@ -3,6 +3,8 @@
 Compiles historical world-border maps (1945 to the last full year) for a daily
 "guess the year of this globe" game. The output is one simplified border map per year.
 
+The game's website lives in `site/`: a Next.js app with its own `package.json` and its own CI workflow (`.github/workflows/site.yml`), apart from the data build here at the root. `site/README.md` says how to run it. The design and the build plans are in `docs/superpowers/`.
+
 ## Sources and licences
 
 Each source keeps its own licence. Licences checked on 2026-12-01: Natural Earth on its terms-of-use page, CShapes on its own page, historical-basemaps on GitHub's licence record for the repository, and Historical National Boundaries on the University of Minnesota repository's record for the dataset.

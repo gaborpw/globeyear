@@ -1,0 +1,61 @@
+# Site: lint, typecheck and unit tests for the website in site/, then its production build and its browser tests against that build.
+# Runs on every pull request and push to main that changes site/ or this file. The data build at the root has its own workflow (ci.yml).
+# Until Task 2 the site's tests use no map data, so this workflow does not build the data.
+# A Postgres 17 service, with the same local-only database, user and password as site/docker-compose.yml, is ready for the database tests of later tasks.
+# Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
+# Next.js telemetry is off (NEXT_TELEMETRY_DISABLED, as nextjs.org/telemetry documents), so the build sends nothing to Vercel.
+# Cost: about one and a half Actions minutes a run. Measured on the first run (2 December 2026): 1 minute 14 seconds in all,
+# of which 22 seconds installed Chromium and its system libraries and 17 seconds started the Postgres service.
+name: Site
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: globeyear
+          POSTGRES_USER: globeyear
+          POSTGRES_PASSWORD: globeyear
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U globeyear -d globeyear"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The service above; its password is for local and CI use only, nothing deployed uses it.
+      DATABASE_URL: postgres://globeyear:globeyear@127.0.0.1:5432/globeyear
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

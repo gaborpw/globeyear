@@ -1,0 +1,18 @@
+/* Plain defaults until the game's own look arrives. Fonts are the reader's own: nothing is loaded from another host. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
