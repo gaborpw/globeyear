@@ -55,7 +55,8 @@ Nothing sent before the guess is stored holds the year, the span, a clue or the 
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
 request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random and daily together) to
-60 a minute, per player and per address, in the server's memory.
+60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since one client
+usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## Map data
 

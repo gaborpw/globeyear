@@ -170,37 +170,39 @@ test.describe("the game API", () => {
   });
 
   test("a POST from another site, or not JSON, or over 2 KB is refused", async ({ baseURL }) => {
-    const made: PuzzleView = await (await fetch(`${baseURL}/api/random`, { method: "POST", headers: { "content-type": "application/json" } })).json();
-    const body = { puzzleId: made.puzzleId, year: 1975, tookMs: 0, localDate: today() };
-    const evil = { origin: "https://evil.example" };
+    // Every request here is one player's, so a refused guess stored by mistake would be the result kept for it.
+    const madeAnswer = await fetch(`${baseURL}/api/random`, { method: "POST", headers: { "content-type": "application/json" } });
+    const cookie = playerCookie(madeAnswer);
+    const made: PuzzleView = await madeAnswer.json();
+    // Each refused guess is of 1975; the guess at the end, which is kept, is of another year.
+    const refused = { puzzleId: made.puzzleId, year: 1975, tookMs: 0, localDate: today() };
+    const evil = { origin: "https://evil.example", cookie };
+    // A body streamed with no Content-Length (chunked) is refused once it passes 2 KB: the refused guess, then spaces,
+    // so it is still that guess in JSON. The server leaves the rest unread, so this goes over a connection of its own,
+    // never back into fetch's pool (postOnItsOwnConnection).
+    const big = [new TextEncoder().encode(JSON.stringify(refused)), ...Array.from({ length: 100 }, () => new Uint8Array(1024).fill(0x20))];
     for (const answer of [
       await fetch(`${baseURL}/api/random`, { method: "POST", headers: { "content-type": "application/json", ...evil } }),
-      await postJson(`${baseURL}/api/guess`, body, evil),
+      await postJson(`${baseURL}/api/guess`, refused, evil),
       await fetch(`${baseURL}/api/guess`, {
         method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: `puzzleId=${made.puzzleId}&year=1975`,
+        headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+        body: `puzzleId=${made.puzzleId}&year=1975&tookMs=0&localDate=${today()}`,
       }),
+      await postOnItsOwnConnection(`${baseURL}/api/guess`, big, { "content-type": "application/json", cookie }),
     ]) {
       expect(answer.status).toBe(400);
       expect(answer.headers.get("cache-control")).toBe("private, no-store");
       expect(await answer.json()).toEqual({ error: expect.any(String), code: "bad_request", requestId: expect.stringMatching(UUID) });
     }
 
-    // A body streamed with no Content-Length (chunked) is refused once it passes 2 KB. The server leaves the rest
-    // unread, so this goes over a connection of its own, never back into fetch's pool (postOnItsOwnConnection).
-    const big = Array.from({ length: 100 }, () => new Uint8Array(1024).fill(0x20));
-    const chunked = await postOnItsOwnConnection(`${baseURL}/api/guess`, big, { "content-type": "application/json" });
-    expect(chunked.status).toBe(400);
-    expect(chunked.headers.get("cache-control")).toBe("private, no-store");
-    expect(await chunked.json()).toEqual({ error: expect.any(String), code: "bad_request", requestId: expect.stringMatching(UUID) });
-
-    // Nothing above was stored: the first guess this page's own origin makes is the one kept.
-    const json = JSON.stringify(body);
+    // Nothing above was stored: the same player's guess from the site's own origin, of 1980 in exactly 2 KB, is the one
+    // kept. Had a refused guess been stored, this would answer it, with 1975.
+    const json = JSON.stringify({ ...refused, year: 1980 });
     const exact = json + " ".repeat(2048 - Buffer.byteLength(json));
-    const own = await postJson(`${baseURL}/api/guess`, exact, { origin: baseURL! });
+    const own = await postJson(`${baseURL}/api/guess`, exact, { origin: baseURL!, cookie });
     expect(own.status).toBe(200);
-    expect((await own.json()).guess).toBe(1975);
+    expect((await own.json()).guess).toBe(1980);
   });
 
   test("an unknown puzzle is not_found, and a bad daily date is bad_date", async ({ baseURL }) => {

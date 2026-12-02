@@ -40,11 +40,46 @@ describe("clientIp", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5" }))).toBe("203.0.113.5");
     // The client can send its own X-Forwarded-For; the proxy adds the address it saw at the right.
     expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 9.9.9.9 ,203.0.113.5" }))).toBe("203.0.113.5");
-    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 2001:db8::1" }))).toBe("2001:db8::1");
+    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 2001:db8::1" }))).toBe("2001:db8::/64");
     const two = new Headers();
     two.append("x-forwarded-for", "1.2.3.4");
     two.append("x-forwarded-for", "203.0.113.5");
     expect(clientIp(two)).toBe("203.0.113.5");
+  });
+
+  /** The key for a request whose right-most X-Forwarded-For entry is `address`. */
+  const keyOf = (address: string) => clientIp(new Headers({ "x-forwarded-for": address }));
+
+  test("an IPv4 address is the key as it is", () => {
+    expect(keyOf("203.0.113.5")).toBe("203.0.113.5");
+    expect(keyOf("10.0.0.1")).toBe("10.0.0.1");
+    expect(keyOf("203.0.113.5")).not.toBe(keyOf("203.0.113.6"));
+  });
+
+  test("an IPv6 address counts by its /64, which one client usually holds whole", () => {
+    expect(keyOf("2001:db8::1")).toBe("2001:db8::/64");
+    expect(keyOf("2001:db8::2")).toBe(keyOf("2001:db8::1"));
+    expect(keyOf("2001:db8::ffff:ffff:ffff:ffff")).toBe(keyOf("2001:db8::1"));
+    expect(keyOf("2001:db8:0:1::1")).toBe("2001:db8:0:1::/64");
+    expect(keyOf("2001:db8:0:1::1")).not.toBe(keyOf("2001:db8:0:2::1"));
+    expect(keyOf("2001:db8:0:1::1")).not.toBe(keyOf("2001:db8::1"));
+  });
+
+  test("an IPv6 /64 is written in one form, however the address was written", () => {
+    expect(keyOf("2001:0db8:0000:0000:0000:0000:0000:0001")).toBe(keyOf("2001:db8::1"));
+    expect(keyOf("2001:0db8:0000:0000:0000:0000:0000:0001")).toBe("2001:db8::/64");
+    expect(keyOf("2001:DB8:0:1:A:B:C:D")).toBe("2001:db8:0:1::/64");
+    expect(keyOf("2001:db8:0000:0001::")).toBe("2001:db8:0:1::/64");
+    expect(keyOf("2001:0:0:1:2::")).toBe("2001:0:0:1::/64");
+    expect(keyOf("::1")).toBe("::/64");
+    // A zone is the receiving host's interface name, not part of the client's address.
+    expect(keyOf("fe80::1%eth0")).toBe("fe80::/64");
+  });
+
+  test("an IPv4-mapped IPv6 address is its IPv4 address", () => {
+    expect(keyOf("::ffff:203.0.113.5")).toBe("203.0.113.5");
+    expect(keyOf("::FFFF:cb00:7105")).toBe("203.0.113.5");
+    expect(keyOf("0:0:0:0:0:ffff:203.0.113.5")).toBe("203.0.113.5");
   });
 
   test("with no header, or a right-most entry that is not an address, every such request shares one key", () => {
@@ -52,6 +87,9 @@ describe("clientIp", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": "" }))).toBe("unknown");
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5, nonsense" }))).toBe("unknown");
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5," }))).toBe("unknown");
+    for (const garbage of ["2001:db8::g", "2001:db8:::1", "1:2:3:4:5:6:7:8:9", "[2001:db8::1]", "::ffff:203.0.113.256", "203.0.113.5:80", "01.2.3.4"]) {
+      expect(keyOf(garbage), garbage).toBe("unknown");
+    }
   });
 });
 

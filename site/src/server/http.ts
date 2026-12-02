@@ -124,15 +124,62 @@ export function parseJson(text: string): unknown {
 export const TRUSTED_PROXY_HOPS = 1;
 
 /**
+ * The eight 16-bit groups of an IPv6 address that `isIP` accepted, or null if it cannot be read. A zone (`%eth0`) is
+ * dropped, `::` is expanded, and an IPv4 address in the last 32 bits (`::ffff:203.0.113.5`) becomes two groups.
+ * Written here because Node has no parser that gives the groups: `net.SocketAddress` gives the address back only as
+ * text, and `net.BlockList` only answers whether an address is in a range.
+ */
+function ipv6Groups(address: string): number[] | null {
+  let text = address.split("%")[0].toLowerCase();
+  const dotted = /^(.*:)([0-9]+(?:\.[0-9]+){3})$/.exec(text);
+  if (dotted !== null) {
+    if (isIP(dotted[2]) !== 4) return null;
+    const [a, b, c, d] = dotted[2].split(".").map(Number);
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] === "" ? [] : halves[0].split(":");
+  const tail = halves.length === 2 && halves[1] !== "" ? halves[1].split(":") : [];
+  // `::` stands for one or more zero groups; without it there must be eight.
+  const zeros = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (halves.length === 2 ? zeros < 1 : head.length !== 8) return null;
+  const groups = [...head, ...Array<string>(zeros).fill("0"), ...tail];
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => parseInt(g, 16));
+}
+
+/**
  * The client's address, as the key of the per-address rate limits: the X-Forwarded-For entry TRUSTED_PROXY_HOPS from
  * the right. Several X-Forwarded-For headers count as one list, in order. When there is no such entry, or it is not
  * an IP address, the answer is "unknown", one key shared by every such request. (Behind no proxy at all, `next start`
  * sets X-Forwarded-For to the address of the connection.)
+ *
+ * An IPv4 address is the key as it is. An IPv6 address counts by its /64: a client is usually given a whole /64 (a
+ * home router's network, a cloud server's range), so it could send each request from another address in it and
+ * never meet a limit kept per address. The key is the first four groups written as RFC 5952 writes them (lower case,
+ * no leading zeros, the zero groups at the end as `::`) with `/64`, as in `2001:db8:0:1::/64`, so every way of writing
+ * the same network is one key. An IPv4-mapped IPv6 address (`::ffff:203.0.113.5`) is the IPv4 client it maps, and is
+ * keyed as that IPv4 address.
  */
 export function clientIp(headers: Headers): string {
   const header = headers.get("x-forwarded-for");
   if (header === null) return "unknown";
   const entries = header.split(",").map((e) => e.trim());
   const entry = entries[entries.length - TRUSTED_PROXY_HOPS];
-  return entry !== undefined && isIP(entry) !== 0 ? entry : "unknown";
+  if (entry === undefined) return "unknown";
+  const family = isIP(entry);
+  if (family === 4) return entry;
+  if (family !== 6) return "unknown";
+  const groups = ipv6Groups(entry);
+  if (groups === null) return "unknown";
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join(".");
+  }
+  // The four groups after the /64 are zero, so the run of zero groups at the end, the one RFC 5952 writes as `::`, is
+  // the longest: a run that ends before the fourth group is at most three long. The network's own trailing zero
+  // groups join that run.
+  const network = groups.slice(0, 4);
+  while (network.length > 0 && network[network.length - 1] === 0) network.pop();
+  return `${network.map((g) => g.toString(16)).join(":")}::/64`;
 }
