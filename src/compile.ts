@@ -1,0 +1,240 @@
+// The compiler: turns the table and the atom shapes into the files the game serves.
+// Per distinct map it writes a play file (TopoJSON of coloured shapes, no names or years), a reveal file (the names, in the same order),
+// and one index. The atoms are simplified ONCE and every map is merged from that same layer, so two maps never disagree about a border they share.
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { geoArea } from "d3-geo";
+import type { Feature, FeatureCollection, MultiPolygon } from "geojson";
+import mapshaper from "mapshaper";
+import { feature, merge, neighbors } from "topojson-client";
+import type { Topology } from "topojson-client";
+import { topology } from "topojson-server";
+import type { Atom } from "./atoms.ts";
+import { cluesFor } from "./clues.ts";
+import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts";
+import { polityNameAt, principalAtoms } from "./names.ts";
+import type { Period } from "./periods.ts";
+import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "./real.ts";
+import { distinctMaps } from "./spans.ts";
+import type { MapSpan } from "./spans.ts";
+import { FIRST_YEAR, lastFullYear } from "./years.ts";
+import { worldAt } from "./world.ts";
+
+/** A play file must stay under this many bytes: the game fetches one on every round, often on a phone. */
+export const MAX_PLAY_BYTES = 350_000;
+/**
+ * Share of the atoms' points mapshaper keeps. Measured on the real data (46 maps): 8% gives a largest play file of 335,813 bytes with
+ * 40,812 points; 8.4% would reach 349,851 bytes, too close to the limit for new years to be added safely, and 9% is 371,346 (over).
+ */
+export const SIMPLIFY_PERCENT = 8;
+/**
+ * TopoJSON grid: 1e4 steps per axis (about 4 km at the equator), the lowest the rules allow. Measured at the same size limit, a finer grid
+ * fits fewer points (1e5 with 6% gave 30,952 points, 2e4 with 7% gave 35,926), and the kept points are already further apart than 4 km.
+ */
+export const QUANTIZATION = 1e4;
+
+export type Group = { polity: string | null; name: string | null; ruler: string | null; atoms: string[] };
+export type Compiled = {
+  id: string;
+  year: number;
+  play: unknown;
+  reveal: { names: Array<{ name: string | null; ruler: string | null }> };
+  groups: Group[];
+  leftOut: Array<{ name: string | null; km2: number }>;
+};
+type Shape = { type: string; arcs?: unknown; properties?: Record<string, unknown> | null };
+export type Tuning = { percent: number; quantization: number };
+export type Layer = {
+  atoms: Atom[];
+  periods: Period[];
+  unclaimed: Set<string>;
+  /** The simplified atom layer, one geometry per atom id; an atom that lost its whole shape has none. */
+  simplified: Topology;
+  geometryOf: Map<string, Shape>;
+  colours: Map<string, number>;
+  principal: Map<string, string>;
+  quantization: number;
+};
+
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+function mulberry32(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A seeded Fisher-Yates copy of `items`. The seed is the number in the 8 hex characters after the `m` of the map id, so the order is the same on every build and says nothing about the groups. */
+export function shuffled<T>(items: T[], id: string): T[] {
+  const out = [...items];
+  const rand = mulberry32(parseInt(id.slice(1, 9), 16));
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Map id to the year it is drawn from: the last year of its last span, so names in a reveal are the newest ones within the answer span. */
+export function yearOfMap(spans: MapSpan[]): Map<string, number> {
+  const years = new Map<string, number>();
+  for (const s of spans) years.set(s.id, Math.max(years.get(s.id) ?? s.endYear, s.endYear));
+  return years;
+}
+
+/** Every pair of touching atoms, found on the unsimplified shapes (which share exact border points), each pair once and sorted. */
+function atomNeighbours(geo: FeatureCollection): Array<[string, string]> {
+  const ids = geo.features.map(f => String(f.properties?.id));
+  const objects = topology({ a: geo }).objects.a.geometries!;
+  const pairs: Array<[string, string]> = [];
+  neighbors(objects).forEach((list, i) => {
+    for (const j of list) if (i < j) pairs.push(ids[i] < ids[j] ? [ids[i], ids[j]] : [ids[j], ids[i]]);
+  });
+  return pairs.sort((p, q) => cmp(p[0], q[0]) || cmp(p[1], q[1]));
+}
+
+/** Simplifies the atom layer once, finds neighbours on the unsimplified atoms and assigns the colours. */
+export async function prepare(
+  geo: FeatureCollection,
+  atoms: Atom[],
+  periods: Period[],
+  unclaimed: string[],
+  from: number,
+  to: number,
+  tuning: Tuning = { percent: SIMPLIFY_PERCENT, quantization: QUANTIZATION },
+): Promise<Layer> {
+  const colours = assignColours(periods, ownerPairs(periods, atomNeighbours(geo), from, to));
+  // -quiet keeps mapshaper from printing; no-quantization leaves the arcs exact, because the play files are quantized once, at the end.
+  const out = await mapshaper.applyCommands(
+    `-quiet -i atoms.json -simplify ${tuning.percent}% keep-shapes -o format=topojson no-quantization out.json`,
+    { "atoms.json": JSON.stringify(geo) },
+  );
+  const simplified = JSON.parse(String(out["out.json"])) as Topology;
+  const geometryOf: Layer["geometryOf"] = new Map();
+  const named = simplified.objects[Object.keys(simplified.objects)[0]];
+  for (const g of named.geometries!) {
+    const hasShape = g.type !== "null" && g.arcs !== undefined && JSON.stringify(g.arcs) !== "[]";
+    if (hasShape) geometryOf.set(String(g.properties?.id), g);
+  }
+  return { atoms, periods, unclaimed: new Set(unclaimed), simplified, geometryOf, colours, principal: principalAtoms(periods, atoms), quantization: tuning.quantization };
+}
+
+const keyOf = (polity: string | null, name: string | null, ruler: string | null) => JSON.stringify([polity, name, ruler]);
+
+/** Compiles one map from the world on 31 December of `year`: groups, shapes, colours, reveal names. */
+export function compileMap(id: string, year: number, layer: Layer): Compiled {
+  const date = `${year}-12-31`;
+  const world = worldAt(layer.periods, date);
+  const areaOf = new Map(layer.atoms.map(a => [a.id, a.areaKm2]));
+  const byKey = new Map<string, Group & { key: string; km2: number; c: number; d: number }>();
+  const add = (key: string, make: () => Omit<Group, "atoms"> & { c: number; d: number }, atom: string) => {
+    let g = byKey.get(key);
+    if (!g) {
+      g = { ...make(), atoms: [], key, km2: 0 };
+      byKey.set(key, g);
+    }
+    g.atoms.push(atom);
+    g.km2 += areaOf.get(atom) ?? 0;
+  };
+  for (const a of layer.atoms) {
+    const holder = world.get(a.id);
+    if (holder) {
+      add(keyOf(holder.polity, holder.name, holder.ruler), () => ({ polity: holder.polity, name: holder.name, ruler: holder.ruler, c: colourOf(holder, layer.colours), d: holder.ruler === null ? 0 : 1 }), a.id);
+    } else if (layer.unclaimed.has(a.id)) {
+      add("\u0000unclaimed", () => ({ polity: null, name: null, ruler: null, c: PALETTE_SIZE, d: 0 }), a.id);
+    } else {
+      throw new Error(`atom ${a.id} has no holder on ${date} and is not unclaimed (map ${id}, year ${year})`);
+    }
+  }
+
+  let groups = shuffled([...byKey.values()].sort((a, b) => cmp(a.key, b.key)), id);
+  const leftOut: Compiled["leftOut"] = [];
+  // Drop groups whose whole shape is lost, then check again after quantization, which can collapse a sliver the simplification kept.
+  for (;;) {
+    const features: Feature<MultiPolygon>[] = [];
+    const kept: typeof groups = [];
+    for (const g of groups) {
+      const parts = g.atoms.map(a => layer.geometryOf.get(a)).filter((x): x is NonNullable<typeof x> => x !== undefined);
+      const merged = parts.length > 0 ? merge(layer.simplified, parts) : undefined;
+      if (!merged || merged.coordinates.length === 0) {
+        leftOut.push({ name: g.name, km2: g.km2 });
+        continue;
+      }
+      kept.push(g);
+      features.push({ type: "Feature", properties: { c: g.c, d: g.d }, geometry: merged });
+    }
+    const play = topology({ w: { type: "FeatureCollection", features } }, layer.quantization);
+    const geometries = play.objects.w.geometries!;
+    const empty = geometries.map(g => {
+      const f = feature(play, g) as Feature;
+      return f.geometry === null || geoArea(f) === 0;
+    });
+    if (!empty.some(Boolean)) {
+      return {
+        id,
+        year,
+        play,
+        reveal: { names: kept.map(g => ({ name: g.name, ruler: rulerName(g, date, layer) })) },
+        groups: kept.map(g => ({ polity: g.polity, name: g.name, ruler: g.ruler, atoms: g.atoms })),
+        leftOut,
+      };
+    }
+    // Remove the collapsed groups and build again; each pass strictly shrinks the list, so this ends.
+    groups = kept.filter((g, i) => {
+      if (empty[i]) leftOut.push({ name: g.name, km2: g.km2 });
+      return !empty[i];
+    });
+  }
+}
+
+/** The ruler's own name on the date; a ruler with no name then is a data error, never a blank. */
+function rulerName(g: Group, date: string, layer: Layer): string | null {
+  if (g.ruler === null) return null;
+  const name = polityNameAt(g.ruler, date, layer.periods, layer.principal, layer.atoms);
+  if (name === null) throw new Error(`ruler ${g.ruler} of ${g.name} has no name on ${date}`);
+  return name;
+}
+
+/** Writes dist-style output under `outDir`: maps/<id>.play.json, maps/<id>.reveal.json and index.json, from the real data. Removes only its own old files first. */
+export async function buildAll(outDir: string): Promise<{ maps: number; spans: number; largestPlayBytes: number; leftOut: string[] }> {
+  if (!hasSources()) throw new Error("sources missing: run npm run fetch");
+  const atoms = realAtoms();
+  const periods = realPeriods();
+  const last = lastFullYear();
+  const spans = distinctMaps(periods, atoms, FIRST_YEAR, last);
+  const layer = await prepare(realGeo(), atoms, periods, unclaimedIds(), FIRST_YEAR, last);
+
+  await rm(join(outDir, "maps"), { recursive: true, force: true });
+  await rm(join(outDir, "index.json"), { force: true });
+  await mkdir(join(outDir, "maps"), { recursive: true });
+
+  let largestPlayBytes = 0;
+  const leftOut: string[] = []; // one line per group, however many maps lose it
+  const years = yearOfMap(spans);
+  for (const [id, year] of years) {
+    const out = compileMap(id, year, layer);
+    const play = JSON.stringify(out.play);
+    const bytes = Buffer.byteLength(play);
+    if (bytes >= MAX_PLAY_BYTES) throw new Error(`play file ${id} is ${bytes} bytes, over ${MAX_PLAY_BYTES}`);
+    largestPlayBytes = Math.max(largestPlayBytes, bytes);
+    for (const l of out.leftOut) {
+      if (l.km2 >= 50) throw new Error(`map ${id}: ${l.name} (${Math.round(l.km2)} km2) lost its whole shape at this resolution`);
+      const line = `${l.name ?? "unclaimed"} (${l.km2.toFixed(2)} km2)`;
+      if (!leftOut.includes(line)) leftOut.push(line);
+    }
+    await writeFile(join(outDir, "maps", `${id}.play.json`), play);
+    await writeFile(join(outDir, "maps", `${id}.reveal.json`), JSON.stringify(out.reveal));
+  }
+  const index = {
+    era: "modern",
+    firstYear: FIRST_YEAR,
+    lastYear: last,
+    maps: spans.map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, clues: cluesFor(s, periods, atoms) })),
+  };
+  await writeFile(join(outDir, "index.json"), JSON.stringify(index));
+  return { maps: years.size, spans: spans.length, largestPlayBytes, leftOut: leftOut.sort() };
+}

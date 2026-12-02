@@ -20,7 +20,7 @@ Needs Node 24 (`.nvmrc`). Scripts run with Node 24 directly (its built-in TypeSc
 ```sh
 npm ci
 npm run fetch   # download the source datasets into sources/
-npm run build   # compile the yearly maps into build/
+npm run build   # compile the play maps, reveals and index into dist/
 npm run check   # typecheck and run the tests
 ```
 
@@ -30,6 +30,16 @@ In a sandbox whose network goes through a proxy, Node's `fetch` ignores the prox
 unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
 
 Borders are approximate and drawn for world scale.
+
+## What the build writes
+
+`npm run build` writes three kinds of file under `dist/` (git-ignored). Each distinct map (a run of years that looks the same on a globe) gets two:
+
+- `dist/maps/<id>.play.json`: the shapes of that map as TopoJSON (one object, `w`), one geometry per ruler or state, each with only `c` (colour 0 to 7, or 8 for land nobody holds) and `d` (1 for land ruled by another state). The play file carries no names, years or ids, so a player cannot read the answer from it. Every play file is under 350,000 bytes.
+- `dist/maps/<id>.reveal.json`: `{ "names": [{ "name", "ruler" }] }`, in the same order as the play file's geometries, shown only after a guess. Names are those of the last year the map is on screen.
+- `dist/index.json`: era, first and last year, and every answer span with its map id and up to three clues.
+
+The play files' order is shuffled with a seed taken from the map id, so it tells nothing and is the same on every build. All maps are cut from one simplified copy of the land, so a border two maps share is drawn the same in both. A state whose whole shape is lost at that size (under 50 km2) is left out, and the build prints it; a larger one stops the build.
 
 ## Lessons
 

@@ -20,7 +20,7 @@ export function hasSources(): boolean {
 }
 
 let collections: { admin0: FeatureCollection; admin1: FeatureCollection } | undefined;
-let cached: Atom[] | undefined;
+let cached: { atoms: Atom[]; geo: FeatureCollection } | undefined;
 let cachedWhole: Atom[] | undefined;
 
 const splitCountries = (): string[] => json("data/split-countries.json").countries;
@@ -31,19 +31,24 @@ export function realCollections(): { admin0: FeatureCollection; admin1: FeatureC
   return (collections ??= { admin0: json(ADMIN0) as FeatureCollection, admin1: json(ADMIN1) as FeatureCollection });
 }
 
-function build(split: string[]): Atom[] {
+function build(split: string[]): { atoms: Atom[]; geo: FeatureCollection } {
   const { admin0, admin1 } = realCollections();
-  return buildAtoms(admin0, admin1, split).atoms;
+  return buildAtoms(admin0, admin1, split);
 }
 
 /** Every atom, built once from the real sources and the split list. */
 export function realAtoms(): Atom[] {
-  return (cached ??= build(splitCountries()));
+  return (cached ??= build(splitCountries())).atoms;
+}
+
+/** The atoms' shapes, from the same single build as realAtoms() so the big files are parsed and cut once per process. */
+export function realGeo(): FeatureCollection {
+  return (cached ??= build(splitCountries())).geo;
 }
 
 /** The same land with no country split (one atom per Natural Earth country), built once; the area checks compare against it. */
 export function realWholeCountries(): Atom[] {
-  return (cachedWhole ??= build([]));
+  return (cachedWhole ??= build([]).atoms);
 }
 
 /** The country codes cut into provinces (data/split-countries.json). */
