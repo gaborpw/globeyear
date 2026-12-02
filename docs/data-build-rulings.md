@@ -184,6 +184,7 @@ Anything here can be overturned. The ones most worth your eye are marked
 - **Who does what**: Fable plans, runs and checks; coding goes to
   Opus 5.5 at extra-high effort.
 - **Kept your own address** in the commits.
+- **Rulings read and accepted** as written (Peter, 2 December 2026).
 
 ## 8. Left open on purpose
 
