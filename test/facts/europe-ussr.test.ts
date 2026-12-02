@@ -48,11 +48,15 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
   });
 
   test("Cyprus and Malta leave British rule", () => {
+    // a colony and its successor share one slug: only the ruler changes
+    expect(holder(1959, "A0:CYP")?.polity).toBe("cyprus");
     expect(holder(1959, "A0:CYP")?.ruler).toBe("united-kingdom");
     expect(holder(1960, "A0:CYP")?.polity).toBe("cyprus");
     expect(holder(1960, "A0:CYP")?.ruler).toBeNull();
+    expect(holder(1963, "A0:MLT")?.polity).toBe("malta");
     expect(holder(1963, "A0:MLT")?.ruler).toBe("united-kingdom");
     expect(holder(1964, "A0:MLT")?.polity).toBe("malta");
+    expect(holder(1964, "A0:MLT")?.ruler).toBeNull();
     expect(holder(1982, "A0:CYN")?.polity).toBe("cyprus");
     expect(holder(1983, "A0:CYN")?.polity).toBe("cyprus-north");
   });

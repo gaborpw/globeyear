@@ -1,7 +1,6 @@
 // Fact tests for the africa rows of data/periods.csv: dated facts from the task brief and from the research, and full coverage of the region (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources } from "../../src/real.ts";
-import { lastFullYear } from "../../src/years.ts";
 import { exists, holder, regionCoverage } from "./helpers.ts";
 
 describe.skipIf(!hasSources())("africa facts", () => {
@@ -39,6 +38,7 @@ describe.skipIf(!hasSources())("africa facts", () => {
 
   test("Morocco's two protectorates end in 1956; Spain leaves Western Sahara in 1976", () => {
     expect(holder(1955, "A1:MAR:MA-07")?.ruler).toBe("france");
+    expect(holder(1955, "A1:MAR:MA-01")?.polity).toBe("morocco");
     expect(holder(1955, "A1:MAR:MA-01")?.ruler).toBe("spain");
     expect(holder(1956, "A1:MAR:MA-01")?.polity).toBe("morocco");
     expect(holder(1956, "A1:MAR:MA-01")?.ruler).toBeNull();
@@ -107,10 +107,7 @@ describe.skipIf(!hasSources())("africa facts", () => {
     expect(holder(1975, "A0:COM")?.ruler).toBeNull();
   });
 
-  test("the region is covered on every 31 December, except Heard Island", () => {
-    // A0:HMD (Heard Island and McDonald Islands) is left unwritten: the day the UK handed it to Australia in 1947 was not found on a page that opened,
-    // and its ruler from then, australia, has no row yet (the americas-oceania task writes it). Every other africa atom is covered.
-    const years = Array.from({ length: lastFullYear() - 1945 + 1 }, (_, i) => 1945 + i);
-    expect(regionCoverage("africa")).toEqual(years.map((year) => ({ year, atom: "A0:HMD", kind: "unclaimed", polities: [] })));
+  test("the region is covered on every 31 December", () => {
+    expect(regionCoverage("africa")).toEqual([]);
   });
 });
