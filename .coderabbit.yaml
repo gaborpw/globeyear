@@ -87,6 +87,53 @@ reviews:
         commit with the version in a comment. Only the release job holds a
         write token, and it checks nothing out and runs no npm. A new job
         or schedule says in a comment what it costs in Actions minutes.
+    # The website in site/. These come from the Global Constraints of
+    # docs/superpowers/plans/2026-12-01-globeyear-site-m1.md.
+    - path: "site/src/app/api/**"
+      instructions: >-
+        Every input (query, path parameter, body) is parsed with Zod before
+        it is used. A body over 2 KB is refused. A POST needs the content
+        type application/json, and is refused (bad_request) when it sends
+        an Origin header that is not the site's own origin. Every error
+        answer is { error, code, requestId }: the person sees a sentence,
+        the detail goes to the server log with the request id. Nothing sent
+        before the guess is stored may hold a year, a span, a clue or a map
+        id, in a body, a header or an address (names may be sent). A log
+        line never holds a cookie value.
+    - path: "site/src/server/**"
+      instructions: >-
+        Every database query goes through Drizzle, parameterised: flag SQL
+        built by joining strings. Secrets (DATABASE_URL,
+        PLAYER_COOKIE_SECRET) come from the environment only, never from
+        code or a committed file. One stored result per player per puzzle:
+        a second guess never changes the first, and two guesses at once
+        still store one row. The year, span, clues and map id stay on the
+        server until the guess is stored.
+    - path: "site/src/components/**"
+      instructions: >-
+        UI copy is sentence case with no exclamation marks, and buttons say
+        what they do with a verb ("Guess", "Share", "Play a random year").
+        The globe's rotation always carries the fixed offset [0.0137,
+        0.0071] degrees, so no view is centred on a round number. Every
+        listener, animation frame and observer a component adds is removed
+        when it unmounts.
+    - path: "site/test/**"
+      instructions: >-
+        A test must be able to fail: flag a loop over a list that may be
+        empty and an assertion that is true for any implementation.
+        Database tests run against a real Postgres (docker-compose.yml
+        locally, the service in CI), never a mock of the database.
+    - path: "site/e2e/**"
+      instructions: >-
+        A test must be able to fail: flag an assertion that is true for any
+        page. Tests that touch the database run against a real Postgres,
+        never a mock.
+    - path: "site/.env.example"
+      instructions: >-
+        Names only, each with a one-line comment, and never a value. A
+        comment may show the local-only Postgres address from
+        docker-compose.yml, but never a real secret, token or deployed
+        address.
   # Every change reaches a branch through a person or a Claude session,
   # never through CodeRabbit committing on its own.
   finishing_touches:

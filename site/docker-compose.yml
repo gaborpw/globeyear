@@ -1,0 +1,27 @@
+# The site's local development database: Postgres 17, published on 127.0.0.1:5433 only, so nothing outside this
+# machine can reach it (5433, so it does not clash with a Postgres already on the usual 5432).
+# The database, the user and the password are all "globeyear". That password is for local use only: nothing deployed
+# uses it, and the deployed site reads its own DATABASE_URL from the environment.
+# Start it with `docker compose up -d`. `docker compose down` stops it and keeps the data in the named volume;
+# `docker compose down --volumes` deletes the data too.
+name: globeyear
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: globeyear
+      POSTGRES_USER: globeyear
+      POSTGRES_PASSWORD: globeyear
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U globeyear -d globeyear"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:

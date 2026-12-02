@@ -1,0 +1,30 @@
+# Patterns that start with / match only at the top of site/, so test/fixtures/data/ and the like stay committed.
+
+# dependencies
+/node_modules/
+
+# Next.js build output and generated types (the Next.js docs say not to commit next-env.d.ts)
+/.next/
+/out/
+/next-env.d.ts
+*.tsbuildinfo
+
+# environment files hold secrets: only the example, with names and no values, is committed
+.env
+.env.*
+!.env.example
+
+# map files copied or downloaded by the data step, never committed
+/data/
+
+# Playwright output
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# misc
+.DS_Store
+*.pem
+npm-debug.log*
+/coverage/
