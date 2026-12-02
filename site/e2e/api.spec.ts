@@ -4,7 +4,9 @@
 // and Set-Cookie header, the headers Next.js adds, the params of a dynamic segment, and bodies read from a socket.
 //
 // Requests go through Node's fetch, which keeps no cookies: a test that wants the player kept sends the cookie itself,
-// and every other request is a new player, as with cookies blocked.
+// and every other request is a new player, as with cookies blocked. The one exception is a body the server refuses
+// without reading it all (postOnItsOwnConnection, below).
+import { request } from "node:http";
 import { expect, test } from "@playwright/test";
 
 const MAP_ID_ANYWHERE = /m[0-9a-f]{12}/;
@@ -50,6 +52,39 @@ function playerCookie(response: Response): string {
 
 function postJson(url: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
   return fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+}
+
+/**
+ * POSTs `chunks` to `url` as a chunked body (no Content-Length) over a connection no other request uses, and gives the
+ * answer as a Response, its body read in full.
+ *
+ * Not through fetch, because of what the server does with a body it refuses part way. It stops reading at 2 KB and
+ * answers 400 at once, with Connection: keep-alive, but it never reads that connection again: the rest of the body
+ * stays unread, a next request sent on it is never answered, and the server resets the connection when its keep-alive
+ * timeout (5 s) ends. fetch keeps every connection in one pool shared by the whole worker process, so once this answer
+ * was in, the connection went back to the pool and the next request on it, often the next test's first, waited 5 s
+ * and failed with "fetch failed" (read ECONNRESET), as on the CI runner. Here `agent: false` gives the request a
+ * connection of its own, closed as soon as the answer is read. The request asks for keep-alive so that the server
+ * does not close first: closing with the body unread, it would send a reset, which can wipe out an answer the client
+ * has not read yet.
+ */
+function postOnItsOwnConnection(url: string, chunks: Uint8Array[], headers: Record<string, string>): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method: "POST", agent: false, headers: { ...headers, connection: "keep-alive" } }, (res) => {
+      const parts: Buffer[] = [];
+      res.on("data", (part: Buffer) => parts.push(part));
+      res.on("error", reject);
+      res.on("end", () => {
+        req.destroy();
+        const answerHeaders = new Headers();
+        for (let i = 0; i < res.rawHeaders.length; i += 2) answerHeaders.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+        resolve(new Response(Buffer.concat(parts), { status: res.statusCode, headers: answerHeaders }));
+      });
+    });
+    req.on("error", reject);
+    for (const chunk of chunks) req.write(chunk);
+    req.end();
+  });
 }
 
 test.describe("the game API", () => {
@@ -152,20 +187,13 @@ test.describe("the game API", () => {
       expect(await answer.json()).toEqual({ error: expect.any(String), code: "bad_request", requestId: expect.stringMatching(UUID) });
     }
 
-    // A body streamed with no Content-Length (chunked) is refused once it passes 2 KB.
-    const big = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (let i = 0; i < 100; i++) controller.enqueue(new Uint8Array(1024).fill(0x20));
-        controller.close();
-      },
-    });
-    const chunked = await fetch(`${baseURL}/api/guess`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: big,
-      duplex: "half",
-    } as RequestInit);
+    // A body streamed with no Content-Length (chunked) is refused once it passes 2 KB. The server leaves the rest
+    // unread, so this goes over a connection of its own, never back into fetch's pool (postOnItsOwnConnection).
+    const big = Array.from({ length: 100 }, () => new Uint8Array(1024).fill(0x20));
+    const chunked = await postOnItsOwnConnection(`${baseURL}/api/guess`, big, { "content-type": "application/json" });
     expect(chunked.status).toBe(400);
+    expect(chunked.headers.get("cache-control")).toBe("private, no-store");
+    expect(await chunked.json()).toEqual({ error: expect.any(String), code: "bad_request", requestId: expect.stringMatching(UUID) });
 
     // Nothing above was stored: the first guess this page's own origin makes is the one kept.
     const json = JSON.stringify(body);
