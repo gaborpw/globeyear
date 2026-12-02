@@ -1,0 +1,157 @@
+// The daily schedule: which map, year and starting view each day's puzzle shows. Day n is row n of the `daily` table.
+// Server only: the schedule holds every coming day's map and answer year, which the browser must never see.
+//
+// The schedule is a run of cycles. A cycle is every distinct map of the catalogue once, in a random order, so a map
+// comes back only after all the others have been shown, and a long quiet span of years counts once. A cycle never
+// starts with the map that ended the one before it, so no map is shown two days running. The one exception is a
+// catalogue with a single distinct map: then every day is that map, as there is nothing else to show.
+//
+// Cycles are made on the server ahead of time and stored, so the order cannot be worked out from the site's code.
+// ensureSchedule appends whole cycles only, so every call starts a cycle where the previous one ended and the rule
+// above holds across calls; the days past the one asked for are simply scheduled early. A stored day is never changed.
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { desc, sql } from "drizzle-orm";
+import { distinctIds, loadCatalogue } from "./catalogue";
+import type { Catalogue, MapEntry } from "./catalogue";
+import { db as defaultDb } from "./db/client";
+import type { Db } from "./db/client";
+import { daily } from "./db/schema";
+
+/**
+ * Numbers in [0, 1) from node:crypto: 48 random bits over 2^48. A double holds 48 bits exactly, so the number is never
+ * rounded up to 1, and picking one of n things from it is uneven by at most n / 2^48, nothing at any size the site
+ * meets. (randomInt cannot give this directly: its range must be under 2^48.)
+ */
+export function secureRandom(): number {
+  return randomBytes(6).readUIntBE(0, 6) / 2 ** 48;
+}
+
+/** A whole number from 0 to n - 1, drawn with `rng`. Throws if `rng` gives anything outside [0, 1). */
+function below(n: number, rng: () => number): number {
+  const r = rng();
+  if (!(r >= 0 && r < 1)) throw new Error("the random number generator must give numbers in [0, 1)");
+  return Math.floor(r * n);
+}
+
+/**
+ * Every id once, in a random order (a Fisher-Yates shuffle of a copy; `ids` is left as it is). When there is more than
+ * one id, the first is never `previousLast`, the map shown the day before. Every order that obeys that is equally
+ * likely: if the shuffle puts `previousLast` first, it swaps places with an id picked evenly from the rest.
+ * Throws if an id appears twice, since a cycle shows each map once.
+ */
+export function buildCycle(ids: string[], rng: () => number, previousLast?: string): string[] {
+  if (new Set(ids).size !== ids.length) throw new Error("a cycle needs distinct map ids");
+  const cycle = [...ids];
+  for (let i = cycle.length - 1; i > 0; i--) {
+    const j = below(i + 1, rng);
+    [cycle[i], cycle[j]] = [cycle[j], cycle[i]];
+  }
+  if (cycle.length > 1 && cycle[0] === previousLast) {
+    const k = 1 + below(cycle.length - 1, rng);
+    [cycle[0], cycle[k]] = [cycle[k], cycle[0]];
+  }
+  return cycle;
+}
+
+/**
+ * A year inside one of the spans of `entries`, the catalogue entries of one map id. Every year of every span is
+ * equally likely, so a map's long span is its answer more often than its short one, in proportion to their years.
+ * (The spans of one id never share a year in the catalogue, since a year has one map.) Throws on no entries.
+ */
+export function pickYear(entries: MapEntry[], rng: () => number): number {
+  const total = entries.reduce((sum, e) => sum + (e.endYear - e.startYear + 1), 0);
+  if (entries.length === 0 || total <= 0) throw new Error("pickYear needs at least one span");
+  let index = below(total, rng);
+  for (const e of entries) {
+    const years = e.endYear - e.startYear + 1;
+    if (index < years) return e.startYear + index;
+    index -= years;
+  }
+  throw new Error("unreachable: the index is below the total of the spans");
+}
+
+/** Hundredths of a degree in each range: lon -180.00 to 179.99, lat -50.00 to 60.00. */
+const LON_STEPS = 360 * 100;
+const LAT_STEPS = 110 * 100 + 1;
+
+/**
+ * A starting view: the longitude and latitude the globe turns to. Longitude is -180 up to but not including 180 (which
+ * is the same meridian as -180); latitude is -50 to 60, both included, so the view is never deep in the polar seas.
+ * Both are whole hundredths of a degree: a `real` column keeps about seven significant digits, so a value like
+ * -179.99 reads back from the database exactly as it was picked.
+ */
+export function pickView(rng: () => number): { lon: number; lat: number } {
+  return {
+    lon: (-180 * 100 + below(LON_STEPS, rng)) / 100,
+    lat: (-50 * 100 + below(LAT_STEPS, rng)) / 100,
+  };
+}
+
+/** What ensureSchedule works with; each defaults to the real one. Tests pass their own database and catalogue. */
+export type ScheduleDeps = { db?: Db; catalogue?: Catalogue; rng?: () => number };
+
+/**
+ * The key of the transaction-scoped advisory lock that ensureSchedule holds while it appends: 0x5c4ed01e, a fixed
+ * number read as "schedule". No other code takes this key; a later lock must pick its own.
+ */
+export const SCHEDULE_LOCK = 0x5c4ed01e;
+
+/** The last stored day and its map, or undefined when the schedule is empty. */
+async function lastDay(database: Pick<Db, "select">) {
+  const [last] = await database
+    .select({ number: daily.number, mapId: daily.mapId })
+    .from(daily)
+    .orderBy(desc(daily.number))
+    .limit(1);
+  return last;
+}
+
+/**
+ * Makes sure the schedule has a row for every day from 1 to `upTo`, appending whole cycles after the last stored day
+ * until it does. The first cycle appended starts with a map other than the last stored day's. Stored rows are never
+ * changed. Each cycle is written in one statement, and all of them in one transaction, so a failure writes nothing.
+ *
+ * Safe to call at once from many requests or servers: the appending runs under a Postgres advisory lock taken for
+ * the transaction, so callers append one after another, and each reads the last day only once it holds the lock.
+ */
+export async function ensureSchedule(upTo: number, deps: ScheduleDeps = {}): Promise<void> {
+  if (!Number.isSafeInteger(upTo) || upTo < 1) throw new Error("upTo must be a whole number from 1");
+  const catalogue = deps.catalogue ?? loadCatalogue();
+  const ids = distinctIds(catalogue);
+  if (ids.length === 0) throw new Error("the catalogue has no maps");
+  const database = deps.db ?? defaultDb();
+  const rng = deps.rng ?? secureRandom;
+
+  // Most calls find the day already scheduled. Stored days are never removed, so a day seen here stays scheduled,
+  // and the lock is only taken when something has to be written.
+  const seen = await lastDay(database);
+  if (seen && seen.number >= upTo) return;
+
+  const entries = new Map<string, MapEntry[]>(ids.map((id) => [id, []]));
+  for (const m of catalogue.maps) entries.get(m.id)?.push(m);
+
+  await database.transaction(
+    async (tx) => {
+      // Held until this transaction ends, by commit or rollback, so it is never left behind.
+      await tx.execute(sql`select pg_advisory_xact_lock(${SCHEDULE_LOCK}::bigint)`);
+      const last = await lastDay(tx);
+      let number = last?.number ?? 0;
+      let previous = last?.mapId;
+      while (number < upTo) {
+        const rows = buildCycle(ids, rng, previous).map((mapId) => {
+          const view = pickView(rng);
+          number += 1;
+          return { number, mapId, year: pickYear(entries.get(mapId) ?? [], rng), viewLon: view.lon, viewLat: view.lat };
+        });
+        // Five parameters a row; Postgres takes up to 65,535 in a statement, so a cycle may hold 13,107 maps.
+        await tx.insert(daily).values(rows);
+        previous = rows[rows.length - 1].mapId;
+      }
+    },
+    // Read committed (Postgres's default, set here so a changed database default cannot undo it): each statement sees
+    // what was committed before it began, so the read after the lock sees the days the previous holder of the lock
+    // appended. Under repeatable read the transaction's snapshot would be taken before the wait and would miss them.
+    { isolationLevel: "read committed" },
+  );
+}
