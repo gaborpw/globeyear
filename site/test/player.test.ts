@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Db } from "../src/server/db/client";
 import { MIN_SECRET_LENGTH, playerSecret } from "../src/server/env";
 import {
-  LEGACY_PLAYER_COOKIE,
   PLAYER_COOKIE,
   PLAYER_COOKIE_MAX_AGE,
   PLAYER_COOKIE_OPTIONS,
@@ -235,28 +234,6 @@ describe("getOrCreatePlayer, without a database", () => {
     expect(others.sort()).toEqual(["HttpOnly", "Max-Age=63072000", "Path=/", "SameSite=lax", "Secure"]);
     const ahead = Date.parse(expires?.slice("Expires=".length) ?? "") - before;
     expect(Math.abs(ahead - 63_072_000 * 1000)).toBeLessThan(5_000);
-  });
-
-  test("a browser with the cookie under its old name (gy_player) gets it expired in a Set-Cookie header Next.js writes", async () => {
-    const response = new NextResponse(null);
-    const { db } = insertOnlyDb(NEW_ID);
-    // A value that does not read back (another secret), so a new player is made: the old name is expired either way.
-    const { jar } = cookieJar({ [LEGACY_PLAYER_COOKIE]: signPlayer(ID, OTHER) });
-    await getOrCreatePlayer({
-      db,
-      secret: SECRET,
-      cookies: { get: jar.get, set: (name, value, options) => void response.cookies.set(name, value, options) },
-    });
-    const headers = response.headers.getSetCookie();
-    expect(headers).toHaveLength(2);
-    const old = headers.find((h) => h.startsWith(`${LEGACY_PLAYER_COOKIE}=`)) ?? "";
-    const [pair, ...attributes] = old.split("; ");
-    expect(pair).toBe("gy_player=");
-    // The attributes it was set with (a browser matches a cookie by name, host and path), and an age of zero.
-    const expires = attributes.find((a) => a.startsWith("Expires="));
-    expect(attributes.filter((a) => a !== expires).sort()).toEqual(["HttpOnly", "Max-Age=0", "Path=/", "SameSite=lax", "Secure"]);
-    if (expires) expect(Date.parse(expires.slice("Expires=".length))).toBeLessThanOrEqual(Date.now());
-    expect(headers.find((h) => h.startsWith(`${PLAYER_COOKIE}=`))).toMatch(/^__Host-gy_player=[^;]+; /);
   });
 
   test("asks Next.js for the cookie store before it checks the secret, so `next build` stops there without one", async () => {

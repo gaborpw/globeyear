@@ -115,8 +115,9 @@ export type PlayerDeps = { db?: Db; secret?: string; cookies?: CookieJar };
  * the cookie is set to it (`isNew: true`).
  *
  * A cookie under the old name (LEGACY_PLAYER_COOKIE) is tried when the new name gives no player; its value is then set
- * under the new name. Whenever the browser sends the old name it is expired (same attributes, Max-Age=0), before the
- * player's cookie is set, so that is the last cookie set.
+ * under the new name. Whenever the browser sends the old name it is expired (same attributes, Max-Age=0), but only once
+ * the player is found or made and its cookie set: Next.js sends cookies set before an error with the error's answer,
+ * so expiring it first would lose the player when the database fails.
  *
  * With the default cookie store (Next.js's cookies()), call it from a Route Handler or a Server Function only:
  * Next.js can set a cookie there, but not while a Server Component renders.
@@ -133,7 +134,11 @@ export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: st
 
   const current = jar.get(PLAYER_COOKIE)?.value;
   const legacy = jar.get(LEGACY_PLAYER_COOKIE)?.value;
-  if (legacy !== undefined) jar.set(LEGACY_PLAYER_COOKIE, "", { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 });
+  /** Sets the player's cookie, then expires the old name if the browser sent it. */
+  const settle = (id: string) => {
+    jar.set(PLAYER_COOKIE, signPlayer(id, secret), PLAYER_COOKIE_OPTIONS);
+    if (legacy !== undefined) jar.set(LEGACY_PLAYER_COOKIE, "", { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 });
+  };
 
   for (const value of [current, legacy]) {
     const id = readPlayer(value, secret);
@@ -141,12 +146,12 @@ export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: st
     const [known] = await database.select({ id: player.id }).from(player).where(eq(player.id, id)).limit(1);
     if (known) {
       // The same text as the cookie that came in: readPlayer accepts only the one spelling signPlayer gives.
-      jar.set(PLAYER_COOKIE, signPlayer(known.id, secret), PLAYER_COOKIE_OPTIONS);
+      settle(known.id);
       return { id: known.id, isNew: false };
     }
   }
 
   const [created] = await database.insert(player).values({}).returning({ id: player.id });
-  jar.set(PLAYER_COOKIE, signPlayer(created.id, secret), PLAYER_COOKIE_OPTIONS);
+  settle(created.id);
   return { id: created.id, isNew: true };
 }
