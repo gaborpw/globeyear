@@ -62,7 +62,7 @@ const CHECK = "23514";
 const FOREIGN_KEY = "23503";
 
 describe("tables", () => {
-  test("have the planned columns, types and nullability, and only the two optional puzzle columns may be null", async () => {
+  test("have the planned columns, types and nullability: only the two optional puzzle columns and a result's spread key may be null", async () => {
     const columns = await withDb(async (db) => {
       const rows = await db.execute<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(
         sql`select table_name, column_name, data_type, is_nullable from information_schema.columns
@@ -96,6 +96,7 @@ describe("tables", () => {
       "result.local_date date",
       "result.took_ms integer",
       "result.created_at timestamp with time zone",
+      "result.spread_key text null",
     ]);
   });
 
@@ -205,6 +206,17 @@ describe("result", () => {
         "result_took_ms_check",
       );
       await db.insert(result).values([aResult(p, ids[0], { tookMs: 0 }), aResult(p, ids[1], { tookMs: 86_400_000 })]);
+    });
+  });
+
+  test("a spread key is empty or 43 base64url characters, so an address cannot be stored in its place", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      const ids = [await newPuzzle(db, randomPuzzle(p)), await newPuzzle(db, randomPuzzle(p))];
+      for (const spreadKey of ["203.0.113.5", "2001:db8::/64", "a".repeat(42), "a".repeat(44), "a".repeat(42) + "="]) {
+        await refused(db.insert(result).values(aResult(p, ids[0], { spreadKey })), CHECK, "result_spread_key_check");
+      }
+      await db.insert(result).values([aResult(p, ids[0], { spreadKey: "A-z_9".repeat(8) + "abc" }), aResult(p, ids[1], { spreadKey: null })]);
     });
   });
 });

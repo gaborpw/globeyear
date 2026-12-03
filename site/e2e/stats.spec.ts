@@ -221,7 +221,7 @@ test.describe("GET /api/stats", () => {
     expect(fresh.headers.get("cache-control")).toBe("private, no-store");
     expect(fresh.headers.getSetCookie().some((c) => c.startsWith("__Host-gy_player="))).toBe(true);
     expect(await fresh.json()).toEqual({
-      daily: { played: 0, current: 0, best: 0, average: null, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      daily: { played: 0, current: 0, best: 0, average: null, bestScore: null, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], days: [] },
       random: { played: 0, average: null },
     });
 
