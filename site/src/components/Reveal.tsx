@@ -70,7 +70,7 @@ export function Reveal({ result, number, puzzleId, day, streak, onRandom, focus 
         <p className={styles.hint}>Tap a country to see its name.</p>
         {number !== null && day !== null ? <RevealDaily puzzleId={puzzleId} day={day} score={result.score} streak={streak} justGuessed={focus} /> : null}
         <div className={styles.actions}>
-          <ShareButton label="Share" text={share} className={primary === "share" ? styles.primary : styles.secondary} />
+          <ShareButton label="Share" text={share} className={primary === "share" ? styles.primary : styles.secondary} copyClassName={styles.secondary} />
           <button type="button" className={primary === "random" ? styles.primary : styles.secondary} onClick={onRandom}>
             Play a random year
           </button>

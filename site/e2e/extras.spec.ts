@@ -55,34 +55,74 @@ async function guess(page: Page, year: string): Promise<RoundResult> {
   return response.json();
 }
 
-/** Replaces navigator.share with one that records what it is given, and the clipboard with one that records writes. */
-async function stubShare(page: Page, behaviour: "share" | "refuse" | "missing"): Promise<void> {
+/**
+ * Replaces navigator.share and the clipboard for a test, recording what each is given:
+ * - "share": a share sheet that takes the text; nothing may be copied, so clipboard writes are recorded, not made.
+ * - "refuse": a share sheet that refuses (NotAllowedError); the clipboard is the real one.
+ * - "cancel": a share sheet that ends with an AbortError, as when the player closes it or there is nowhere to share
+ *   to; clipboard writes are recorded and then made.
+ * - "missing": no navigator.share; the clipboard is the real one.
+ * - "missing, slow clipboard": no navigator.share, and a clipboard write that takes 400 ms, recorded, not made.
+ * - "missing, no clipboard API": no navigator.share, and a Clipboard API that refuses every write, so the old way
+ *   through a hidden text box is used: for each document.execCommand("copy"), whether that text box was inside an
+ *   open dialog is recorded.
+ */
+type ShareStub = "share" | "refuse" | "cancel" | "missing" | "missing, slow clipboard" | "missing, no clipboard API";
+
+async function stubShare(page: Page, behaviour: ShareStub): Promise<void> {
   await page.addInitScript((how) => {
-    const w = window as unknown as { shared: unknown[]; copied: string[] };
+    const w = window as unknown as { shared: unknown[]; copied: string[]; fallbackIn: string[] };
     w.shared = [];
     w.copied = [];
-    if (how === "missing") {
+    w.fallbackIn = [];
+    const writeText = Clipboard.prototype.writeText;
+    if (how.startsWith("missing")) {
       delete (Navigator.prototype as { share?: unknown }).share;
-      return;
+    } else {
+      Object.defineProperty(Navigator.prototype, "share", {
+        configurable: true,
+        value: async (data: unknown) => {
+          w.shared.push(data);
+          if (how === "refuse") throw new DOMException("refused for the test", "NotAllowedError");
+          if (how === "cancel") throw new DOMException("closed for the test", "AbortError");
+        },
+      });
     }
-    Object.defineProperty(Navigator.prototype, "share", {
-      configurable: true,
-      value: async (data: unknown) => {
-        w.shared.push(data);
-        if (how === "refuse") throw new DOMException("refused for the test", "NotAllowedError");
-      },
-    });
+    const replace = (value: (text: string) => Promise<void>) => Object.defineProperty(Clipboard.prototype, "writeText", { configurable: true, value });
     // with a share sheet, nothing may be copied: record any write instead of making one
-    if (how === "share") {
-      Object.defineProperty(Clipboard.prototype, "writeText", { configurable: true, value: async (text: string) => void w.copied.push(text) });
+    if (how === "share") replace(async (text) => void w.copied.push(text));
+    if (how === "cancel") {
+      replace(async function (this: Clipboard, text) {
+        w.copied.push(text);
+        return writeText.call(this, text);
+      });
+    }
+    if (how === "missing, slow clipboard") {
+      replace(async (text) => {
+        w.copied.push(text);
+        await new Promise((done) => setTimeout(done, 400));
+      });
+    }
+    if (how === "missing, no clipboard API") {
+      replace(async () => {
+        throw new DOMException("refused for the test", "NotAllowedError");
+      });
+      const execCommand = Document.prototype.execCommand;
+      Document.prototype.execCommand = function (this: Document, command: string, ...rest: unknown[]) {
+        if (command === "copy") {
+          const box = [...this.querySelectorAll("textarea")].find((t) => t.value !== "");
+          w.fallbackIn.push(box === undefined ? "none" : box.closest("dialog[open]") ? "dialog" : "outside");
+        }
+        return (execCommand as (...a: unknown[]) => boolean).call(this, command, ...rest);
+      };
     }
   }, behaviour);
 }
 
-/** What the stubs recorded: the data given to navigator.share, and the text written to the clipboard. */
+/** What the stubs recorded: the data given to navigator.share, the text written to the clipboard, and where. */
 const recorded = (page: Page) => page.evaluate(() => {
-  const w = window as unknown as { shared: unknown[]; copied: string[] };
-  return { shared: w.shared, copied: w.copied };
+  const w = window as unknown as { shared: unknown[]; copied: string[]; fallbackIn: string[] };
+  return { shared: w.shared, copied: w.copied, fallbackIn: w.fallbackIn };
 });
 
 /** Collects what the Content Security Policy refuses, and any error the page logs (as e2e/headers.spec.ts does). */
@@ -211,6 +251,55 @@ test.describe("Share without a share sheet", () => {
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     expect((await recorded(page)).shared).toHaveLength(1);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Globeyear, random year\n/);
+  });
+});
+
+test.describe("Share, pressed again or closed", () => {
+  test.use({ ...pixel7, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("a second press while the first copy is still going does nothing: one write, and Copied", async ({ page }) => {
+    await stubShare(page, "missing, slow clipboard");
+    await openRound(page, "/random");
+    await guess(page, "1990");
+    const share = page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Share", exact: true });
+    await share.click();
+    await share.click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect((await recorded(page)).copied).toHaveLength(1);
+  });
+
+  test("when the share sheet ends with an AbortError, nothing is copied by itself, and a Copy button copies the text", async ({ page, baseURL }) => {
+    await stubShare(page, "cancel");
+    const view = await openRound(page, "/");
+    const result = await guess(page, "1990");
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await reveal.getByRole("button", { name: "Share", exact: true }).click();
+    const copy = reveal.getByRole("button", { name: "Copy", exact: true });
+    await expect(copy).toBeVisible();
+    expect(await recorded(page)).toMatchObject({ shared: [expect.anything()], copied: [] });
+    await expect(reveal.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+    await copy.click();
+    await expect(reveal.getByRole("button", { name: "Copied" })).toBeVisible();
+    const text = shareText({ number: view.number, distance: result.distance, score: result.score }, new URL(baseURL!).origin);
+    expect((await recorded(page)).copied).toEqual([text]);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  });
+
+  test("in the Stats sheet, the old way of copying works inside the open dialog", async ({ page, baseURL }) => {
+    await stubShare(page, "missing, no clipboard API");
+    await openRound(page, "/");
+    const result = await guess(page, "1990");
+    await page.getByRole("button", { name: "Stats" }).click();
+    const sheet = page.getByRole("dialog", { name: "Your stats" });
+    await expect(sheet.locator("dl > div").filter({ has: page.getByText("Played", { exact: true }) }).locator("dd")).toHaveText("1");
+    await sheet.getByRole("button", { name: "Share stats" }).click();
+    await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect((await recorded(page)).fallbackIn).toEqual(["dialog"]);
+    const text = statsShareText({ current: 1, best: 1, played: 1, average: result.score }, new URL(baseURL!).origin);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+    // the hidden text box is gone, and the focus is back in the sheet
+    await expect(page.locator("textarea")).toHaveCount(0);
+    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   });
 });
 
