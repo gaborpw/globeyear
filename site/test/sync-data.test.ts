@@ -21,6 +21,20 @@ const FIXTURE_FILES = [
   "maps/mc19e7f05a2b8.reveal.json",
 ];
 
+/** The fixture's older eras (the ancient one, 12 maps, and the medieval one, 3), as paths under data/. */
+const ERA_FILES = (["classical-ancient", "medieval"] as const).flatMap((era) => {
+  const ids = era === "medieval" ? 3 : 12;
+  return [
+    `eras/${era}/index.json`,
+    ...Array.from({ length: ids }, (_, i) => `${era === "medieval" ? "mb" : "ma"}${String(i + 1).padStart(11, "0")}`).flatMap((id) => [
+      `eras/${era}/maps/${id}.play.json`,
+      `eras/${era}/maps/${id}.reveal.json`,
+    ]),
+  ];
+});
+/** Copies the fixture's modern files only: index.json and maps/, not eras/. */
+const modernOnly = { recursive: true, filter: (from: string) => !from.startsWith(join(FIXTURE, "eras")) };
+
 const temps: string[] = [];
 afterEach(async () => {
   await Promise.all(temps.splice(0).map((d) => rm(d, { recursive: true, force: true })));
@@ -52,7 +66,7 @@ const local = (w: { distDir: string; target: string }) => sync({}, { distDir: w.
 describe("the local way", () => {
   test("copies index.json and the map files, and nothing else", async () => {
     const w = await workspace();
-    await cp(FIXTURE, w.distDir, { recursive: true });
+    await cp(FIXTURE, w.distDir, modernOnly);
     await mkdir(join(w.distDir, "snapshots"));
     await writeFile(join(w.distDir, "snapshots", "-100.play.json"), "{}");
     await writeFile(join(w.distDir, "snapshots", "index.json"), "{}");
@@ -76,7 +90,7 @@ describe("the local way", () => {
 
   test("replaces the target as a whole, so stale map files do not survive", async () => {
     const w = await workspace();
-    await cp(FIXTURE, w.distDir, { recursive: true });
+    await cp(FIXTURE, w.distDir, modernOnly);
     await mkdir(join(w.target, "maps"), { recursive: true });
     await writeFile(join(w.target, "maps", "maaaaaaaaaaaa.play.json"), "stale");
     await writeFile(join(w.target, "maps", "m0f3a5c7e9b1d.play.json"), "stale");
@@ -94,7 +108,7 @@ describe("the local way", () => {
     // Root may delete files in a folder it cannot write to, so the removal this test needs to fail would not fail.
     skip(process.getuid?.() === 0, "running as root, which ignores the folder permissions this test relies on");
     const w = await workspace();
-    await cp(FIXTURE, w.distDir, { recursive: true });
+    await cp(FIXTURE, w.distDir, modernOnly);
     const locked = join(w.target, "locked");
     await mkdir(locked, { recursive: true });
     await writeFile(join(locked, "file.json"), "old");
@@ -144,7 +158,7 @@ describe("the local way", () => {
 
   test("fails loudly when a map in the index lacks one of its files, and leaves the target alone", async () => {
     const w = await workspace();
-    await cp(FIXTURE, w.distDir, { recursive: true });
+    await cp(FIXTURE, w.distDir, modernOnly);
     await rm(join(w.distDir, "maps", "m6d2b8e4a1c3f.reveal.json"));
     await mkdir(w.target);
     await writeFile(join(w.target, "index.json"), "earlier");
@@ -154,9 +168,53 @@ describe("the local way", () => {
     expect(await readdir(w.site)).toEqual(["data"]);
   });
 
-  test("fails when the index is not valid", async () => {
+  test("copies each older era's index and map files, and nothing else of eras/", async () => {
     const w = await workspace();
     await cp(FIXTURE, w.distDir, { recursive: true });
+    await writeFile(join(w.distDir, "eras", "LICENSE.md"), "licence");
+    await writeFile(join(w.distDir, "eras", "CREDITS.md"), "credit");
+    await writeFile(join(w.distDir, "eras", "medieval", "notes.txt"), "stray");
+    await writeFile(join(w.distDir, "eras", "medieval", "maps", "notes.txt"), "stray");
+    await mkdir(join(w.distDir, "eras", "renaissance", "maps"), { recursive: true });
+    await writeFile(join(w.distDir, "eras", "renaissance", "index.json"), "{}");
+
+    const summary = await local(w);
+
+    const all = [...FIXTURE_FILES, ...ERA_FILES].sort();
+    expect(await filesUnder(w.target)).toEqual(all);
+    for (const f of all) await sameBytes(join(w.target, f), join(FIXTURE, f));
+    expect(summary).toMatchObject({ maps: 3, eras: { "classical-ancient": 12, medieval: 3 }, files: 7 + ERA_FILES.length });
+  });
+
+  test("a dist/ without eras/ gives the modern maps alone", async () => {
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, modernOnly);
+    expect(await local(w)).toMatchObject({ maps: 3, eras: {}, files: 7 });
+    expect(await filesUnder(w.target)).toEqual(FIXTURE_FILES);
+  });
+
+  test("fails when an era's index names a map whose file is missing, and leaves the target alone", async () => {
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, { recursive: true });
+    await rm(join(w.distDir, "eras", "medieval", "maps", "mb00000000002.play.json"));
+    await mkdir(w.target);
+    await writeFile(join(w.target, "index.json"), "earlier");
+
+    await expect(local(w)).rejects.toThrow(/eras\/medieval\/maps\/mb00000000002\.play\.json/);
+    expect(await readFile(join(w.target, "index.json"), "utf8")).toBe("earlier");
+  });
+
+  test("fails when an era's index is not valid", async () => {
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, { recursive: true });
+    const index = join(w.distDir, "eras", "classical-ancient", "index.json");
+    await writeFile(index, (await readFile(index, "utf8")).replace('"startYear":-4,', '"startYear":0,'));
+    await expect(local(w)).rejects.toThrow(/there is no year 0/);
+  });
+
+  test("fails when the index is not valid", async () => {
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, modernOnly);
     await writeFile(join(w.distDir, "index.json"), JSON.stringify({ era: "modern", firstYear: 1945, lastYear: 1960, maps: [] }));
     await expect(local(w)).rejects.toThrow(/maps/);
     expect(await readdir(w.site)).toEqual([]);
@@ -220,6 +278,35 @@ describe("the release way", () => {
     for (const f of FIXTURE_FILES) await sameBytes(join(w.target, f), join(FIXTURE, f));
     expect(summary).toMatchObject({ maps: 3, files: 7 });
     expect(await readdir(w.site)).toEqual(["data"]);
+  });
+
+  test("unpacks each older era's index and map files, and nothing else of eras/", async () => {
+    const w = await workspace();
+    const eraEntries = await Promise.all(ERA_FILES.map(async (f) => tarEntry(f, await readFile(join(FIXTURE, f)))));
+    const archive = tgz([
+      ...(await fixtureEntries()),
+      ...eraEntries,
+      tarEntry("eras/LICENSE.md", "licence"),
+      tarEntry("eras/CREDITS.md", "credit"),
+      tarEntry("eras/medieval/notes.txt", "stray"),
+      tarEntry("eras/renaissance/index.json", "{}"),
+      tarEntry("eras/renaissance/maps/m0123456789ab.play.json", "{}"),
+    ]);
+    const { run } = await release(w, archive);
+    const summary = await run;
+
+    const all = [...FIXTURE_FILES, ...ERA_FILES].sort();
+    expect(await filesUnder(w.target)).toEqual(all);
+    for (const f of all) await sameBytes(join(w.target, f), join(FIXTURE, f));
+    expect(summary).toMatchObject({ maps: 3, eras: { "classical-ancient": 12, medieval: 3 }, files: 7 + ERA_FILES.length });
+  });
+
+  test("refuses an era's map files without the era's index", async () => {
+    const w = await workspace();
+    const archive = tgz([...(await fixtureEntries()), tarEntry("eras/medieval/maps/mb00000000001.play.json", "{}")]);
+    const { run } = await release(w, archive);
+    await expect(run).rejects.toThrow(/eras\/medieval has map files but no index\.json/);
+    expect(await readdir(w.site)).toEqual([]);
   });
 
   test("a checksum mismatch stops before unpacking and names both values", async () => {
@@ -307,7 +394,7 @@ describe("the release way", () => {
 
   test("an empty DATA_RELEASE means the local way", async () => {
     const w = await workspace();
-    await cp(FIXTURE, w.distDir, { recursive: true });
+    await cp(FIXTURE, w.distDir, modernOnly);
     const download = vi.fn(async () => tgz([]));
     await sync({ DATA_RELEASE: "", DATA_SHA256: "" }, { distDir: w.distDir, target: w.target }, download);
     expect(download).not.toHaveBeenCalled();

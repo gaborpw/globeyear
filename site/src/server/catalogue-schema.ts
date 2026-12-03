@@ -2,7 +2,11 @@
 // Shared by the server's catalogue (src/server/catalogue.ts) and the data step (scripts/sync-data.ts).
 // This file reads nothing and holds no data, so it does not import "server-only": the data step runs under plain
 // Node, where that package throws on import. Anything that reads the map files lives in catalogue.ts, which does.
-// It imports only packages, never another file of ours, so Node's built-in TypeScript support can load it as it is.
+// It imports only packages, never another file of ours, so Node's built-in TypeScript support can load it as it is
+// (which is also why the eras' names are written out here rather than imported from src/game/eras.ts).
+//
+// The modern index is data/index.json; an older era's is data/eras/<era>/index.json, in the same shape, and also names
+// its source and credit, which are not kept. Years before AD 1 are negative and there is no year 0, so no year may be 0.
 import { z } from "zod";
 
 /** A map id: "m" and twelve lower-case hex digits. Nothing else may reach a file path. */
@@ -12,8 +16,12 @@ export function isMapId(id: unknown): id is string {
   return typeof id === "string" && MAP_ID.test(id);
 }
 
+/** The modern era and the three older ones, as src/game/eras.ts names them. */
+export const CATALOGUE_ERAS = ["modern", "classical-ancient", "medieval", "early-modern"] as const;
+export type CatalogueEra = (typeof CATALOGUE_ERAS)[number];
+
 export type MapEntry = { id: string; startYear: number; endYear: number; clues: string[] };
-export type Catalogue = { era: "modern"; firstYear: number; lastYear: number; maps: MapEntry[] };
+export type Catalogue = { era: CatalogueEra; firstYear: number; lastYear: number; maps: MapEntry[] };
 export type Reveal = { names: Array<{ name: string | null; ruler: string | null }> };
 
 const year = z.number().int();
@@ -25,22 +33,32 @@ const entrySchema = z.object({
   clues: z.array(z.string()),
 });
 
-const catalogueSchema = z
-  .object({
-    era: z.literal("modern"),
-    firstYear: year,
-    lastYear: year,
-    maps: z.array(entrySchema).min(1, "at least one map is needed"),
-  })
-  .superRefine((c, ctx) => {
-    if (c.firstYear > c.lastYear) ctx.addIssue({ code: "custom", path: ["firstYear"], message: "firstYear is after lastYear" });
-    c.maps.forEach((m, i) => {
-      if (m.startYear > m.endYear) ctx.addIssue({ code: "custom", path: ["maps", i, "startYear"], message: "startYear is after endYear" });
-      if (m.startYear < c.firstYear || m.endYear > c.lastYear) {
-        ctx.addIssue({ code: "custom", path: ["maps", i], message: "the span is not inside firstYear..lastYear" });
-      }
+const catalogueSchema = (era: CatalogueEra) =>
+  z
+    .object({
+      era: z.literal(era),
+      firstYear: year,
+      lastYear: year,
+      maps: z.array(entrySchema).min(1, "at least one map is needed"),
+    })
+    .superRefine((c, ctx) => {
+      const noZero = (value: number, path: Array<string | number>) => {
+        if (value === 0) ctx.addIssue({ code: "custom", path, message: "there is no year 0" });
+      };
+      noZero(c.firstYear, ["firstYear"]);
+      noZero(c.lastYear, ["lastYear"]);
+      c.maps.forEach((m, i) => {
+        noZero(m.startYear, ["maps", i, "startYear"]);
+        noZero(m.endYear, ["maps", i, "endYear"]);
+      });
+      if (c.firstYear > c.lastYear) ctx.addIssue({ code: "custom", path: ["firstYear"], message: "firstYear is after lastYear" });
+      c.maps.forEach((m, i) => {
+        if (m.startYear > m.endYear) ctx.addIssue({ code: "custom", path: ["maps", i, "startYear"], message: "startYear is after endYear" });
+        if (m.startYear < c.firstYear || m.endYear > c.lastYear) {
+          ctx.addIssue({ code: "custom", path: ["maps", i], message: "the span is not inside firstYear..lastYear" });
+        }
+      });
     });
-  });
 
 const revealSchema = z.object({
   names: z.array(z.object({ name: z.string().nullable(), ruler: z.string().nullable() })),
@@ -64,8 +82,9 @@ export function parseJson(text: string, label: string): unknown {
   }
 }
 
-export function parseCatalogue(value: unknown, label: string): Catalogue {
-  const result = catalogueSchema.safeParse(value);
+/** The index of `era` (the modern one unless named), checked; any other key it holds (an era's source, credit) is left out. */
+export function parseCatalogue(value: unknown, label: string, era: CatalogueEra = "modern"): Catalogue {
+  const result = catalogueSchema(era).safeParse(value);
   if (!result.success) throw new Error(describe(result.error, label));
   return result.data;
 }
