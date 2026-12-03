@@ -10,6 +10,10 @@
 // - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it. The
 //   guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
 //   second guess, or twenty at once, all answer the first stored result.
+// - A daily takes a guess only on its own day: the guess's local date must be the date it is the daily of. The id of
+//   a daily is the same for everyone and never changes, so without this a player could store a result on an old day
+//   (with the answer read elsewhere) or on a day that is not theirs yet. A random puzzle takes any date the server
+//   accepts.
 // - A puzzle whose map entry (the span holding its year) or play file is gone after a data update is retired
 //   (`puzzle_retired`), never a server error.
 // - A refusal the request caused is an ApiError with its code; anything else thrown is a fault of the server.
@@ -243,6 +247,11 @@ export function parseGuess(body: unknown, deps: Pick<RoundDeps, "catalogue" | "d
  * The player's guess at a puzzle, scored and stored once. A first guess is stored with the player's local date and
  * the time taken; any later guess by the same player stores nothing. Either way the answer is the stored result, read
  * back from the database after the insert, so it is only ever sent once it is stored.
+ *
+ * On a daily, `localDate` must be that daily's own date (its schedule number is dayNumber(localDate)): an older or
+ * newer daily is bad_date, as a date the daily does not take is for GET /api/daily. So a daily's result is always
+ * stored under the date it is the daily of. The page sends the date it asked the daily for, so a round started before
+ * the player's midnight and guessed after it still counts, for as long as the server takes that date.
  */
 export async function guess(
   playerId: string,
@@ -254,6 +263,7 @@ export async function guess(
 ): Promise<RoundResult> {
   parseGuess({ puzzleId, year, tookMs, localDate }, deps);
   const row = await findPuzzle(puzzleId, deps);
+  if (row.kind === "daily" && dayNumber(localDate, deps) !== row.dailyNumber) throw new ApiError("bad_date");
   const entry = await liveEntry(row, deps);
   const distance = distanceOf(year, entry);
   const score = scoreOf(distance, rangeOf(catalogueOf(deps)));

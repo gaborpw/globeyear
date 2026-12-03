@@ -49,7 +49,9 @@ The browser plays through six routes in `src/app/api/`, each a few lines that ha
 - `POST /api/random`: a new random puzzle. No body, or `{}`.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
-  stored. One result per player and puzzle: a second guess answers the first.
+  stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
+  it is the daily of (an older or newer daily is `bad_date`); the page sends the date it asked the daily for, so a
+  round that runs past the player's midnight still counts.
 - `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats, with the date taken as the daily's is:
   `{ daily: { played, current, best, average, buckets }, random: { played, average } }`. `buckets[i]` counts the
   daily scores that fill `i` of the share text's ten squares; an average is a whole number, or `null` with no games.
