@@ -162,3 +162,8 @@ test("an error never echoes a row's content", () => {
   expect(msg).toMatch(/^line 2: start/);
   expect(msg).not.toMatch(/SECRET|secret\.example|1950-13-01/);
 });
+
+test("a row may start on 1 January 1880, the table's earliest day, but not before", () => {
+  expect(loadPeriods(head + "x,X,1880-01-01,,,A0:AAA,https://a.org,official,floor;\n")[0].start).toBe("1880-01-01");
+  expect(() => loadPeriods(head + "x,X,1879-12-31,,,A0:AAA,https://a.org,official,\n")).toThrow(/line 2: start \(before 1880-01-01/);
+});

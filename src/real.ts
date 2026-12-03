@@ -9,6 +9,9 @@ import type { Period } from "./periods.ts";
 import { loadRegions } from "./regions.ts";
 import type { Region } from "./regions.ts";
 import { loadEras, loadSnapshot, yearFromFilename } from "./snapshots.ts";
+import type { Pins } from "./spans.ts";
+import { loadUnclaimed } from "./unclaimed.ts";
+import type { NoState } from "./unclaimed.ts";
 import type { Eras, Snapshot } from "./snapshots.ts";
 import { loadCliopatria, loadRealms } from "./cliopatria.ts";
 import type { ClioRow, Realm } from "./cliopatria.ts";
@@ -67,9 +70,20 @@ export function realPeriods(): Period[] {
   return loadPeriods(readFileSync(path("data/periods.csv"), "utf8"));
 }
 
-/** The atom ids nobody is given (data/unclaimed.json). */
+/** The atom ids nobody is ever given (data/unclaimed.json's permanent list), checked. */
 export function unclaimedIds(): string[] {
-  return json("data/unclaimed.json").atoms;
+  return loadUnclaimed(json("data/unclaimed.json")).atoms;
+}
+
+/** Land with no recorded state on given dates before 1945 (data/unclaimed.json's `noState`), checked. */
+export function noStateEntries(): NoState[] {
+  return loadUnclaimed(json("data/unclaimed.json")).noState;
+}
+
+/** The atoms of data release v0.1.0 (data/fingerprint-atoms.json), which keep the map ids from changing when atoms are cut. */
+export function realPins(): Pins {
+  const { visible, hidden } = json("data/fingerprint-atoms.json") as Pins;
+  return { visible, hidden };
 }
 
 /** data/regions.json, checked for shape. */
