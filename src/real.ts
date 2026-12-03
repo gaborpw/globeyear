@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { buildAtoms } from "./atoms.ts";
+import { cutAtoms, loadCuts } from "./cuts.ts";
+import type { Cut } from "./cuts.ts";
 import type { Atom } from "./atoms.ts";
 import { loadPeriods } from "./periods.ts";
 import type { Period } from "./periods.ts";
@@ -41,7 +43,20 @@ function build(split: string[]): { atoms: Atom[]; geo: FeatureCollection } {
   return buildAtoms(admin0, admin1, split);
 }
 
-/** Every atom, built once from the real sources and the split list. */
+/** The cut pieces of data/cuts.geojson, checked. */
+export function realCuts(): Cut[] {
+  return loadCuts(json("data/cuts.geojson"));
+}
+
+// Cutting runs mapshaper, which is asynchronous, while realAtoms() and realGeo() are synchronous and used everywhere. So when the cut file has
+// cuts and the sources are on disk, the atoms are built and cut here, once, as this module loads. With no cuts (or no sources) nothing is
+// read until it is asked for, as before.
+if (hasSources() && realCuts().length > 0) {
+  const built = build(splitCountries());
+  cached = await cutAtoms(built.atoms, built.geo, realCuts());
+}
+
+/** Every atom, built once from the real sources and the split list, and cut by data/cuts.geojson. */
 export function realAtoms(): Atom[] {
   return (cached ??= build(splitCountries())).atoms;
 }

@@ -1,0 +1,192 @@
+// Tests for the cut file (data/cuts.geojson) and for cutting atoms along it: pieces of land the table can give to another holder before 1945.
+import { readFileSync } from "node:fs";
+import type { Feature, FeatureCollection, Geometry } from "geojson";
+import { neighbors } from "topojson-client";
+import { topology } from "topojson-server";
+import { describe, expect, test } from "vitest";
+import { CUT_ATOM_ID, areaKm2, buildAtoms, isAtomId } from "../src/atoms.ts";
+import type { Atom } from "../src/atoms.ts";
+import { cutAtoms, loadCuts } from "../src/cuts.ts";
+import type { Cut } from "../src/cuts.ts";
+import { loadPeriods } from "../src/periods.ts";
+import type { Period } from "../src/periods.ts";
+import { compileMap, prepare } from "../src/compile.ts";
+import { hasSources, realAtoms, realCollections, realCuts, splitCodes } from "../src/real.ts";
+import { checkCoverage } from "../src/world.ts";
+
+const square = (x0: number, y0: number, x1: number, y1: number): Geometry => ({ type: "Polygon", coordinates: [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]] });
+const atomFeature = (id: string, g: Geometry): Feature => ({ type: "Feature", properties: { id, name: id.slice(3), parent: id.slice(3, 6) }, geometry: g });
+// Two touching 10-degree squares: AAA from 0 to 10 east, BBB from 10 to 20 east, both from 0 to 10 north.
+const geo: FeatureCollection = { type: "FeatureCollection", features: [atomFeature("A0:AAA", square(0, 0, 10, 10)), atomFeature("A0:BBB", square(10, 0, 20, 10))] };
+const atoms: Atom[] = geo.features.map(f => ({ id: f.properties!.id, name: f.properties!.name, parent: f.properties!.parent, areaKm2: areaKm2(f.geometry) }));
+
+const cutFeature = (over: Record<string, unknown> = {}, geometry: Geometry = square(-5, 5, 15, 20)) => ({
+  type: "Feature",
+  properties: { atom: "A0:AAA", piece: "north", name: "North Aland", source: "https://maps.example.org/1913/aland", licence: "public-domain", credit: "", note: "", ...over },
+  geometry,
+});
+const file = (...features: unknown[]) => ({ type: "FeatureCollection", features });
+const cut = (over: Record<string, unknown> = {}, geometry?: Geometry): Cut => loadCuts(file(cutFeature(over, geometry)))[0];
+
+describe("atom ids", () => {
+  test("a cut piece is its atom's id, a tilde and the piece's slug", () => {
+    for (const id of ["A0:POL~posen", "A1:RUS:RU-SAK~south", "A0:CMR~neukamerun-2"]) expect(isAtomId(id) && CUT_ATOM_ID.test(id)).toBe(true);
+    for (const id of ["A0:POL~", "A0:POL~Posen", "A0:POL~a~b", "~posen", "A0:POL~po_sen"]) expect(isAtomId(id)).toBe(false);
+    expect(isAtomId("A0:POL")).toBe(true);
+  });
+
+  test("the periods loader accepts a cut piece", () => {
+    const head = "polity,name,start,end,ruler,atoms,source,source_kind,note\n";
+    expect(loadPeriods(head + "germany,German Empire,1880-01-01,1918-12-31,,A0:POL~posen,https://a.org,official,\n")[0].atoms).toEqual(["A0:POL~posen"]);
+  });
+});
+
+describe("loadCuts", () => {
+  test("reads a cut", () => {
+    expect(cut()).toEqual({ id: "A0:AAA~north", atom: "A0:AAA", piece: "north", name: "North Aland", source: "https://maps.example.org/1913/aland", licence: "public-domain", credit: null, note: "", geometry: square(-5, 5, 15, 20) });
+  });
+
+  test("an empty file has no cuts", () => {
+    expect(loadCuts(file())).toEqual([]);
+  });
+
+  test.each([
+    ["a malformed atom id", { atom: "POL" }, /features\[0\]\.atom/],
+    ["a cut of a cut piece", { atom: "A0:AAA~north" }, /features\[0\]\.atom/],
+    ["a bad piece slug", { piece: "North" }, /features\[0\]\.piece/],
+    ["no name", { name: "" }, /features\[0\]\.name/],
+    ["a source that is not https", { source: "http://a.org" }, /features\[0\]\.source/],
+    ["a Wikipedia source", { source: "https://en.wikipedia.org/wiki/Posen" }, /features\[0\]\.source/],
+    ["a licence that is not allowed", { licence: "CC-BY-SA-4.0" }, /features\[0\]\.licence/],
+    ["a GPL licence", { licence: "GPL-3.0" }, /features\[0\]\.licence/],
+    ["CC BY without a credit line", { licence: "CC-BY-4.0", credit: "" }, /features\[0\]\.credit/],
+  ])("refuses %s", (_n, over, msg) => {
+    expect(() => loadCuts(file(cutFeature(over)))).toThrow(msg);
+  });
+
+  test("refuses a geometry that is not a polygon, or a ring that is not closed", () => {
+    expect(() => loadCuts(file(cutFeature({}, { type: "LineString", coordinates: [[0, 0], [1, 1]] })))).toThrow(/features\[0\]\.geometry/);
+    expect(() => loadCuts(file(cutFeature({}, { type: "Polygon", coordinates: [[[0, 0], [0, 1], [1, 1], [1, 0]]] })))).toThrow(/features\[0\]\.geometry/);
+  });
+
+  test("refuses one piece id twice", () => {
+    expect(() => loadCuts(file(cutFeature(), cutFeature()))).toThrow(/A0:AAA~north.*twice/);
+  });
+
+  test("keeps a CC BY credit line", () => {
+    expect(cut({ licence: "CC-BY-4.0", credit: "Cliopatria v0.2.2, Seshat Global History Databank, CC BY 4.0" }).credit).toMatch(/Cliopatria/);
+  });
+});
+
+describe("cutAtoms", () => {
+  test("with no cuts it returns the atoms and shapes as they are", async () => {
+    const out = await cutAtoms(atoms, geo, []);
+    expect(out.atoms).toBe(atoms);
+    expect(out.geo).toBe(geo);
+  });
+
+  test("cuts an atom into its piece and the rest, which keeps the atom's id, and leaves other atoms alone", async () => {
+    const out = await cutAtoms(atoms, geo, [cut()]);
+    expect(out.atoms.map(a => a.id)).toEqual(["A0:AAA", "A0:AAA~north", "A0:BBB"]);
+    expect(out.atoms[1]).toMatchObject({ name: "North Aland", parent: "AAA" });
+    // The cut reaches into BBB too, but it names AAA, so BBB is whole: the same atom, with the point where the cut meets their border added.
+    expect(out.atoms[2]).toEqual(atoms[1]);
+    expect(out.geo.features[2].properties).toEqual(geo.features[1].properties);
+    expect(out.geo.features[2].geometry).toEqual({ type: "Polygon", coordinates: [[[10, 0], [10, 5], [10, 10], [20, 10], [20, 0], [10, 0]]] });
+    const [rest, north] = out.atoms;
+    expect(rest.areaKm2 + north.areaKm2).toBeCloseTo(atoms[0].areaKm2, 0);
+    expect(north.areaKm2).toBeGreaterThan(0.45 * atoms[0].areaKm2);
+    expect(north.areaKm2).toBeLessThan(0.55 * atoms[0].areaKm2);
+    // Each feature's area is the atom's recorded area.
+    out.geo.features.forEach((f, i) => expect(areaKm2(f.geometry)).toBeCloseTo(out.atoms[i].areaKm2, 3));
+  });
+
+  test("the piece and the rest share their border exactly, so they are neighbours, and the piece still touches BBB", async () => {
+    const out = await cutAtoms(atoms, geo, [cut()]);
+    const ids = out.geo.features.map(f => String(f.properties?.id));
+    const pairs = new Set<string>();
+    neighbors(topology({ a: out.geo }).objects.a.geometries!).forEach((list, i) => list.forEach(j => pairs.add([ids[i], ids[j]].sort().join(" "))));
+    expect([...pairs].sort()).toEqual(["A0:AAA A0:AAA~north", "A0:AAA A0:BBB", "A0:AAA~north A0:BBB"]);
+  });
+
+  test("when two touching atoms are both cut, every pair of shapes along their border still shares it", async () => {
+    const cuts = loadCuts(file(cutFeature(), cutFeature({ atom: "A0:BBB", piece: "south", name: "South Bland" }, square(5, -5, 25, 3))));
+    const out = await cutAtoms(atoms, geo, cuts);
+    const ids = out.geo.features.map(f => String(f.properties?.id));
+    const pairs = new Set<string>();
+    neighbors(topology({ a: out.geo }).objects.a.geometries!).forEach((list, i) => list.forEach(j => pairs.add([ids[i], ids[j]].sort().join(" "))));
+    expect([...pairs].sort()).toEqual(["A0:AAA A0:AAA~north", "A0:AAA A0:BBB", "A0:AAA A0:BBB~south", "A0:AAA~north A0:BBB", "A0:BBB A0:BBB~south"]);
+  });
+
+  test("two cuts of one atom give two pieces and the rest", async () => {
+    const cuts = loadCuts(file(cutFeature(), cutFeature({ piece: "south-east", name: "South-East Aland" }, square(7, -5, 15, 4))));
+    const out = await cutAtoms(atoms, geo, cuts);
+    expect(out.atoms.map(a => a.id)).toEqual(["A0:AAA", "A0:AAA~north", "A0:AAA~south-east", "A0:BBB"]);
+    expect(out.atoms.slice(0, 3).reduce((s, a) => s + a.areaKm2, 0)).toBeCloseTo(atoms[0].areaKm2, 0);
+  });
+
+  test.each([
+    ["names an atom that does not exist", [cutFeature({ atom: "A0:ZZZ" })], /A0:ZZZ~north: no atom A0:ZZZ/],
+    ["misses its atom", [cutFeature({}, square(30, 30, 40, 40))], /A0:AAA~north: does not overlap A0:AAA/],
+    ["covers its whole atom", [cutFeature({}, square(-1, -1, 11, 11))], /A0:AAA~north: covers all of A0:AAA/],
+    ["overlaps another cut of the same atom", [cutFeature(), cutFeature({ piece: "east", name: "East" }, square(7, -5, 15, 8))], /A0:AAA~east.*A0:AAA~north.*overlap|A0:AAA~north.*A0:AAA~east.*overlap/],
+  ])("refuses a cut that %s", async (_n, features, msg) => {
+    await expect(cutAtoms(atoms, geo, loadCuts(file(...features)))).rejects.toThrow(msg);
+  });
+
+  test("the coverage gate asks for every piece: a row naming only the cut atom leaves its piece unclaimed", async () => {
+    const out = await cutAtoms(atoms, geo, [cut()]);
+    const P = (atomIds: string[]): Period => ({ polity: "a", name: "A", start: "1880-01-01", end: null, ruler: null, atoms: atomIds, source: "https://a.org", sourceKind: "official", note: "" });
+    expect(checkCoverage([P(["A0:AAA", "A0:BBB"])], out.atoms, [], 1913, 1913)).toEqual([{ year: 1913, atom: "A0:AAA~north", kind: "unclaimed", polities: [] }]);
+    expect(checkCoverage([P(["A0:AAA", "A0:AAA~north", "A0:BBB"])], out.atoms, [], 1913, 1913)).toEqual([]);
+  });
+});
+
+test("the real data/cuts.geojson loads", () => {
+  const cuts = loadCuts(JSON.parse(readFileSync(new URL("../data/cuts.geojson", import.meta.url), "utf8")));
+  expect(Array.isArray(cuts)).toBe(true);
+});
+
+describe.skipIf(!hasSources())("cutting a real atom", () => {
+  // A test knife, not a historical line: everything of Poland west of 17 degrees east. It crosses Poland's borders with Germany and Czechia
+  // inside their edges, so both neighbours must get the new points, and the pieces must survive the lattice like any atom.
+  test("Poland cut at 17 E: the parts add up, keep their neighbours, and compile on the lattice", async () => {
+    // Built here without data/cuts.geojson, so the test cuts the atoms as the sources make them whatever the file holds.
+    const { admin0, admin1 } = realCollections();
+    const built = buildAtoms(admin0, admin1, splitCodes());
+    const all = built.atoms;
+    const near = new Set(["A0:POL", "A0:CZE", "A0:SVK", "A0:LTU", "A0:BLR", "A0:UKR", "A1:RUS:RU-KGD"]);
+    const keep = (id: string) => near.has(id) || id.startsWith("A1:DEU:");
+    const atoms = all.filter(a => keep(a.id));
+    const geo: FeatureCollection = { type: "FeatureCollection", features: built.geo.features.filter(f => keep(String(f.properties?.id))) };
+    const knife = loadCuts(file(cutFeature({ atom: "A0:POL", piece: "west", name: "West Poland" }, square(10, 45, 17, 60))));
+    const out = await cutAtoms(atoms, geo, knife);
+    const pol = all.find(a => a.id === "A0:POL")!;
+    const parts = out.atoms.filter(a => a.id === "A0:POL" || a.id === "A0:POL~west");
+    expect(parts).toHaveLength(2);
+    expect(Math.abs(parts[0].areaKm2 + parts[1].areaKm2 - pol.areaKm2)).toBeLessThan(pol.areaKm2 * 1e-6);
+    const ids = out.geo.features.map(f => String(f.properties?.id));
+    const pairs = new Set<string>();
+    neighbors(topology({ a: out.geo }).objects.a.geometries!).forEach((list, i) => list.forEach(j => pairs.add([ids[i], ids[j]].sort().join(" "))));
+    expect(pairs.has("A0:POL A0:POL~west")).toBe(true);
+    expect(pairs.has("A0:CZE A0:POL~west")).toBe(true); // the knife crosses the Czech border at 17 E
+    expect(pairs.has("A0:CZE A0:POL")).toBe(true);
+    expect([...pairs].some(p => p.includes("A0:POL~west") && p.includes("A1:DEU:"))).toBe(true); // and the German border, west of 17 E
+    const P = (polity: string, atomIds: string[]): Period => ({ polity, name: polity, start: "1880-01-01", end: null, ruler: null, atoms: atomIds, source: "https://a.org", sourceKind: "official", note: "" });
+    const periods = [P("west", ["A0:POL~west"]), P("rest", out.atoms.filter(a => a.id !== "A0:POL~west").map(a => a.id))];
+    const layer = await prepare(out.geo, out.atoms, periods, [], 1913, 1913);
+    const map = compileMap("m0123456789ab", 1913, layer);
+    expect(map.groups.map(g => g.polity).sort()).toEqual(["rest", "west"]);
+    expect(map.leftOut).toEqual([]);
+  }, 120_000);
+});
+
+describe.skipIf(!hasSources())("the real cuts", () => {
+  test("every cut piece is an atom, named after an atom the sources make", () => {
+    const ids = new Set(realAtoms().map(a => a.id));
+    for (const c of realCuts()) {
+      expect(ids.has(c.id)).toBe(true);
+      expect(ids.has(c.atom)).toBe(true);
+    }
+  });
+});
