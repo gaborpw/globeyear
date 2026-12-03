@@ -388,6 +388,24 @@ test.describe("a round on a phone", () => {
     await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
   });
 
+  test("a daily whose date the server no longer takes says the daily has ended and loads today's", async ({ page }) => {
+    // A tab left open for days: the guess carries the daily's own date, which the server then refuses as bad_date.
+    await page.route("**/api/guess", (route) => route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "That date is not today's.", code: "bad_date", requestId: "00000000-0000-4000-8000-000000000000" }),
+    }));
+    await openRound(page, "/");
+    await page.getByRole("textbox", { name: "Year" }).fill("1990");
+    await page.getByRole("button", { name: "Guess" }).click();
+    await expect(page.getByText("This daily has ended.", { exact: true })).toBeVisible();
+    await expect(page.getByText(CANT_REACH, { exact: true })).toHaveCount(0);
+    const again = page.waitForResponse(isPuzzle);
+    await page.getByRole("button", { name: "Play today's daily" }).click();
+    expect((await again).url()).toContain("/api/daily?date=");
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  });
+
   test("any other failure says the site can't be reached", async ({ page }) => {
     await page.route("**/api/daily?**", (route) => route.abort("internetdisconnected"));
     await page.goto("/");
