@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/server/security-headers.ts";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -10,6 +11,14 @@ const nextConfig: NextConfig = {
   // folder up. Without this, Next.js guesses the repository root as the project root and warns.
   turbopack: {
     root: import.meta.dirname,
+  },
+  // No X-Powered-By header: it only tells a visitor which framework to probe.
+  poweredByHeader: false,
+  // The fixed security headers on every answer, files and the not-found page included. The Content Security Policy
+  // holds a nonce made per answer, so src/proxy.ts sends it. Read when the server starts (`next dev`) or when the site
+  // is built (`next build`, always production), so Strict-Transport-Security is never sent by `next dev`.
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders({ production: process.env.NODE_ENV === "production" }) }];
   },
 };
 

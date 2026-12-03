@@ -1,15 +1,13 @@
 // The development pages (src/app/dev/): pages for building and testing parts of the game on their own, never for
 // players. They answer only in development (`next dev`) or when GLOBEYEAR_DEV_PAGES is "1", which the browser tests
-// set for the production build they start (playwright.config.ts). A deployed site never sets it, so there the pages
-// show only Next.js's not-found page and send nothing else.
+// set for the production build they start (playwright.config.ts). A deployed site never sets it, so there the proxy
+// (src/proxy.ts) answers 404 with the not-found page, and the pages, which check again, send nothing else.
 import "server-only";
 import { dataDir, loadCatalogue, playFile, reveal } from "./catalogue";
 import type { Reveal } from "./catalogue";
 
-/** Whether the development pages answer. Only "development" and "test" count as not production; no NODE_ENV is production. */
-export function devPagesOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.NODE_ENV === "development" || env.NODE_ENV === "test" || env.GLOBEYEAR_DEV_PAGES === "1";
-}
+// The switch lives in devflag.ts, where the proxy can read it too.
+export { devPagesOn } from "./devflag";
 
 /**
  * The newest map in the catalogue (the one whose span ends last) for the globe's page: its play file as built, and

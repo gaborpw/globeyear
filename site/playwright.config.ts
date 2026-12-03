@@ -1,6 +1,7 @@
 // Playwright settings: browser tests live in e2e/ and run in Chromium only.
 // They run against the production build, so run `npm run build` first. The web server is `next start` on
-// 127.0.0.1:3100 (not 3000, so a dev server on its usual port is never mistaken for it).
+// 127.0.0.1:3100 (not 3000, so a dev server on its usual port is never mistaken for it), or on the port in E2E_PORT,
+// so two runs from two copies of the repository can share one machine.
 // Outside CI a server already answering on that port is reused; in CI a fresh one is always started.
 // The server answers no request without PLAYER_COOKIE_SECRET and DAILY_EPOCH (src/instrumentation.ts), so the one
 // Playwright starts is given them from the environment, or else made for this run: a random secret (it only signs the
@@ -17,7 +18,7 @@
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 3100;
+const port = Number(process.env.E2E_PORT) || 3100;
 const baseURL = `http://127.0.0.1:${port}`;
 /** The local database from docker-compose.yml (test/db/helpers.ts). Its password is for local use only. */
 const LOCAL_DATABASE_URL = "postgres://globeyear:globeyear@127.0.0.1:5433/globeyear";
