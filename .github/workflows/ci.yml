@@ -2,8 +2,9 @@
 # A change that touches only site/, docs/ or .github/workflows/site.yml skips this data build (paths-ignore below); the site has its own workflow.
 # Source files are cached by manifest hash, so only a manifest change downloads them.
 # Dependencies are installed with --ignore-scripts, as in the release workflow, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
-# Cost: about three Actions minutes a run. Measured on the first run (2 December 2026, sources not yet cached): 3 minutes 1 second in all,
-# of which 17 seconds fetched the sources and 152 seconds ran the checks (the same tests take about 31 seconds on a laptop).
+# Cost: about 14 Actions minutes a run since the older eras (PR 14, 3 December 2026: 13 minutes 43 seconds; their real-data test builds all 418 maps once).
+# Before them, on the first run (2 December 2026, sources not yet cached): 3 minutes 1 second in all, of which 17 seconds fetched the sources and 152 seconds
+# ran the checks (the same tests took about 31 seconds on a laptop; with the eras about 193).
 name: CI
 on:
   pull_request:
