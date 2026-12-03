@@ -1,5 +1,5 @@
 // Tests for the pre-1880 snapshots: file-name years, loading and validating a snapshot, the era table, a tiny snapshot compiled end to end,
-// and (when sources/ holds them) the real 42 files built into a temporary folder and checked file by file.
+// and (when sources/ holds them) the real 39 files built into a temporary folder and checked file by file.
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -116,28 +116,41 @@ test("features come back in file order", () => {
   expect(s.features.map(f => f.name)).toEqual(["z", "a", "m"]);
 });
 
-test("eras: every year is in exactly one era, inside its bounds, sorted", () => {
-  const good = { "classical-ancient": [-3000, -1, 100, 499], medieval: [500, 1491], "early-modern": [1492, 1879] };
-  expect(loadEras(good)).toEqual(good);
-  expect(eraOf(-3000)).toBe("classical-ancient");
-  expect(eraOf(499)).toBe("classical-ancient");
-  expect(eraOf(500)).toBe("medieval");
-  expect(eraOf(1491)).toBe("medieval");
-  expect(eraOf(1492)).toBe("early-modern");
-  expect(eraOf(1879)).toBe("early-modern");
-  expect(() => eraOf(1880)).toThrow(/1880/);
-  expect(() => eraOf(-3001)).toThrow(/-3001/);
-  expect(() => loadEras({ ...good, renaissance: [1500] })).toThrow(/renaissance/);
-  expect(() => loadEras({ medieval: [500], "early-modern": [1492] })).toThrow(/classical-ancient/);
-  expect(() => loadEras({ ...good, medieval: "500" })).toThrow(/medieval/);
-  expect(() => loadEras({ ...good, medieval: [500.5] })).toThrow(/500\.5/);
-  expect(() => loadEras({ ...good, medieval: [499] })).toThrow(/499/);
-  expect(() => loadEras({ ...good, medieval: [1492] })).toThrow(/1492/);
-  expect(() => loadEras({ ...good, "classical-ancient": [-3001] })).toThrow(/-3001/);
-  expect(() => loadEras({ ...good, "early-modern": [1880] })).toThrow(/1880/);
-  expect(() => loadEras({ ...good, medieval: [800, 600] })).toThrow(/sorted/);
-  expect(() => loadEras({ ...good, medieval: [600, 600] })).toThrow(/600/);
-  expect(() => loadEras({ ...good, "classical-ancient": [100, 500], medieval: [500, 600] })).toThrow(/two eras/);
+test("eras: three bounds that follow on, each with its snapshot years inside it, sorted", () => {
+  const good = {
+    "classical-ancient": { from: -1000, to: 499, snapshots: [-1000, -1, 100, 499] },
+    medieval: { from: 500, to: 1491, snapshots: [500, 1491] },
+    "early-modern": { from: 1492, to: 1879, snapshots: [1492, 1879] },
+  };
+  const eras = loadEras(good);
+  expect(eras).toEqual(good);
+  expect(eraOf(-1000, eras)).toBe("classical-ancient");
+  expect(eraOf(499, eras)).toBe("classical-ancient");
+  expect(eraOf(500, eras)).toBe("medieval");
+  expect(eraOf(1491, eras)).toBe("medieval");
+  expect(eraOf(1492, eras)).toBe("early-modern");
+  expect(eraOf(1879, eras)).toBe("early-modern");
+  expect(() => eraOf(1880, eras)).toThrow(/1880/);
+  expect(() => eraOf(-1001, eras)).toThrow(/-1001/);
+  const with_ = (era: keyof typeof good, change: object) => ({ ...good, [era]: { ...good[era], ...change } });
+  expect(() => loadEras({ ...good, renaissance: good.medieval })).toThrow(/renaissance/);
+  expect(() => loadEras({ medieval: good.medieval, "early-modern": good["early-modern"] })).toThrow(/classical-ancient/);
+  expect(() => loadEras({ ...good, medieval: [500] })).toThrow(/medieval/);
+  expect(() => loadEras(with_("medieval", { snapshots: "500" }))).toThrow(/medieval/);
+  expect(() => loadEras(with_("medieval", { snapshots: [500.5] }))).toThrow(/500\.5/);
+  expect(() => loadEras(with_("medieval", { snapshots: [499] }))).toThrow(/499/);
+  expect(() => loadEras(with_("medieval", { snapshots: [1492] }))).toThrow(/1492/);
+  expect(() => loadEras(with_("classical-ancient", { snapshots: [-1001] }))).toThrow(/-1001/);
+  expect(() => loadEras(with_("early-modern", { snapshots: [1880] }))).toThrow(/1880/);
+  expect(() => loadEras(with_("medieval", { snapshots: [800, 600] }))).toThrow(/sorted/);
+  expect(() => loadEras(with_("medieval", { snapshots: [600, 600] }))).toThrow(/600/);
+  expect(() => loadEras(with_("medieval", { from: 501, snapshots: [600] }))).toThrow(/follow/);
+  expect(() => loadEras(with_("medieval", { to: 1500 }))).toThrow(/follow/);
+  expect(() => loadEras(with_("medieval", { from: 500.5 }))).toThrow(/medieval/);
+  expect(() => loadEras(with_("classical-ancient", { to: -1001 }))).toThrow(/classical-ancient/);
+  expect(() => loadEras(with_("classical-ancient", { from: 0 }))).toThrow(/year 0/);
+  expect(() => loadEras({ ...with_("classical-ancient", { to: 0 }), medieval: { ...good.medieval, from: 1 } })).toThrow(/year 0/);
+  expect(() => loadEras(with_("medieval", { extra: 1 }))).toThrow(/extra/);
   expect(() => loadEras(null)).toThrow();
   expect(() => loadEras([])).toThrow();
 });
@@ -319,16 +332,16 @@ describe("a small snapshot", () => {
 const manifest = (): Record<string, { url: string; sha256: string }> => JSON.parse(readFileSync(new URL("../sources.manifest.json", import.meta.url), "utf8"));
 
 const YEARS = [
-  -3000, -2000, -1500, -1000, -700, -500, -400, -323, -300, -200, -100, -1,
+  -1000, -700, -500, -400, -323, -300, -200, -100, -1,
   100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1279, 1300, 1400,
   1492, 1500, 1530, 1600, 1650, 1700, 1715, 1783, 1800, 1815, 1871, 1872, 1873, 1878, 1879,
 ];
 
-test("the manifest pins 42 snapshot files and the licence on one commit", () => {
+test("the manifest pins 39 snapshot files and the licence on one commit", () => {
   const entries = Object.entries(manifest()).filter(([path]) => path.startsWith("sources/historical-basemaps/"));
   const worlds = entries.filter(([path]) => path !== "sources/historical-basemaps/LICENSE");
-  expect(worlds).toHaveLength(42);
-  expect(entries).toHaveLength(43);
+  expect(worlds).toHaveLength(39);
+  expect(entries).toHaveLength(40);
   expect(entries.map(([path]) => path)).toContain("sources/historical-basemaps/LICENSE");
   const sha = "2bc211ee968eef5706857a171e68c199ae47c80f";
   for (const [path, entry] of entries) {
@@ -337,16 +350,21 @@ test("the manifest pins 42 snapshot files and the licence on one commit", () => 
     expect(entry.sha256, path).toMatch(/^[0-9a-f]{64}$/);
   }
   expect(worlds.map(([path]) => yearFromFilename(path)).sort((a, b) => a - b)).toEqual(YEARS);
-  expect(YEARS).toHaveLength(42);
+  expect(YEARS).toHaveLength(39);
 });
 
-test("data/eras.json lists the 42 years, each in exactly one era", async () => {
+test("data/eras.json starts the ancient era at 1000 BC (Peter's decision E2) and lists the 39 snapshot years, each in exactly one era", async () => {
   const eras = loadEras(JSON.parse(await readFile(new URL("../data/eras.json", import.meta.url), "utf8")));
   expect(realEras()).toEqual(eras);
-  expect(Object.values(eras).flat().sort((a, b) => a - b)).toEqual(YEARS);
-  for (const [era, years] of Object.entries(eras)) {
-    expect(years.length, era).toBeGreaterThan(0);
-    for (const y of years) expect(eraOf(y)).toBe(era);
+  expect(Object.fromEntries(Object.entries(eras).map(([era, e]) => [era, [e.from, e.to]]))).toEqual({
+    "classical-ancient": [-1000, 499],
+    medieval: [500, 1491],
+    "early-modern": [1492, 1879],
+  });
+  expect(Object.values(eras).flatMap(e => e.snapshots).sort((a, b) => a - b)).toEqual(YEARS);
+  for (const [era, e] of Object.entries(eras)) {
+    expect(e.snapshots.length, era).toBeGreaterThan(0);
+    for (const y of e.snapshots) expect(eraOf(y, eras)).toBe(era);
   }
 });
 
@@ -376,18 +394,18 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
   });
 
   test("every snapshot loads, and its year is in exactly one era", () => {
-    expect(snapshots.size).toBe(42);
+    expect(snapshots.size).toBe(39);
     const eras = realEras();
     for (const [year, s] of snapshots) {
       expect(s.year).toBe(year);
       expect(s.features.length, `${year}`).toBeGreaterThan(0);
-      const holding = (Object.keys(eras) as Era[]).filter(e => eras[e].includes(year));
-      expect(holding, `${year}`).toEqual([eraOf(year)]);
+      const holding = (Object.keys(eras) as Era[]).filter(e => eras[e].snapshots.includes(year));
+      expect(holding, `${year}`).toEqual([eraOf(year, eras)]);
     }
   });
 
   test("every snapshot has a play and a reveal file that line up", () => {
-    expect(play.size).toBe(42);
+    expect(play.size).toBe(39);
     for (const y of YEARS) {
       const geometries = play.get(y)!.objects.w.geometries!;
       const names = reveal.get(y)!.names;
@@ -497,15 +515,15 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
     expect(wrong.slice(0, 8), `${wrong.length} parts paint wrongly of ${tested}`).toEqual([]);
   }, 1_800_000);
 
-  test("the index lists 42 snapshots in year order with their era and kept percentage", () => {
+  test("the index lists 39 snapshots in year order with their era and kept percentage", () => {
     expect(index.source).toEqual({ repository: "aourednik/historical-basemaps", commit: snapshotSource().commit, licence: "GPL-3.0" });
     expect(snapshotSource().commit).toBe("2bc211ee968eef5706857a171e68c199ae47c80f");
-    expect(index.eras).toEqual(realEras());
-    expect(index.snapshots).toHaveLength(42);
+    expect(index.eras).toEqual(Object.fromEntries(Object.entries(realEras()).map(([era, e]) => [era, e.snapshots])));
+    expect(index.snapshots).toHaveLength(39);
     expect(index.snapshots.map(s => s.year)).toEqual(YEARS);
     for (const s of index.snapshots) {
       expect(Object.keys(s).sort()).toEqual(["covered", "coveredLargestKm2", "era", "keptPercent", "leftOut", "leftOutLargestKm2", "shapes", "year"]);
-      expect(s.era).toBe(eraOf(s.year));
+      expect(s.era).toBe(eraOf(s.year, realEras()));
       expect(SNAPSHOT_LADDER).toContain(s.keptPercent);
       expect(s.shapes).toBe(play.get(s.year)!.objects.w.geometries!.length);
       expect(Number.isInteger(s.leftOut) && s.leftOut >= 0).toBe(true);
@@ -539,8 +557,8 @@ describe.skipIf(!hasSnapshots())("the real snapshots", () => {
   });
 
   test("each snapshot takes the first step of the ladder that fits", async () => {
-    // 1879 and 1492 are the cheap and the heavy ends; building each again must reproduce the file and its percentage exactly.
-    for (const y of [-1500, 1492]) {
+    // 1000 BC and 1492 are the cheap and the heavy ends; building each again must reproduce the file and its percentage exactly.
+    for (const y of [-1000, 1492]) {
       const again = await buildSnapshot(snapshots.get(y)!);
       expect(JSON.stringify(again.play), `${y}`).toBe(playText.get(y));
       expect(again.percent).toBe(index.snapshots.find(s => s.year === y)!.keptPercent);

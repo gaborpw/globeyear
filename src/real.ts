@@ -1,5 +1,5 @@
 // The one place that reads the real files from disk: the Natural Earth sources, the atoms built from them, the periods table, the data lists
-// and the pre-1880 snapshot files. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
+// the pre-1880 snapshot files and the Cliopatria zip. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { buildAtoms } from "./atoms.ts";
@@ -12,7 +12,11 @@ import { loadEras, loadSnapshot, yearFromFilename } from "./snapshots.ts";
 import type { Pins } from "./spans.ts";
 import { loadUnclaimed } from "./unclaimed.ts";
 import type { NoState } from "./unclaimed.ts";
-import type { Era, Snapshot } from "./snapshots.ts";
+import type { Eras, Snapshot } from "./snapshots.ts";
+import { loadCliopatria, loadRealms } from "./cliopatria.ts";
+import type { ClioRow, Realm } from "./cliopatria.ts";
+import { ERAS } from "./snapshots.ts";
+import { unzipOnly } from "./unzip.ts";
 
 const path = (p: string) => new URL(`../${p}`, import.meta.url);
 const ADMIN0 = "sources/natural-earth/ne_10m_admin_0_countries.geojson";
@@ -108,8 +112,8 @@ export function realSnapshot(year: number): Snapshot {
   return loadSnapshot(json(file), year);
 }
 
-/** data/eras.json, checked for shape: which snapshot years belong to which era. */
-export function realEras(): Record<Era, number[]> {
+/** data/eras.json, checked: each era's first and last year, and which snapshot years belong to it. */
+export function realEras(): Eras {
   return loadEras(json("data/eras.json"));
 }
 
@@ -124,6 +128,49 @@ export function snapshotSource(): { repository: string; commit: string; licence:
   }
   if (commits.size !== 1) throw new Error(`snapshot files are pinned to ${commits.size} different commits`);
   return { repository: "aourednik/historical-basemaps", commit: [...commits][0], licence: "GPL-3.0" };
+}
+
+const CLIOPATRIA_ZIP = "sources/cliopatria/cliopatria.geojson.zip";
+const CLIOPATRIA_LICENCE = "sources/cliopatria/LICENSE.md";
+let cachedClio: ClioRow[] | undefined;
+
+/** True when the pinned Cliopatria zip and its licence have been fetched. */
+export function hasCliopatria(): boolean {
+  return existsSync(path(CLIOPATRIA_ZIP)) && existsSync(path(CLIOPATRIA_LICENCE));
+}
+
+/** Every Cliopatria row, read once per process from the pinned zip (47 MB; 177 MB of GeoJSON inside) and checked. Throws when the zip is missing. */
+export function realCliopatria(): ClioRow[] {
+  if (cachedClio) return cachedClio;
+  if (!hasCliopatria()) throw new Error("cliopatria missing: run npm run fetch");
+  const text = unzipOnly(readFileSync(path(CLIOPATRIA_ZIP)), "cliopatria.geojson").toString("utf8");
+  return (cachedClio = loadCliopatria(JSON.parse(text)));
+}
+
+/** Where the Cliopatria files come from, read from the manifest so the pinned commit is written down once: the zip and the licence must name the same commit. */
+export function cliopatriaSource(): { repository: string; commit: string; licence: string } {
+  const manifest = json("sources.manifest.json") as Record<string, { url: string }>;
+  const commits = new Set<string>();
+  for (const p of [CLIOPATRIA_ZIP, CLIOPATRIA_LICENCE]) {
+    const m = /\/Seshat-Global-History-Databank\/cliopatria\/([0-9a-f]{40})\//.exec(manifest[p]?.url ?? "");
+    if (!m) throw new Error(`manifest entry ${p} is not pinned to a commit of Seshat-Global-History-Databank/cliopatria`);
+    commits.add(m[1]);
+  }
+  if (commits.size !== 1) throw new Error(`cliopatria files are pinned to ${commits.size} different commits`);
+  return { repository: "Seshat-Global-History-Databank/cliopatria", commit: [...commits][0], licence: "CC-BY-4.0" };
+}
+
+/** Cliopatria's own LICENSE.md, fetched beside the zip, as text. */
+export function cliopatriaLicence(): string {
+  return readFileSync(path(CLIOPATRIA_LICENCE), "utf8");
+}
+
+let cachedRealms: Realm[] | undefined;
+
+/** data/cliopatria-realms.json, the empires table, checked against the real Cliopatria rows over the years of the three eras. */
+export function realRealms(): Realm[] {
+  const eras = realEras();
+  return (cachedRealms ??= loadRealms(json("data/cliopatria-realms.json"), realCliopatria(), { from: eras[ERAS[0]].from, to: eras[ERAS[ERAS.length - 1]].to }));
 }
 
 /** True in CI (GitHub Actions sets CI=true), where a missing sources/ must fail the build instead of silently skipping every real-data test. */

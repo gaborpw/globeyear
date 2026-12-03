@@ -56,15 +56,45 @@ async function filesUnder(dir: string, prefix = ""): Promise<string[]> {
 }
 
 /**
- * Writes `outFile`: a gzip'd tar holding `index.json` and everything under `maps/` from `distDir` at its root, plus the licence as `LICENSE`.
- * Anything else in `distDir` (the pre-1880 `snapshots/`, built from third-party GPL-3.0 data that no game mode uses yet) is left out of the release.
- * Throws when there is no `index.json`, no file under `maps/`, or no licence file, so a half-built dist is never released.
+ * Refuses a half-built `eras/`: each era folder (`eras/<era>/`) must hold an `index.json` that parses, every map id it names must have both its play and
+ * its reveal file under `maps/`, and every file under `maps/` must belong to a map the index names.
+ */
+async function checkEras(distDir: string, eras: string[]): Promise<void> {
+  const byEra = new Map<string, string[]>();
+  for (const n of eras) {
+    const parts = n.split("/");
+    if (parts.length < 3) continue; // eras/LICENSE.md and eras/CREDITS.md
+    byEra.set(parts[1], [...(byEra.get(parts[1]) ?? []), parts.slice(2).join("/")]);
+  }
+  for (const [era, files] of [...byEra].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const where = `${distDir}/eras/${era}`;
+    if (!files.includes("index.json")) throw new Error(`${where}/index.json is missing: run npm run build`);
+    let ids: string[];
+    try {
+      const index = JSON.parse(await readFile(join(distDir, "eras", era, "index.json"), "utf8")) as { maps?: Array<{ id?: unknown }> };
+      ids = [...new Set((index.maps ?? []).map(m => String(m.id)))];
+    } catch {
+      throw new Error(`${where}/index.json does not parse: run npm run build`);
+    }
+    const wanted = new Set(ids.flatMap(id => [`maps/${id}.play.json`, `maps/${id}.reveal.json`]));
+    for (const w of [...wanted].sort()) if (!files.includes(w)) throw new Error(`${where}/${w} is missing: the index names it`);
+    for (const f of files) if (f !== "index.json" && !wanted.has(f)) throw new Error(`${where}/${f} is not a map its index names`);
+  }
+}
+
+/**
+ * Writes `outFile`: a gzip'd tar holding `index.json` and everything under `maps/` and `eras/` from `distDir` at its root, plus the licence as `LICENSE`.
+ * `eras/` is the three older eras built from Cliopatria (CC BY 4.0), with Cliopatria's own `LICENSE.md` and the credit (`CREDITS.md`) beside them.
+ * Anything else in `distDir` (the pre-1880 `snapshots/`, built from third-party GPL-3.0 historical-basemaps data that no game mode uses) is left out of the release.
+ * Throws when there is no `index.json`, no file under `maps/`, or no licence file, so a half-built dist is never released; when `eras/` is there without its
+ * `LICENSE.md` or `CREDITS.md`, or an era's index and map files do not match (checkEras); and, with `requireEras` (the release), when there is no `eras/` at all.
  * `entries` is every path in the archive in archive order.
  */
 export async function pack(
   distDir: string,
   licenceFile: string,
   outFile: string,
+  options: { requireEras?: boolean } = {},
 ): Promise<{ sha256: string; tarSha256: string; bytes: number; entries: string[] }> {
   let names: string[];
   try {
@@ -75,6 +105,10 @@ export async function pack(
   if (!names.includes("index.json")) throw new Error(`${distDir}/index.json is missing: run npm run build`);
   if (!names.some((n) => n.startsWith("maps/"))) throw new Error(`${distDir}/maps is empty: run npm run build`);
   if (names.includes("LICENSE")) throw new Error("dist must not hold its own LICENSE");
+  const eras = names.filter(n => n.startsWith("eras/"));
+  if (options.requireEras && eras.length === 0) throw new Error(`${distDir}/eras is missing: run npm run fetch and npm run build`);
+  if (eras.length > 0) for (const needed of ["eras/LICENSE.md", "eras/CREDITS.md"]) if (!names.includes(needed)) throw new Error(`${distDir}/${needed} is missing: the older eras must travel with Cliopatria's licence and credit`);
+  await checkEras(distDir, eras);
 
   let licence: Buffer;
   try {
@@ -83,7 +117,7 @@ export async function pack(
     throw new Error(`licence file is missing: ${licenceFile}`);
   }
 
-  const released = names.filter((n) => n === "index.json" || n.startsWith("maps/"));
+  const released = names.filter((n) => n === "index.json" || n.startsWith("maps/") || n.startsWith("eras/"));
   const sorted = [...released, "LICENSE"].sort(compare);
   const blocks: Buffer[] = [];
   for (const name of sorted) blocks.push(entry(name, name === "LICENSE" ? licence : await readFile(join(distDir, name))));

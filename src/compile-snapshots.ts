@@ -15,7 +15,7 @@ import { MAX_PLAY_BYTES, shuffled } from "./compile.ts";
 import { encode, repaired, reshape, simplified } from "./lattice.ts";
 import { realEras, realSnapshot, snapshotSource } from "./real.ts";
 import { MIN_VISIBLE_KM2 } from "./spans.ts";
-import { eraOf } from "./snapshots.ts";
+import { ERAS, eraOf } from "./snapshots.ts";
 import type { Era, Snapshot } from "./snapshots.ts";
 
 /** Shares of the points mapshaper keeps, tried in this order; a snapshot takes the first that fits under MAX_PLAY_BYTES. */
@@ -90,13 +90,13 @@ const clean = async (shapes: MultiPolygon[]) => aligned(await reshape(collection
 const validArea = (a: number) => a > 0 && a < 2 * Math.PI;
 
 /**
- * Colours from the geometry that is written, not from the source: two groups are neighbours when their shapes share a border in the finished play topology,
- * so what a player sees touching is what the colouring separates. Owners (ruler, else name) are coloured with the shared rule; unnamed land is the neutral 8.
- * Throws naming the year when eight colours are not enough.
+ * Colours from the geometry that is written, not from the source: two shapes are neighbours when they share a border in the finished play topology,
+ * so what a player sees touching is what the colouring separates. `owners` (ruler, else name; null for unnamed land) and `d` line up with the play
+ * file's geometries; owners are coloured with the shared rule, unnamed land is the neutral 8. Throws naming `label` when eight colours are not enough.
+ * The era compiler (src/compile-eras.ts) colours its maps the same way.
  */
-function colourPlay(year: number, play: Topology, kept: Array<{ g: Group }>): void {
+export function colourByOwner(label: string, play: Topology, owners: Array<string | null>, d: number[]): void {
   const geometries = play.objects.w.geometries!;
-  const owners = kept.map(({ g }) => snapshotOwnerOf(g));
   const seen = new Map<string, [string, string]>();
   neighbors(geometries).forEach((list, i) => {
     const a = owners[i];
@@ -112,13 +112,16 @@ function colourPlay(year: number, play: Topology, kept: Array<{ g: Group }>): vo
   try {
     colours = colourNames(owners.filter((o): o is string => o !== null), [...seen.values()].sort((p, q) => cmp(p[0], q[0]) || cmp(p[1], q[1])));
   } catch (e) {
-    throw new Error(`snapshot ${year}: ${(e as Error).message}`);
+    throw new Error(`${label}: ${(e as Error).message}`);
   }
   geometries.forEach((geometry, i) => {
     const owner = owners[i];
-    geometry.properties = { c: owner === null ? PALETTE_SIZE : colours.get(owner)!, d: kept[i].g.d };
+    geometry.properties = { c: owner === null ? PALETTE_SIZE : colours.get(owner)!, d: d[i] };
   });
 }
+
+const colourPlay = (year: number, play: Topology, kept: Array<{ g: Group }>): void =>
+  colourByOwner(`snapshot ${year}`, play, kept.map(({ g }) => snapshotOwnerOf(g)), kept.map(({ g }) => g.d));
 
 /**
  * Compiles the snapshot at one simplification step from the groups that have land (`live`, with `clean` and `cleanKm2` set) and their shapes on the lattice (`onLattice`,
@@ -191,7 +194,7 @@ export async function buildSnapshot(snapshot: Snapshot): Promise<BuiltSnapshot> 
 /** Writes snapshots/<year>.play.json, <year>.reveal.json and index.json under `outDir` from the real files, removing only its own old folder first. */
 export async function buildSnapshots(outDir: string): Promise<{ count: number; largestPlayBytes: number; rows: SnapshotRow[] }> {
   const eras = realEras();
-  const years = Object.values(eras).flat().sort((a, b) => a - b);
+  const years = ERAS.flatMap(era => eras[era].snapshots);
   const dir = join(outDir, "snapshots");
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
@@ -207,11 +210,11 @@ export async function buildSnapshots(outDir: string): Promise<{ count: number; l
     await writeFile(join(dir, `${year}.reveal.json`), JSON.stringify(built.reveal));
     const largest = Math.round(Math.max(0, ...built.leftOutGroups.map(g => g.km2)));
     const coveredLargest = Math.round(Math.max(0, ...built.coveredGroups.map(g => g.km2)));
-    rows.push({ year, era: eraOf(year), features: snapshot.features.length, groups: built.groups, shapes: built.shapes, covered: built.covered, coveredLargestKm2: coveredLargest, leftOut: built.leftOut, leftOutLargestKm2: largest, keptPercent: built.percent, bytes, leftOutGroups: built.leftOutGroups, coveredGroups: built.coveredGroups, partsDropped: built.partsDropped });
+    rows.push({ year, era: eraOf(year, eras), features: snapshot.features.length, groups: built.groups, shapes: built.shapes, covered: built.covered, coveredLargestKm2: coveredLargest, leftOut: built.leftOut, leftOutLargestKm2: largest, keptPercent: built.percent, bytes, leftOutGroups: built.leftOutGroups, coveredGroups: built.coveredGroups, partsDropped: built.partsDropped });
   }
   const index = {
     source: snapshotSource(),
-    eras,
+    eras: Object.fromEntries(ERAS.map(era => [era, eras[era].snapshots])),
     snapshots: rows.map(r => ({ year: r.year, era: r.era, shapes: r.shapes, covered: r.covered, coveredLargestKm2: r.coveredLargestKm2, leftOut: r.leftOut, leftOutLargestKm2: r.leftOutLargestKm2, keptPercent: r.keptPercent })),
   };
   await writeFile(join(dir, "index.json"), JSON.stringify(index));
