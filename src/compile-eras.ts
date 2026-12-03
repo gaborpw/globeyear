@@ -291,6 +291,8 @@ export async function compileEraMap(layer: EraLayer, year: number, id: string): 
 
 /** A year as a clue prints it: `509 BC`, `1066`, and `AD 14` when the other end of the same clue is BC. */
 const yearText = (y: number, otherIsBc: boolean) => (y < 0 ? `${-y} BC` : otherIsBc ? `AD ${y}` : `${y}`);
+/** A year on a line with no gap at year 0 (1 BC is 0, AD 1 is 1), so pickClues's widths (hi minus lo) count no year 0 across 1 BC and AD 1. */
+const onLine = (y: number) => (y < 0 ? y + 1 : y);
 /** Cliopatria's first and last years: a run that reaches one is cut there by the data, not by history. */
 const DATA_FIRST = -3400;
 const DATA_LAST = 2024;
@@ -322,9 +324,9 @@ export function eraClues(span: ClioSpan, rows: ClioRow[], visibleKm2: Map<string
       : run.to >= DATA_LAST ? `${name} (since ${yearText(run.from, false)})`
       : run.from === run.to ? `${name} (${yearText(run.from, false)})`
       : `${name} (${yearText(run.from, bc)} to ${yearText(run.to, bc)})`;
-    candidates.push({ text, name, lo: Math.max(run.from, era.from), hi: Math.min(run.to, era.to), area });
+    candidates.push({ text, name, lo: onLine(Math.max(run.from, era.from)), hi: onLine(Math.min(run.to, era.to)), area });
   }
-  return pickClues(candidates, { firstYear: era.from, lastYear: era.to });
+  return pickClues(candidates, { firstYear: onLine(era.from), lastYear: onLine(era.to) });
 }
 
 export type EraSummary = { era: Era; maps: number; spans: number; largestPlayBytes: number; smallestPercent: number; leftOut: string[] };

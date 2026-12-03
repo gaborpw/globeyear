@@ -147,6 +147,13 @@ test("clues name the rows' own years, BC and AD, and narrow the span", () => {
   expect(eraClues({ startYear: -260, endYear: -240 }, rows, new Map([["Brief", 1e6], ["Tiny", 100]]), era)).toEqual([]);
 });
 
+test("a clue's width across 1 BC and AD 1 counts no year 0", () => {
+  // Across: 10 BC to AD 10 is 20 years; After: AD 1 to 21 is 21 years. Counting a year 0, both are 20 wide and the larger, After, would be picked first.
+  const rows = [P("Across", -10, 10, rect(0, 0, 10, 10), 1e6), P("After", 1, 21, rect(20, 0, 30, 10), 1e6)];
+  const visible = new Map([["Across", 1e5], ["After", 1e6]]);
+  expect(eraClues({ startYear: 1, endYear: 5 }, rows, visible, { from: -100, to: 100 })[0]).toBe("Across (10 BC to AD 10)");
+});
+
 test("a run that ends in Cliopatria's year 0 ends in 1 BC", () => {
   const rows = [P("Late", -50, 0, rect(0, 0, 10, 10), 1e6)];
   expect(eraClues({ startYear: -40, endYear: -30 }, rows, new Map([["Late", 1e6]]), { from: -1000, to: 499 })).toEqual(["Late (50 BC to 1 BC)"]);
