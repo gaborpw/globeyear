@@ -1,7 +1,7 @@
 // Tests for the OpenHistoricalMap reader (src/ohm.ts): which country boundaries were live on a 31 December, and which of their lines are land
 // borders a cut can be drafted from. Fixtures are made by hand in the shape Overpass answers; no test reaches the network.
 import { describe, expect, test } from "vitest";
-import { COUNTRY_TAGS_QUERY, landBorders, liveOn, overpassQueries, parseBorderArgs, parseOhmDate, usableLicence } from "../src/ohm.ts";
+import { COUNTRY_TAGS_QUERY, canonicalLicence, landBorders, overpassElements, liveOn, overpassQueries, parseBorderArgs, parseOhmDate, usableLicence } from "../src/ohm.ts";
 import type { OhmRelation } from "../src/ohm.ts";
 
 describe("dates", () => {
@@ -38,6 +38,13 @@ describe("dates", () => {
     expect(liveOn({}, "1913-12-31")).toEqual({ live: false, uncertain: false });
     expect(liveOn({ start_date: "c. 1900" }, "1913-12-31")).toEqual({ live: false, uncertain: false });
   });
+});
+
+test("canonicalLicence reads each tag once, for both whether it is usable and what a line says", () => {
+  expect(canonicalLicence(undefined)).toBe("CC0-1.0");
+  expect(canonicalLicence("CC0")).toBe("CC0-1.0");
+  expect(canonicalLicence("public_domain")).toBe("public-domain");
+  expect(canonicalLicence("CC BY-SA 2.0")).toBeNull();
 });
 
 test("licences: CC0 (OpenHistoricalMap's default when untagged) and public domain only", () => {
@@ -85,6 +92,20 @@ describe("land borders", () => {
     expect(landBorders(rels, new Map([[3, { source: "https://commons.wikimedia.org/wiki/File:x.png" }]]), "1913-12-31", isLand).features[0].properties.check).toEqual(["the line cites commons.wikimedia.org"]);
   });
 
+  test("a plain-text Wikipedia or Wikimedia source is flagged like a link, and a named atlas is not", () => {
+    const check = (source: string) => landBorders(rels, new Map([[3, { source }]]), "1913-12-31", isLand).features[0].properties.check;
+    expect(check("Wikipedia")).toEqual(["the line cites wikipedia"]);
+    expect(check("traced from a Wikimedia Commons map")).toEqual(["the line cites wikimedia"]);
+    expect(check("Hammond 1910")).toEqual([]);
+  });
+
+  test("a public-domain tag, in either spelling, gives a public-domain line", () => {
+    for (const license of ["public-domain", "public_domain", "Public Domain"]) {
+      expect(landBorders(rels, new Map([[3, { license }]]), "1913-12-31", isLand).features[0].properties.licence).toBe("public-domain");
+    }
+    expect(landBorders(rels, new Map([[3, { license: "CC0-1.0" }]]), "1913-12-31", isLand).features[0].properties.licence).toBe("CC0-1.0");
+  });
+
   test("drops a coastline even when two countries list it", () => {
     const coast = rels.map(r => ({ ...r, members: r.members.filter(m => m.ref === 9) }));
     expect(landBorders(coast, new Map([[9, { natural: "coastline" }]]), "1913-12-31", () => true).features).toEqual([]);
@@ -125,6 +146,7 @@ describe("the command's arguments", () => {
   test("a year and an output file, with an optional box west,south,east,north", () => {
     expect(parseBorderArgs(["1913", "out.geojson"])).toEqual({ year: 1913, out: "out.geojson", bbox: null });
     expect(parseBorderArgs(["1913", "out.geojson", "5,45,30,60"])).toEqual({ year: 1913, out: "out.geojson", bbox: [5, 45, 30, 60] });
+    expect(parseBorderArgs(["1913", "out.geojson", "-10,0,0,10"])).toEqual({ year: 1913, out: "out.geojson", bbox: [-10, 0, 0, 10] });
   });
 
   test.each([
@@ -135,6 +157,8 @@ describe("the command's arguments", () => {
     [["1913", "out.geojson", "5,45,30"]],
     [["1913", "out.geojson", "30,45,5,60"]],
     [["1913", "out.geojson", "5,95,30,60"]],
+    [["1913", "out.geojson", "5,,30,60"]],
+    [["1913", "out.geojson", "5, ,30,60"]],
   ])("refuses %j", args => {
     expect(() => parseBorderArgs(args)).toThrow(/usage|year|box/);
   });
@@ -150,4 +174,20 @@ test("the Overpass queries ask for country boundaries, by id, with the box when 
 
 test("the first query asks for every country boundary's tags only", () => {
   expect(COUNTRY_TAGS_QUERY).toBe('[out:json][timeout:170];relation["boundary"="administrative"]["admin_level"="2"];out tags;');
+});
+
+describe("Overpass answers", () => {
+  test("a plain answer gives its elements", () => {
+    expect(overpassElements('{"version":0.6,"elements":[{"type":"relation","id":1}]}')).toEqual([{ type: "relation", id: 1 }]);
+    expect(overpassElements('{"version":0.6,"elements":[]}')).toEqual([]);
+  });
+
+  test("an answer with a remark is an error, even with an empty element list", () => {
+    expect(() => overpassElements('{"elements":[],"remark":"runtime error: Query timed out in \\"query\\" at line 1 after 170 seconds."}')).toThrow(/runtime error: Query timed out/);
+  });
+
+  test("an XML error page or a JSON answer without elements is an error", () => {
+    expect(() => overpassElements('<?xml version="1.0"?><osm><remark> runtime error: too busy </remark></osm>')).toThrow(/not answer with JSON \(runtime error: too busy\)/);
+    expect(() => overpassElements('{"version":0.6}')).toThrow(/no element list/);
+  });
 });

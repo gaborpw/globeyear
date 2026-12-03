@@ -44,11 +44,21 @@ export function liveOn(tags: Record<string, string>, date: string): { live: bool
   return { live, uncertain: (live && vague(start)) || vague(end) };
 }
 
-/** True for no licence tag (CC0, OpenHistoricalMap's default), a CC0 tag or public domain. */
-export function usableLicence(tag: string | undefined): boolean {
-  if (tag === undefined) return true;
+/**
+ * The licence a tag gives, in the cut file's words: `CC0-1.0` for no tag (OpenHistoricalMap's default) or a CC0 tag, `public-domain` for
+ * public domain in any spelling, and null for anything else. The one place a licence tag is read, for both eligibility and output.
+ */
+export function canonicalLicence(tag: string | undefined): "CC0-1.0" | "public-domain" | null {
+  if (tag === undefined) return "CC0-1.0";
   const t = tag.toLowerCase().replace(/[\s_-]+/g, "");
-  return t === "cc0" || t === "cc01.0" || t === "publicdomain" || t === "pd";
+  if (t === "cc0" || t === "cc01.0") return "CC0-1.0";
+  if (t === "publicdomain" || t === "pd") return "public-domain";
+  return null;
+}
+
+/** True for no licence tag, a CC0 tag or public domain. */
+export function usableLicence(tag: string | undefined): boolean {
+  return canonicalLicence(tag) !== null;
 }
 
 const BANNED = ["wikipedia.org", "wikimedia.org", "wikidata.org"];
@@ -62,6 +72,9 @@ function sourceProblem(tags: Record<string, string>, name = tags["name:en"] ?? t
   for (const s of sources) {
     const host = /^https?:\/\/([^/\s]+)/i.exec(s.trim())?.[1]?.toLowerCase().replace(/^www\./, "");
     if (host && BANNED.some(b => host === b || host.endsWith(`.${b}`))) return `${name} cites ${host}`;
+    // A wiki named in words ("Wikipedia", "a Wikimedia Commons map") counts as much as a link to one.
+    const word = /\b(wikipedia|wikimedia|wikidata)\b/i.exec(s)?.[1];
+    if (word) return `${name} cites ${word.toLowerCase()}`;
   }
   return null;
 }
@@ -107,8 +120,9 @@ export function landBorders(
     if (list.length < 2) continue;
     const tags = wayTags.get(way) ?? {};
     if (tags.natural === "coastline" || !usableLicence(tags.license)) continue;
-    const licenceTags = [tags.license, ...list.map(u => u.rel.tags.license)].filter((t): t is string => t !== undefined);
-    const licence = licenceTags.some(t => /public\s*domain|^pd$/i.test(t)) && !licenceTags.some(t => /cc0/i.test(t)) ? "public-domain" : "CC0-1.0";
+    // Public domain only when some tag says so and none says CC0; an untagged element is CC0 but does not outvote an explicit tag.
+    const tagged = [tags.license, ...list.map(u => u.rel.tags.license)].filter((t): t is string => t !== undefined).map(canonicalLicence);
+    const licence = tagged.includes("public-domain") && !tagged.includes("CC0-1.0") ? "public-domain" : "CC0-1.0";
     const props: BorderProps = {
       way,
       between: list.map(u => u.rel.tags["name:en"] ?? u.rel.tags.name ?? `relation ${u.rel.id}`).sort(),
@@ -148,9 +162,11 @@ export function parseBorderArgs(args: string[]): { year: number; out: string; bb
   const year = Number(args[0]);
   if (!Number.isInteger(year) || year < 1880 || year > 1944) throw new Error(`the year must be a whole year from 1880 to 1944\n${USAGE}`);
   if (args.length === 2) return { year, out: args[1], bbox: null };
-  const b = args[2].split(",").map(Number);
+  // Number("") is 0, so an empty or blank token is refused before it can become the equator or the prime meridian.
+  const tokens = args[2].split(",");
+  const b = tokens.map(Number);
   const [w, s, e, n] = b;
-  if (b.length !== 4 || b.some(x => !Number.isFinite(x)) || w >= e || s >= n || w < -180 || e > 180 || s < -90 || n > 90) {
+  if (b.length !== 4 || tokens.some(x => x.trim() === "") || b.some(x => !Number.isFinite(x)) || w >= e || s >= n || w < -180 || e > 180 || s < -90 || n > 90) {
     throw new Error(`the box must be west,south,east,north in degrees, west below east and south below north\n${USAGE}`);
   }
   return { year, out: args[1], bbox: [w, s, e, n] };
@@ -164,4 +180,22 @@ export function overpassQueries(ids: number[], bbox: [number, number, number, nu
   const set = `relation(id:${ids.join(",")})`;
   const box = bbox ? `(${bbox[1]},${bbox[0]},${bbox[3]},${bbox[2]})` : "";
   return { geometry: `[out:json][timeout:600];${set};out geom${box};`, wayTags: `[out:json][timeout:300];${set};way(r);out tags;` };
+}
+
+/**
+ * The elements of an Overpass answer. Overpass reports a failed query (a timeout, a memory limit, a busy server) in a `remark`, in JSON beside
+ * an element list that may be empty, or in an XML page; either way it is an error here, so a failure is never read as "nothing found".
+ */
+export function overpassElements(text: string): Array<Record<string, unknown>> {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    const remark = /<remark>\s*([^<]{0,200})/.exec(text)?.[1]?.trim();
+    throw new Error(`Overpass did not answer with JSON${remark ? ` (${remark})` : ""}: it may be busy; try again in a few minutes`);
+  }
+  const answer = json as { elements?: unknown; remark?: unknown };
+  if (typeof answer.remark === "string" && answer.remark.trim() !== "") throw new Error(`Overpass reported: ${answer.remark.trim().slice(0, 200)}`);
+  if (!Array.isArray(answer.elements)) throw new Error("Overpass answered with no element list");
+  return answer.elements as Array<Record<string, unknown>>;
 }

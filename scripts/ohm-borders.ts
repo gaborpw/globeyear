@@ -6,7 +6,7 @@
 // NODE_USE_ENV_PROXY=1. Every line it writes still has to be checked against a dated source before it goes into data/cuts.geojson.
 import { writeFileSync } from "node:fs";
 import type { MultiPolygon } from "geojson";
-import { COUNTRY_TAGS_QUERY, landBorders, liveOn, overpassQueries, parseBorderArgs, usableLicence } from "../src/ohm.ts";
+import { COUNTRY_TAGS_QUERY, landBorders, overpassElements, liveOn, overpassQueries, parseBorderArgs, usableLicence } from "../src/ohm.ts";
 import type { OhmRelation } from "../src/ohm.ts";
 import { CELLS_PER_DEGREE, GRID_H, GRID_W, rasterise } from "../src/raster.ts";
 import { realCollections } from "../src/real.ts";
@@ -21,14 +21,7 @@ async function overpass(query: string): Promise<Array<Record<string, unknown>>> 
     signal: AbortSignal.timeout(15 * 60_000),
   });
   if (!res.ok) throw new Error(`Overpass answered ${res.status}: it may be busy; try again in a few minutes`);
-  // A busy or timed-out server can answer 200 with an XML error page; say so instead of a JSON parse error.
-  const text = await res.text();
-  try {
-    return (JSON.parse(text) as { elements: Array<Record<string, unknown>> }).elements;
-  } catch {
-    const remark = /<remark>\s*([^<]{0,200})/.exec(text)?.[1]?.trim();
-    throw new Error(`Overpass did not answer with JSON${remark ? ` (${remark})` : ""}: it may be busy; try again in a few minutes`);
-  }
+  return overpassElements(await res.text());
 }
 
 let args: ReturnType<typeof parseBorderArgs>;
@@ -65,7 +58,12 @@ async function main(): Promise<void> {
     })
     .map(e => Number(e.id));
   console.log(`${ids.length} of ${all.length} country boundaries live on ${date}`);
-  if (ids.length === 0) return;
+  if (ids.length === 0) {
+    // Written anyway, so an older draft in the same file is never mistaken for this year's.
+    writeFileSync(args.out, JSON.stringify({ type: "FeatureCollection", features: [] }));
+    console.log(`no country boundary qualifies; wrote an empty collection to ${args.out}`);
+    return;
+  }
   const q = overpassQueries(ids, args.bbox);
   const relations = (await overpass(q.geometry)).filter(e => e.type === "relation") as unknown as OhmRelation[];
   const wayTags = new Map((await overpass(q.wayTags)).filter(e => e.type === "way").map(e => [Number(e.id), (e.tags ?? {}) as Record<string, string>]));
