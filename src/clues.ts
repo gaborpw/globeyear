@@ -9,7 +9,7 @@ import type { MapSpan } from "./spans.ts";
 import { FIRST_YEAR, lastFullYear } from "./years.ts";
 import { worldAt } from "./world.ts";
 
-type Era = { firstYear: number; lastYear: number };
+export type Era = { firstYear: number; lastYear: number };
 type Candidate = { run: NameRun; lo: number; hi: number; area: number };
 
 const yearOf = (date: string) => Number(date.slice(0, 4));
@@ -58,22 +58,33 @@ export function cluesFor(
     candidates.push({ run, ...bracket(run, era), area: visible });
   }
 
+  return pickClues(candidates.map(c => ({ text: text(c.run), name: c.run.name, lo: c.lo, hi: c.hi, area: c.area })), era);
+}
+
+/** A state that could be a clue: its text, its name (the last tie-break), the map years it is on screen for (`lo` to `hi`), and its visible land. */
+export type ClueCandidate = { text: string; name: string; lo: number; hi: number; area: number };
+
+/**
+ * Up to three clues in pick order, shared by the modern maps and the older eras (src/compile-eras.ts). Each pick is the candidate that leaves the fewest years
+ * still possible (then the larger land, then the name), and must strictly narrow them, so a clue that adds nothing is left out.
+ */
+export function pickClues(candidates: ClueCandidate[], era: Era): string[] {
   const clues: string[] = [];
   let common = { lo: era.firstYear, hi: era.lastYear };
   const left = new Set(candidates);
   while (clues.length < 3) {
-    let best: { c: Candidate; lo: number; hi: number } | undefined;
+    let best: { c: ClueCandidate; lo: number; hi: number } | undefined;
     for (const c of left) {
       const lo = Math.max(common.lo, c.lo);
       const hi = Math.min(common.hi, c.hi);
       if (!best) { best = { c, lo, hi }; continue; }
       const width = hi - lo;
       const bestWidth = best.hi - best.lo;
-      const wins = width < bestWidth || (width === bestWidth && (c.area > best.c.area || (c.area === best.c.area && c.run.name < best.c.run.name)));
+      const wins = width < bestWidth || (width === bestWidth && (c.area > best.c.area || (c.area === best.c.area && c.name < best.c.name)));
       if (wins) best = { c, lo, hi };
     }
     if (!best || best.hi - best.lo >= common.hi - common.lo) break;
-    clues.push(text(best.c.run));
+    clues.push(best.c.text);
     left.delete(best.c);
     common = { lo: best.lo, hi: best.hi };
   }

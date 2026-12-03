@@ -90,13 +90,13 @@ const clean = async (shapes: MultiPolygon[]) => aligned(await reshape(collection
 const validArea = (a: number) => a > 0 && a < 2 * Math.PI;
 
 /**
- * Colours from the geometry that is written, not from the source: two groups are neighbours when their shapes share a border in the finished play topology,
- * so what a player sees touching is what the colouring separates. Owners (ruler, else name) are coloured with the shared rule; unnamed land is the neutral 8.
- * Throws naming the year when eight colours are not enough.
+ * Colours from the geometry that is written, not from the source: two shapes are neighbours when they share a border in the finished play topology,
+ * so what a player sees touching is what the colouring separates. `owners` (ruler, else name; null for unnamed land) and `d` line up with the play
+ * file's geometries; owners are coloured with the shared rule, unnamed land is the neutral 8. Throws naming `label` when eight colours are not enough.
+ * The era compiler (src/compile-eras.ts) colours its maps the same way.
  */
-function colourPlay(year: number, play: Topology, kept: Array<{ g: Group }>): void {
+export function colourByOwner(label: string, play: Topology, owners: Array<string | null>, d: number[]): void {
   const geometries = play.objects.w.geometries!;
-  const owners = kept.map(({ g }) => snapshotOwnerOf(g));
   const seen = new Map<string, [string, string]>();
   neighbors(geometries).forEach((list, i) => {
     const a = owners[i];
@@ -112,13 +112,16 @@ function colourPlay(year: number, play: Topology, kept: Array<{ g: Group }>): vo
   try {
     colours = colourNames(owners.filter((o): o is string => o !== null), [...seen.values()].sort((p, q) => cmp(p[0], q[0]) || cmp(p[1], q[1])));
   } catch (e) {
-    throw new Error(`snapshot ${year}: ${(e as Error).message}`);
+    throw new Error(`${label}: ${(e as Error).message}`);
   }
   geometries.forEach((geometry, i) => {
     const owner = owners[i];
-    geometry.properties = { c: owner === null ? PALETTE_SIZE : colours.get(owner)!, d: kept[i].g.d };
+    geometry.properties = { c: owner === null ? PALETTE_SIZE : colours.get(owner)!, d: d[i] };
   });
 }
+
+const colourPlay = (year: number, play: Topology, kept: Array<{ g: Group }>): void =>
+  colourByOwner(`snapshot ${year}`, play, kept.map(({ g }) => snapshotOwnerOf(g)), kept.map(({ g }) => g.d));
 
 /**
  * Compiles the snapshot at one simplification step from the groups that have land (`live`, with `clean` and `cleanKm2` set) and their shapes on the lattice (`onLattice`,
