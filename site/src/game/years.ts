@@ -3,6 +3,8 @@
 // "Years"). The modern era never meets a BC year, so everything here leaves its years as they were.
 // Written as the data's clues write them: "509 BC", "1066", and "AD 14" where BC years are about. Pure, with no Node
 // imports, so the browser can use it too.
+import { ERA_NAMES } from "./eras";
+import type { Era } from "./eras";
 
 /** A range of years, both ends included. */
 export type Range = { min: number; max: number };
@@ -49,4 +51,15 @@ export function toSlider(year: number, range: Range): number {
 /** The year at a slider's place: toSlider undone. */
 export function fromSlider(place: number, range: Range): number {
   return crossesYearZero(range) && place >= 0 ? place + 1 : place;
+}
+
+/** An era's years as its name gives them: "1000 BC–AD 499", "500–1491". */
+export function rangeText(range: Range): string {
+  const bc = range.min < 0;
+  return `${yearText(range.min, bc)}–${yearText(range.max, bc)}`;
+}
+
+/** An era's name with its years, as the page writes it (Peter, 3 December 2026): "Medieval (500–1491)". Without a range, its name alone. */
+export function eraTitle(era: Era, range?: Range): string {
+  return range ? `${ERA_NAMES[era]} (${rangeText(range)})` : ERA_NAMES[era];
 }

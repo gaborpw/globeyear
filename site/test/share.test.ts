@@ -9,25 +9,25 @@ const url = "https://globeyear.example";
 
 test("a daily, 4 years off, 84: the plan's example, with the band of 75 to 89", () => {
   expect(shareText({ number: 12, distance: 4, score: 84 }, url)).toBe(
-    "Globeyear #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example",
+    "Globeyear Modern #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example",
   );
 });
 
 test("distance 0 reads Exact, with all ten squares and the crown of 100", () => {
   expect(shareText({ number: 3, distance: 0, score: 100 }, url)).toBe(
-    "Globeyear #3\nExact\n🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 100/100 👑\nhttps://globeyear.example",
+    "Globeyear Modern #3\nExact\n🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 100/100 👑\nhttps://globeyear.example",
   );
 });
 
 test("distance 1 reads Off by 1 year, with the cup of 90 to 99", () => {
   expect(shareText({ number: 40, distance: 1, score: 98 }, url)).toBe(
-    "Globeyear #40\nOff by 1 year\n🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 98/100 🏆\nhttps://globeyear.example",
+    "Globeyear Modern #40\nOff by 1 year\n🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 98/100 🏆\nhttps://globeyear.example",
   );
 });
 
-test("a random round's first line is Globeyear, random year; below 75 the line ends at the score", () => {
+test("a random round's first line is Globeyear Modern, random year; below 75 the line ends at the score", () => {
   expect(shareText({ number: null, distance: 21, score: 59 }, url)).toBe(
-    "Globeyear, random year\nOff by 21 years\n🟫🟫🟫🟫🟫🟫⬜⬜⬜⬜ 59/100\nhttps://globeyear.example",
+    "Globeyear Modern, random year\nOff by 21 years\n🟫🟫🟫🟫🟫🟫⬜⬜⬜⬜ 59/100\nhttps://globeyear.example",
   );
 });
 
@@ -61,7 +61,7 @@ describe("the score band", () => {
     for (const score of [100, 90, 75, 74]) {
       const lines = third(score);
       expect(lines).toHaveLength(4);
-      expect([lines[0], lines[1], lines[3]]).toEqual(["Globeyear #7", "Off by 2 years", url]);
+      expect([lines[0], lines[1], lines[3]]).toEqual(["Globeyear Modern #7", "Off by 2 years", url]);
     }
   });
 });
@@ -69,46 +69,49 @@ describe("the score band", () => {
 describe("statsShareText", () => {
   test("the example: a streak with its fire, the best streak, games played and the average", () => {
     expect(statsShareText({ current: 5, best: 12, played: 30, average: 78 }, url)).toBe(
-      "Globeyear stats\nStreak 5 🔥 (best 12)\nPlayed 30 · average 78\nhttps://globeyear.example",
+      "Globeyear Modern stats\nStreak 5 🔥 (best 12)\nPlayed 30 · average 78\nhttps://globeyear.example",
     );
   });
 
   test("no streak has no fire", () => {
     expect(statsShareText({ current: 0, best: 3, played: 4, average: 61 }, url)).toBe(
-      "Globeyear stats\nStreak 0 (best 3)\nPlayed 4 · average 61\nhttps://globeyear.example",
+      "Globeyear Modern stats\nStreak 0 (best 3)\nPlayed 4 · average 61\nhttps://globeyear.example",
     );
   });
 
   test("nothing played has no average", () => {
     expect(statsShareText({ current: 0, best: 0, played: 0, average: null }, url)).toBe(
-      "Globeyear stats\nStreak 0 (best 0)\nPlayed 0\nhttps://globeyear.example",
+      "Globeyear Modern stats\nStreak 0 (best 0)\nPlayed 0\nhttps://globeyear.example",
     );
   });
 });
 
-// An older era's share texts name the era (and link to it, as the page passes its address); the modern ones above
-// stay as they were.
+// Each era is named in its share texts (Peter, 3 December 2026): the modern one as "Modern", an older one with its
+// years as the page writes them, "Medieval (500–1491)". The page passes the era's range and its own address.
 describe("an older era", () => {
   const eraUrl = "https://globeyear.example/era/medieval";
+  const medieval = { min: 500, max: 1491 };
 
-  test("a daily names its era before the number", () => {
-    expect(shareText({ number: 12, distance: 4, score: 84, era: "medieval" }, eraUrl)).toBe(
-      "Globeyear Medieval #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example/era/medieval",
+  test("a daily names its era and its years before the number", () => {
+    expect(shareText({ number: 12, distance: 4, score: 84, era: "medieval", range: medieval }, eraUrl)).toBe(
+      "Globeyear Medieval (500–1491) #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example/era/medieval",
     );
   });
 
-  test("a random round names its era too", () => {
-    expect(shareText({ number: null, distance: 0, score: 100, era: "classical-ancient" }, url).split("\n")[0]).toBe("Globeyear Ancient, random year");
+  test("a random round names its era too, BC and AD as the page writes them", () => {
+    expect(shareText({ number: null, distance: 0, score: 100, era: "classical-ancient", range: { min: -1000, max: 499 } }, url).split("\n")[0]).toBe(
+      "Globeyear Ancient (1000 BC–AD 499), random year",
+    );
   });
 
-  test("the modern era named outright reads as before", () => {
-    expect(shareText({ number: 12, distance: 4, score: 84, era: "modern" }, url)).toBe(shareText({ number: 12, distance: 4, score: 84 }, url));
-    expect(statsShareText({ current: 1, best: 1, played: 1, average: 50, era: "modern" }, url).split("\n")[0]).toBe("Globeyear stats");
+  test("the modern era is Modern, with no years, whether it is named or not", () => {
+    expect(shareText({ number: 12, distance: 4, score: 84, era: "modern", range: { min: 1945, max: 2025 } }, url)).toBe(shareText({ number: 12, distance: 4, score: 84 }, url));
+    expect(statsShareText({ current: 1, best: 1, played: 1, average: 50, era: "modern" }, url).split("\n")[0]).toBe("Globeyear Modern stats");
   });
 
-  test("the stats name the era", () => {
-    expect(statsShareText({ current: 2, best: 3, played: 4, average: 61, era: "early-modern" }, url)).toBe(
-      "Globeyear Early modern stats\nStreak 2 🔥 (best 3)\nPlayed 4 · average 61\nhttps://globeyear.example",
+  test("the stats name the era and its years", () => {
+    expect(statsShareText({ current: 2, best: 3, played: 4, average: 61, era: "early-modern", range: { min: 1492, max: 1879 } }, url)).toBe(
+      "Globeyear Early modern (1492–1879) stats\nStreak 2 🔥 (best 3)\nPlayed 4 · average 61\nhttps://globeyear.example",
     );
   });
 });

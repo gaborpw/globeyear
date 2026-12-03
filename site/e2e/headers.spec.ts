@@ -185,7 +185,7 @@ test.describe("the game under the policy", () => {
     // Share writes to the clipboard from a tap: the Permissions-Policy must leave that allowed
     await reveal.getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Globeyear #");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Globeyear Modern #");
 
     await page.getByRole("button", { name: "Stats" }).click();
     const stats = page.getByRole("dialog", { name: "Your stats" });

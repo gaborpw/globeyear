@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ERA_NAMES, ERAS, OLDER_ERAS, dailyPath, isEra, randomPath } from "../src/game/eras";
-import { crossesYearZero, fromSlider, spanText, toSlider, yearText, yearsIn } from "../src/game/years";
+import { crossesYearZero, eraTitle, fromSlider, rangeText, spanText, toSlider, yearText, yearsIn } from "../src/game/years";
 
 // Years before AD 1 are negative and there is no year 0, as the older eras' data counts them (proposal section 3).
 
@@ -94,5 +94,20 @@ describe("the eras' addresses", () => {
     expect([dailyPath("modern"), randomPath("modern")]).toEqual(["/", "/random"]);
     expect([dailyPath("medieval"), randomPath("medieval")]).toEqual(["/era/medieval", "/era/medieval/random"]);
     expect(dailyPath("classical-ancient")).toBe("/era/classical-ancient");
+  });
+});
+
+describe("an era's name with its years", () => {
+  test("an older era's name has its years, with a dash and AD where BC years are about", () => {
+    expect(rangeText({ min: -1000, max: 499 })).toBe("1000 BC–AD 499");
+    expect(rangeText({ min: 500, max: 1491 })).toBe("500–1491");
+    expect(eraTitle("classical-ancient", { min: -1000, max: 499 })).toBe("Ancient (1000 BC–AD 499)");
+    expect(eraTitle("medieval", { min: 500, max: 1491 })).toBe("Medieval (500–1491)");
+    expect(eraTitle("early-modern", { min: 1492, max: 1879 })).toBe("Early modern (1492–1879)");
+  });
+
+  test("the modern era has its years too, and any era without its range is its name alone", () => {
+    expect(eraTitle("modern", { min: 1945, max: 2025 })).toBe("Modern (1945–2025)");
+    expect(eraTitle("medieval")).toBe("Medieval");
   });
 });
