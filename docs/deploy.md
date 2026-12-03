@@ -153,6 +153,10 @@ there, and never prints `DATABASE_URL` (only host and port).
 Migrations only ever go forward. A rollback (below) brings back old code but not the old tables, so every migration
 must keep working with the version before it (add columns and tables; drop them only in a later release).
 
+Backups are off until someone turns them on (step 3 of the checklist below). Before deploying a migration that
+changes or removes data (anything beyond adding a column, table or index), open the Postgres service's **Backups**
+tab, check that a backup from the last day is listed, and take a manual one if it is not.
+
 ### Health check
 
 `GET /api/health` answers 200 `{ "ok": true }`, `Cache-Control: private, no-store`, with the security headers.
@@ -190,18 +194,22 @@ Each step changes something live, so each one waits for Peter's yes in that sess
 
 1. **Railway project.** Create a project (name `globeyear`) in Peter's workspace. *Yes needed.*
 2. **Postgres.** Add a PostgreSQL database to it. No public access. *Yes needed.*
-3. **Site service.** Add a service from the GitHub repository `gaborpw/globeyear`, branch `main`. This needs the
+3. **Backups.** On the Postgres service, **Backups** tab, turn on a daily and a weekly schedule. Railway keeps daily
+   backups 6 days and weekly ones 27 days; a monthly schedule (kept 89 days) can be added later. A restore makes a
+   new volume and leaves the old one in the project, unmounted. Check the plan offers it before relying on it. Once
+   the first deploy has run, check that a backup is listed (or take a manual one). *Yes needed.*
+4. **Site service.** Add a service from the GitHub repository `gaborpw/globeyear`, branch `main`. This needs the
    Railway GitHub app to see the repository; give it access to `globeyear` only. Set the root directory to `site`
    before the first build, or that build fails (it would look for a `Dockerfile` at the repository root). *Yes
    needed.*
-4. **Variables.** Set every variable in the table above on the `site` service, sealing the secret and the token.
+5. **Variables.** Set every variable in the table above on the `site` service, sealing the secret and the token.
    *Yes needed.*
-5. **Service settings.** Set every setting in the table above. *Yes needed.*
-6. **Deploy.** Deploy `main`. Watch the build log: the data step prints `data: <n> files (<m> maps) from release
+6. **Service settings.** Set every setting in the table above. *Yes needed.*
+7. **Deploy.** Deploy `main`. Watch the build log: the data step prints `data: <n> files (<m> maps) from release
    <tag>, SHA-256 checked`, then the pre-deploy log prints `The migrations in drizzle/ are applied to the database
    at <host>:<port>.`, then the health check passes. *Yes needed.*
-7. **Test address.** Generate the Railway domain, then run the Step 4 checks below on it. *Yes needed.*
-8. **Custom domain**, only once the checks pass and Peter decides: see "The domain". *Yes needed.*
+8. **Test address.** Generate the Railway domain, then run the Step 4 checks below on it. *Yes needed.*
+9. **Custom domain**, only once the checks pass and Peter decides: see "The domain". *Yes needed.*
 
 ## Step 4 checks
 
@@ -336,8 +344,9 @@ needed; no test showed a problem.
   on the trial and free plans, 72 on Hobby, 120 on Pro; older ones offer **Redeploy** instead, which builds again.
 - **A bad variable.** A rollback brings back the old variables too. Otherwise fix the variable and deploy.
 - **A bad data release.** Set `DATA_RELEASE` and `DATA_SHA256` back to the last good release and deploy.
-- **A migration.** A rollback does not undo one (see "Pre-deploy command"). Railway's Postgres has backups; restoring
-  one is its own decision, with Peter.
+- **A migration.** A rollback does not undo one (see "Pre-deploy command"). Restore the Postgres volume from the
+  last backup taken before it (checklist step 3 turns the schedule on); restoring one is its own decision, with
+  Peter, since it loses every result stored after that backup.
 - **Stop the site entirely.** **Remove** on the active deployment stops it.
 
 ## Sources
@@ -360,6 +369,7 @@ Read on 2 December 2026:
 - Railway, Variables (references, sealed): https://docs.railway.com/variables
 - Railway, Template variable functions (`secret()`): https://docs.railway.com/templates/create
 - Railway, PostgreSQL: https://docs.railway.com/databases/postgresql
+- Railway, Backups (schedules, retention, restore), read 3 December 2026: https://docs.railway.com/volumes/backups
 - Railway, Private networking: https://docs.railway.com/networking/private-networking
 - Railway, Public networking specs and limits (edge headers): https://docs.railway.com/networking/public-networking/specs-and-limits
 - Railway, Working with domains (Cloudflare): https://docs.railway.com/networking/domains/working-with-domains
