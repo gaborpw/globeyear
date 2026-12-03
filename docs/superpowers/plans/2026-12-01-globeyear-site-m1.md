@@ -201,7 +201,7 @@ Database test: `ensureSchedule(10)` on 4 ids writes rows 1 to 10 with no id twic
 - Create: `src/server/player.ts`, `test/player.test.ts`, `test/db/player.db.test.ts`
 
 **Interfaces:**
-- Produces: `signPlayer(id: string, secret: string): string` (`<uuid>.<base64url HMAC-SHA256>`); `readPlayer(cookie: string | undefined, secret: string): string | null` (constant-time compare); `getOrCreatePlayer(): Promise<{ id: string; isNew: boolean }>` reading and setting cookie `gy_player` (httpOnly, Secure, SameSite=Lax, Path=/, Max-Age two years; set again on every visit, so the expiry slides (Chrome keeps a cookie at most 400 days)).
+- Produces: `signPlayer(id: string, secret: string): string` (`<uuid>.<base64url HMAC-SHA256>`); `readPlayer(cookie: string | undefined, secret: string): string | null` (constant-time compare); `getOrCreatePlayer(): Promise<{ id: string; isNew: boolean }>` reading and setting cookie `__Host-gy_player` (httpOnly, Secure, SameSite=Lax, Path=/, no Domain, Max-Age two years; set again on every visit, so the expiry slides (Chrome keeps a cookie at most 400 days)). It was `gy_player` until the pre-launch security audit added the `__Host-` prefix; a browser that still sends `gy_player` keeps its player (the value is set again under the new name and the old name is expired).
 - When the browser blocks cookies, every request gets a new player. That is expected: the game must not need the player to stay the same between two requests to play a round (Task 7 makes the puzzle id the key to a round).
 
 - [ ] **Step 1: Write the failing tests:** a signed value reads back to its id; a changed id, a changed signature, a missing dot, an empty string and `undefined` all read as `null`; a value signed with another secret reads as `null`. Database test: a valid cookie whose player row is gone gets a new player.
@@ -292,16 +292,16 @@ POST /api/guess  { puzzleId: uuid, year: integer, tookMs: integer 0..86400000, l
 - Consumes: the API of Task 7, `<Globe>`, `squares`.
 - Produces: `parseYear(text: string, range: { min: number; max: number }): { ok: true; year: number } | { ok: false; message: string }`; `shareText(r: { number: number | null; distance: number; score: number }, url: string): string`; `localDate(now?: Date): string` (the browser's own calendar date, `YYYY-MM-DD`).
 
-- Share text, exactly (a call: the row of squares):
+- Share text, exactly (a call: the row of squares; the emoji after the score is Task 10b's score band):
 
 ```
 Globeyear #12
 Off by 4 years
-🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100
+🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯
 https://<site>
 ```
 
-  Distance 0 reads `Exact`; distance 1 reads `Off by 1 year`; a random round's first line is `Globeyear, random year`.
+  Distance 0 reads `Exact`; distance 1 reads `Off by 1 year`; a random round's first line is `Globeyear, random year`. The third line ends with 👑 for 100, 🏆 for 90 to 99, 🎯 for 75 to 89, and nothing below 75.
 
 - Messages from `parseYear`: empty is `Enter a year`; not a whole number is `Enter a whole year, like 1975`; out of range is `Pick a year from <min> to <max>`.
 
@@ -328,6 +328,22 @@ https://<site>
 - [ ] **Step 4: Run `npm run check`.** Expected: PASS.
 - [ ] **Step 5: Commit** (`feat: personal stats and streak`).
 
+### Task 10b: Stats extras and sharing
+
+Peter chose this on 2 December 2026, after research into how MapTap, Worldle, Krillion, WhenTaken and Wordle show scores and streaks.
+
+**Files:**
+- Create: `src/game/milestones.ts`, `src/game/countdown.ts`, `src/game/calendar.ts`, `src/server/spread.ts`, `src/app/api/puzzle/[id]/spread/route.ts`, `src/lib/share.ts`, `src/components/RevealDaily.tsx`, `src/components/ShareButton.tsx`, `src/components/Calendar.tsx`, `src/components/Calendar.module.css`, `test/milestones.test.ts`, `test/countdown.test.ts`, `test/calendar.test.ts`, `test/db/spread.db.test.ts`, `e2e/extras.spec.ts`
+- Modify: `src/game/share.ts`, `src/server/stats.ts`, `src/server/api.ts`, `src/lib/api.ts`, `src/components/Reveal.tsx`, `src/components/Stats.tsx`, `src/components/Round.tsx`, their CSS, `src/server/security-headers.ts` (a comment only), and the tests that pin the old shapes
+
+**What it built:**
+- **Countdown and the streak rule.** After a daily the reveal says "Next puzzle in 5h 12m", counted to the player's own midnight and updated each minute (`nextPuzzleText` in `countdown.ts`), and on a streak "Come back tomorrow to keep your 5-day streak". The Stats sheet says "Play the daily before your midnight to keep your streak. Random rounds don't count."
+- **Today's spread.** `GET /api/puzzle/{id}/spread` answers `{ players, average, buckets: number[11], beaten }`, only to a player with a stored result for that daily (anything else, a random puzzle included, is `not_found`), from one aggregate query grouped by squares, `private, no-store`, counted in the "puzzle" rate limit with stats. `beaten` is the share of the other results with a strictly lower score, rounded down. Under five results only `players` is given: `beaten` and `average` are null and the buckets zero. (Changed after the audit: only results whose browser sent its cookie back count, at most three per address per daily, so one address alone cannot supply the other four results; several addresses together, or comparing two reads over time, still can.) The reveal shows "You scored higher than 64% of today's players" (or "Not enough players yet today"), with "Today's average" and eleven small bars behind a "How everyone did" toggle, so the panel keeps its height on a phone.
+- **Best score and a calendar.** `GET /api/stats` adds `daily.bestScore` (the best daily score; `daily.best` was already the best streak) and `daily.days: [{ date, score, distance }]` by the result's stored local date. The Stats sheet shows "Best score" with the other numbers, and a month calendar: each day played shows its score on a shade by squares and is labelled for screen readers ("3 December: 86, off by 6 years"); arrow buttons move between months, back to the first month played.
+- **Streak milestones.** Badges at 5, 14, 30 and 100 days of best streak in the Stats sheet, earned ones in ink, the rest faded, the next with "N days to go" (counted from the current streak); the reveal says "New streak: 14 days" when a daily guess makes the current streak equal one.
+- **Score-band emoji** at the end of the share text's third line (Task 9's example above).
+- **Sharing.** Share and a new Share stats (`statsShareText`: "Globeyear stats", "Streak 5 🔥 (best 12)", "Played 30 · average 78", the address) use `navigator.share({ text })` where there is one, and copy, saying "Copied", where it is missing or fails for anything but the player closing the sheet. `web-share` was never turned off in `Permissions-Policy`; a test now pins that.
+
 ### Task 11: Hardening and the fixed pages
 
 **Files:**
@@ -344,6 +360,8 @@ https://<site>
 ### Task 11b: Security audit before the test address
 
 Peter's choice (2 December 2026): the full audit runs once, when the site is built and before it goes on any public address.
+
+**Stopped, 3 December 2026 (Peter: too expensive to finish).** The run stopped in its hunting phase; no finding was independently validated. Its partial report stays at `~/security-audit-skill/globeyear/run-1/REPORT.md`, marked incomplete. This gate on Task 12 is lifted (design section 17, item 11). The three leads and the main hardening notes were fixed in PRs 18, 19 and 20; what was never reviewed is listed as an accepted gap in `docs/security-audit-gaps.md`.
 
 - [ ] **Step 1: Run Peter's `security-audit` skill in full audit mode** on the repository (standard profile). It reads the code, launches its own checking agents and writes its report under `~/security-audit-skill/globeyear/`, outside the repository. It changes no code and touches nothing live.
 - [ ] **Step 2: Every `confirmed` finding is fixed before Task 12,** each fix with a test that fails without it, through the same pull-request flow. Every `needs_validation` item goes to Peter with what would settle it.

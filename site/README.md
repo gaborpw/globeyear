@@ -26,6 +26,13 @@ secret is unset or under 32 characters, or the epoch is not a real date, both pr
 `npm run build` needs neither, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
 back for their server when they are not set.
 
+The player cookie is `__Host-gy_player`: HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain, which the `__Host-`
+prefix makes the browser enforce. Chrome takes such a cookie from `http://localhost` and `http://127.0.0.1` as well
+as over HTTPS (the browser tests check Chromium on `http://127.0.0.1`), so `npm run dev` keeps its player there; a
+browser that refuses it plays every request as a new player, as with cookies blocked. Until the prefix was added the
+cookie was `gy_player`; a browser that still sends that name keeps its player, moved to the new name on its next
+request (`src/server/player.ts`).
+
 ## Database
 
 The tables are declared in `src/server/db/schema.ts` (Drizzle). `npm run db:generate` writes each change to it as a new
@@ -41,24 +48,40 @@ only run against a Postgres on this machine. Each test gets a new database with 
 
 ## The game API
 
-The browser plays through six routes in `src/app/api/`, each a few lines that hand the request to
-`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, and the stats in `src/server/stats.ts`.
+The browser plays through seven routes in `src/app/api/`, each a few lines that hand the request to
+`src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, the stats in `src/server/stats.ts`, and
+today's spread in `src/server/spread.ts`.
 
 - `GET /api/daily?date=YYYY-MM-DD`: the day's puzzle for the player's own date (one day either side of the server's
   UTC date is taken).
 - `POST /api/random`: a new random puzzle. No body, or `{}`.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
-  stored. One result per player and puzzle: a second guess answers the first.
+  stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
+  it is the daily of (an older or newer daily is `bad_date`); the page sends the date it asked the daily for, so a
+  round that runs past the player's midnight still counts.
 - `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats, with the date taken as the daily's is:
-  `{ daily: { played, current, best, average, buckets }, random: { played, average } }`. `buckets[i]` counts the
-  daily scores that fill `i` of the share text's ten squares; an average is a whole number, or `null` with no games.
+  `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `current`
+  and `best` are streaks; `bestScore` is the best daily score; `buckets[i]` counts the daily scores that fill `i` of
+  the share text's ten squares; `days` is `[{ date, score, distance }]`, one per daily played, by the result's stored
+  local date, oldest first. An average or best score is a whole number, or `null` with no games.
+- `GET /api/puzzle/{id}/spread`: how everyone scored on a daily, for a player who has played it:
+  `{ players, average, buckets, beaten }`, `beaten` being the share of the other results with a strictly lower score,
+  as a whole percentage rounded down. A player with no result for the puzzle, or a random puzzle, gets `not_found`.
+  It counts only results whose guess came from a browser that sent its player cookie back, and at most three from
+  one client address on one daily (`src/server/spread-count.ts`); a cookieless guess is still stored and scored. Under
+  five counted results only `players` is given (`average` and `beaten` are `null`, the buckets zero), so one address
+  alone cannot supply the four results it would take to read another player's score back.
+- `GET /api/health`: `{ ok: true }` once the server has started and the map data in `data/` loads, for Railway's
+  health check (`src/server/health.ts`). It reads no database, makes no player and is not rate limited.
 
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
-request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily and stats
-together) to 60 a minute, per player and per address, in the server's memory. An IPv6 address counts by its /64, since
+request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily, stats and spread
+together) to 60 a minute, per player and per address, in the server's memory. A puzzle's map and its names are
+limited to 120 a minute each, per address only (they need no player): a round fetches each once after a new puzzle, so
+a player meets the new puzzles' limit first. An IPv6 address counts by its /64, since
 one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## The globe
@@ -79,7 +102,9 @@ tests.
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
 the browser tests set for the server they start. A deployed site must never set it; without it every address under
 `/dev` answers 404 with the not-found page (the proxy, `src/proxy.ts`) and no map is sent. `/dev/globe?lon=0&lat=0`
-starts it over another point.
+starts it over another point. `/dev/forwarded`, behind the same switch, shows the forwarding headers a request
+arrived with and the client address the rate limits take from them (`src/server/forwarded.ts`), for measuring the
+platform's proxy once deployed (`docs/deploy.md` at the root of the repository).
 
 ## The round
 
@@ -92,17 +117,22 @@ bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wide
 where the reveal never goes: at the top right under the header's tools on a tall screen (the panel stops short of
 them), at the bottom left of the globe's area on a wide one. A daily already played opens on its reveal. How to play
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`) opens from the header:
-the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar for each number of squares,
-with random rounds on a line of their own. It is fetched when it opens and after each guess, and it says the progress
+the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
+streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
+(`Calendar.tsx`) and a bar for each number of squares, with random rounds on a line of their own, and Share stats. It is fetched when it opens and after each guess, and it says the progress
 is kept on this browser: the player is the cookie's. What the number box takes is checked by `parseYear`
-(`src/game/yearInput.ts`) before anything is sent; Share copies `shareText` (`src/game/share.ts`).
+(`src/game/yearInput.ts`) before anything is sent. After a daily the reveal also counts down to the player's own
+midnight (`src/game/countdown.ts`), says what keeps the streak, names a streak milestone just reached, and shows
+today's spread (`RevealDaily.tsx`), the average and bars folded behind "Show how everyone did" so the panel keeps its
+height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
+device's share sheet where there is one, and copies them where there is not or it fails (`src/lib/share.ts`).
 
 ## Security headers and the fixed pages
 
 Every answer, pages, API and files alike, carries the security headers of `src/server/security-headers.ts`:
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a
 `Permissions-Policy` that turns off what the game never uses (camera, microphone, geolocation, payment, USB and more;
-the clipboard stays allowed for Share), and in production `Strict-Transport-Security` for two years, without
+the share sheet and the clipboard stay allowed for Share), and in production `Strict-Transport-Security` for two years, without
 `preload` while the domain is not settled. `next.config.ts` sends these, and leaves out `X-Powered-By`.
 
 The Content Security Policy comes from the proxy (`src/proxy.ts`), because a page's policy carries a nonce that is new
@@ -157,10 +187,12 @@ and only once the new files are checked, so a failed run leaves the old data in 
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
   `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
   environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local
-  one from `docker-compose.yml`, so start it first. Then they start the production build on port 3100 (or the port in
-  `E2E_PORT`), with the development pages on. `E2E_PORT=3110 npm run test:e2e` uses another port, so two checkouts can
-  run them at once. A server already running on that port is reused instead; if it was started without
-  `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it. `e2e/headers.spec.ts` also starts a second
+  one from `docker-compose.yml`, so start it first. As for the database tests, an address that is not a Postgres on
+  this machine (127.0.0.1, localhost or ::1) stops the run before anything is migrated or started. Then they start the
+  production build on port 3100 (or the port in `E2E_PORT`), with the development pages on. `E2E_PORT=3110 npm run
+  test:e2e` uses another port, so two checkouts can run them at once. A server already running on that port is never
+  reused, since its database and settings cannot be checked: the run stops at once, saying the port is in use; stop
+  that server or pick another `E2E_PORT`. `e2e/headers.spec.ts` also starts a second
   production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
   404 there. Each test sends a client address of its own in `X-Forwarded-For` (`e2e/fixtures.ts`, which every spec
   takes `test` and `expect` from), so the per-address rate limits count each test on its own, as they would each
@@ -186,6 +218,12 @@ Remove this when typescript-eslint supports TypeScript 7: `typescript` goes back
 Three ESLint plugins that `eslint-config-next` uses (eslint-plugin-react, eslint-plugin-import and
 eslint-plugin-jsx-a11y) declare support for ESLint up to 9, so npm prints peer warnings on install. Their rules were
 checked to run under ESLint 10.
+
+## Deploying
+
+The site runs on Railway, built from `Dockerfile` in this folder. `docs/deploy.md` at the root of the repository
+lists the services, every variable by name, the service settings, the first-deploy checklist, the checks to run after
+it, the domain and how to roll back.
 
 ## Plans
 

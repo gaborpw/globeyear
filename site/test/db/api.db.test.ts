@@ -125,8 +125,8 @@ describe("before the guess", () => {
 
       const mapRequest = get(me, `/api/puzzle/${view.puzzleId}/map`);
       const namesRequest = get(me, `/api/puzzle/${view.puzzleId}/names`);
-      const mapAnswer = await as(me, (d) => mapGet(view.puzzleId, d));
-      const namesAnswer = await as(me, (d) => namesGet(view.puzzleId, d));
+      const mapAnswer = await as(me, (d) => mapGet(mapRequest, view.puzzleId, d));
+      const namesAnswer = await as(me, (d) => namesGet(namesRequest, view.puzzleId, d));
       expect([mapAnswer.status, namesAnswer.status]).toEqual([200, 200]);
       const names = await namesAnswer.json();
       expect(JSON.stringify(names)).not.toMatch(MAP_ID_ANYWHERE);
@@ -161,13 +161,13 @@ describe("before the guess", () => {
       const { as } = setup(db, { rng: () => 0 });
       const me: Browser = {};
       const view: PuzzleView = await (await as(me, (d) => randomPost(post(me, "/api/random", {}), d))).json();
-      const mapAnswer = await as(me, (d) => mapGet(view.puzzleId, d));
+      const mapAnswer = await as(me, (d) => mapGet(get(me, `/api/puzzle/${view.puzzleId}/map`), view.puzzleId, d));
       expect(mapAnswer.headers.get("content-type")).toBe("application/json");
       const bytes = Buffer.from(await mapAnswer.arrayBuffer());
       const file = readFileSync(join(FIXTURE, "maps", "m0f3a5c7e9b1d.play.json"));
       expect(Buffer.compare(bytes, file)).toBe(0);
       const shapes = JSON.parse(file.toString("utf8")).objects.w.geometries as Array<{ properties: { c: number } }>;
-      const { names } = (await (await as(me, (d) => namesGet(view.puzzleId, d))).json()) as {
+      const { names } = (await (await as(me, (d) => namesGet(get(me, `/api/puzzle/${view.puzzleId}/names`), view.puzzleId, d))).json()) as {
         names: Array<{ name: string | null; ruler: string | null }>;
       };
       expect(names).toHaveLength(shapes.length);
@@ -186,11 +186,11 @@ describe("every answer", () => {
       answers.push(await as(me, (d) => dailyGet(get(me, `/api/daily?date=${TODAY}`), d)));
       const view: PuzzleView = await answers[0].clone().json();
       answers.push(await as(me, (d) => randomPost(post(me, "/api/random", null), d)));
-      answers.push(await as(me, (d) => mapGet(view.puzzleId, d)));
-      answers.push(await as(me, (d) => namesGet(view.puzzleId, d)));
+      answers.push(await as(me, (d) => mapGet(get(me, `/api/puzzle/${view.puzzleId}/map`), view.puzzleId, d)));
+      answers.push(await as(me, (d) => namesGet(get(me, `/api/puzzle/${view.puzzleId}/names`), view.puzzleId, d)));
       answers.push(await as(me, (d) => guessPost(post(me, "/api/guess", guessBody(view.puzzleId)), d)));
       answers.push(await as(me, (d) => dailyGet(get(me, "/api/daily?date=2027-01-12"), d)));
-      answers.push(await as(me, (d) => mapGet("3f2504e0-4f89-41d3-9a0c-0305e82c3301", d)));
+      answers.push(await as(me, (d) => mapGet(get(me, `/api/puzzle/3f2504e0-4f89-41d3-9a0c-0305e82c3301/map`), "3f2504e0-4f89-41d3-9a0c-0305e82c3301", d)));
       answers.push(await as(me, (d) => guessPost(post(me, "/api/guess", "{"), d)));
       expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 200, 400, 404, 400]);
       for (const a of answers) expect(a.headers.get("cache-control")).toBe("private, no-store");
@@ -201,8 +201,8 @@ describe("every answer", () => {
     await withDb(async (db) => {
       const { as } = setup(db);
       const me: Browser = {};
-      const one = await as(me, (d) => mapGet("nope", d));
-      const two = await as(me, (d) => mapGet("nope", d));
+      const one = await as(me, (d) => mapGet(get(me, `/api/puzzle/nope/map`), "nope", d));
+      const two = await as(me, (d) => mapGet(get(me, `/api/puzzle/nope/map`), "nope", d));
       const a = await one.json();
       const b = await two.json();
       expect(a).toEqual({ error: expect.any(String), code: "not_found", requestId: expect.stringMatching(UUID) });
@@ -217,10 +217,10 @@ describe("a round", () => {
       const { as, setCookies } = setup(db);
       const blocked: Browser = { blocked: true };
       const view: PuzzleView = await (await as(blocked, (d) => randomPost(post(blocked, "/api/random", null), d))).json();
-      expect((await as(blocked, (d) => mapGet(view.puzzleId, d))).status).toBe(200);
+      expect((await as(blocked, (d) => mapGet(get(blocked, `/api/puzzle/${view.puzzleId}/map`), view.puzzleId, d))).status).toBe(200);
       // Map and names need no player, so they make none and set no cookie.
       expect(setCookies()).toEqual([]);
-      expect((await as(blocked, (d) => namesGet(view.puzzleId, d))).status).toBe(200);
+      expect((await as(blocked, (d) => namesGet(get(blocked, `/api/puzzle/${view.puzzleId}/names`), view.puzzleId, d))).status).toBe(200);
       expect(setCookies()).toEqual([]);
       const answer = await as(blocked, (d) => guessPost(post(blocked, "/api/guess", guessBody(view.puzzleId)), d));
       expect(answer.status).toBe(200);
@@ -278,8 +278,8 @@ describe("a round", () => {
       const b: Browser = { ip: "198.51.100.20" };
       const view: PuzzleView = await (await as(a, (d) => randomPost(post(a, "/api/random", null), d))).json();
       await as(a, (d) => guessPost(post(a, "/api/guess", guessBody(view.puzzleId, { year: 1945 })), d));
-      expect((await as(b, (d) => mapGet(view.puzzleId, d))).status).toBe(200);
-      expect((await as(b, (d) => namesGet(view.puzzleId, d))).status).toBe(200);
+      expect((await as(b, (d) => mapGet(get(b, `/api/puzzle/${view.puzzleId}/map`), view.puzzleId, d))).status).toBe(200);
+      expect((await as(b, (d) => namesGet(get(b, `/api/puzzle/${view.puzzleId}/names`), view.puzzleId, d))).status).toBe(200);
       const theirs = await (await as(b, (d) => guessPost(post(b, "/api/guess", guessBody(view.puzzleId, { year: 1960 })), d))).json();
       expect(theirs.guess).toBe(1960);
       const rows = await db.select().from(result);
@@ -438,8 +438,8 @@ describe("refused requests", () => {
       const { as } = setup(db);
       const me: Browser = {};
       for (const id of ["3f2504e0-4f89-41d3-9a0c-0305e82c3301", "nope", "m0f3a5c7e9b1d"]) {
-        await expectError(await as(me, (d) => mapGet(id, d)), 404, "not_found");
-        await expectError(await as(me, (d) => namesGet(id, d)), 404, "not_found");
+        await expectError(await as(me, (d) => mapGet(get(me, `/api/puzzle/${id}/map`), id, d)), 404, "not_found");
+        await expectError(await as(me, (d) => namesGet(get(me, `/api/puzzle/${id}/names`), id, d)), 404, "not_found");
       }
       await expectError(
         await as(me, (d) => guessPost(post(me, "/api/guess", guessBody("3f2504e0-4f89-41d3-9a0c-0305e82c3301")), d)),
@@ -453,8 +453,8 @@ describe("refused requests", () => {
         .values({ kind: "random", mapId: "m0000000000aa", year: 1950, viewLon: 0, viewLat: 0, playerId: owner.id })
         .returning({ id: puzzle.id });
       for (const answer of [
-        await as(me, (d) => mapGet(gone.id, d)),
-        await as(me, (d) => namesGet(gone.id, d)),
+        await as(me, (d) => mapGet(get(me, `/api/puzzle/${gone.id}/map`), gone.id, d)),
+        await as(me, (d) => namesGet(get(me, `/api/puzzle/${gone.id}/names`), gone.id, d)),
         await as(me, (d) => guessPost(post(me, "/api/guess", guessBody(gone.id)), d)),
       ]) {
         await expectError(answer.clone(), 410, "puzzle_retired");
@@ -516,11 +516,40 @@ describe("rate limits", () => {
       await expectError(await as(late, (d) => randomPost(post(late, "/api/random", null), d)), 429, "too_many");
       await expectError(await as(late, (d) => dailyGet(get(late, `/api/daily?date=${TODAY}`), d)), 429, "too_many");
       expect(await counts(db)).toEqual(before);
-      // Fetching a map or names is not limited here: it makes nothing.
+      // Fetching a map or names is not counted with the new puzzles: each has a limit of its own.
       const view = (await db.select({ id: puzzle.id }).from(puzzle).limit(1))[0];
-      expect((await as(late, (d) => mapGet(view.id, d))).status).toBe(200);
+      expect((await as(late, (d) => mapGet(get(late, `/api/puzzle/${view.id}/map`), view.id, d))).status).toBe(200);
+      expect((await as(late, (d) => namesGet(get(late, `/api/puzzle/${view.id}/names`), view.id, d))).status).toBe(200);
     });
   });
+
+  for (const [route, handler] of [["map", mapGet], ["names", namesGet]] as const) {
+    test(`a puzzle's ${route}: 120 a minute from one address, unknown ids included; the 121st is too_many, the ${route === "map" ? "names" : "map"} and other addresses still served`, async () => {
+      await withDb(async (db) => {
+        const { as, setCookies } = setup(db);
+        const me: Browser = {};
+        const view: PuzzleView = await (await as(me, (d) => randomPost(post(me, "/api/random", null), d))).json();
+        const unknown = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+        const ask = (browser: Browser, id: string, extra: Record<string, string> = {}) =>
+          as(browser, (d) => handler(get(browser, `/api/puzzle/${id}/${route}`, extra), id, d));
+        for (let i = 0; i < 120; i++) {
+          // Whatever the client puts on the left of X-Forwarded-For, the address is the one the proxy saw.
+          const spoofed = { "x-forwarded-for": `10.0.${i}.1, 203.0.113.10` };
+          const answer = await ask(me, i % 2 === 0 ? view.puzzleId : unknown, spoofed);
+          expect(answer.status).toBe(i % 2 === 0 ? 200 : 404);
+        }
+        await expectError(await ask(me, view.puzzleId), 429, "too_many");
+        await expectError(await ask(me, unknown), 429, "too_many");
+        // Still no player made and no cookie set: the limit is per address.
+        expect(setCookies()).toEqual([]);
+        const other = route === "map" ? namesGet : mapGet;
+        const otherRoute = route === "map" ? "names" : "map";
+        expect((await as(me, (d) => other(get(me, `/api/puzzle/${view.puzzleId}/${otherRoute}`), view.puzzleId, d))).status).toBe(200);
+        const elsewhere: Browser = { ip: "198.51.100.7" };
+        expect((await ask(elsewhere, view.puzzleId)).status).toBe(200);
+      });
+    });
+  }
 
   test("new puzzles: 60 a minute from one player, from any address", async () => {
     await withDb(async (db) => {

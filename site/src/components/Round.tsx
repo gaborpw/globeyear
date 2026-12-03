@@ -9,7 +9,9 @@
 // globe from its first frame). The year, the span and the clues arrive only in the guess's answer, once the guess is
 // stored. A daily already played comes back with its result and opens on the reveal.
 //
-// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play.
+// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play. The round
+// holds the stats (useStats): asked for when the sheet opens, after each guess, and when a played daily opens on its
+// reveal, which shows the current streak from them (Task 10b).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,19 +25,21 @@ import type { PlayFile } from "./globe/draw";
 import type { Names } from "./globe/labels";
 import { HowToPlay, useSeenHowToPlay } from "./HowToPlay";
 import { Reveal } from "./Reveal";
-import { Stats } from "./Stats";
+import { Stats, useStats } from "./Stats";
 import { usePalette } from "./usePalette";
 import { YearPicker } from "./YearPicker";
 import styles from "./Round.module.css";
 
 export const CANT_REACH = "Can't reach Globeyear. Check your connection and try again.";
 const RETIRED = "This puzzle was retired.";
+const ENDED = "This daily has ended.";
 
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
 
-type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names };
-type Status = "loading" | "ready" | "retired" | "failed";
+/** A round once loaded; `day` is the local date a daily was asked for with (the countdown's), null for a random one. */
+type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null };
+type Status = "loading" | "ready" | "retired" | "ended" | "failed";
 
 const retiredOrNot = (e: unknown): Status => (e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : "failed");
 
@@ -79,8 +83,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
   const [seen, markSeen] = useSeenHowToPlay();
   const [helpAsked, setHelpAsked] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  // goes up after each guess made here, so the Stats sheet asks for fresh numbers
-  const [guesses, setGuesses] = useState(0);
+  const { stats, failed: statsFailed, load: loadStats, reset: resetStats } = useStats();
 
   const [status, setStatus] = useState<Status>("loading");
   const [round, setRound] = useState<Loaded | null>(null);
@@ -114,14 +117,19 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     let cancelled = false;
     (async () => {
       try {
-        const puzzle = kind === "daily" ? await getDaily(localDate()) : await newRandom();
+        // the date the daily is picked by: the reveal counts down to the midnight that ends it, even when the map
+        // arrives, or the guess is made, after that midnight
+        const day = kind === "daily" ? localDate() : null;
+        const puzzle = day !== null ? await getDaily(day) : await newRandom();
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
         const middle = Math.round((puzzle.range.min + puzzle.range.max) / 2);
         startedAt.current = performance.now();
-        setRound({ puzzle, map, names });
+        setRound({ puzzle, map, names, day });
         setResult(puzzle.result);
         setJustGuessed(false);
+        // a played daily opens on its reveal, which shows the streak
+        if (puzzle.kind === "daily" && puzzle.result) loadStats();
         setYear(middle);
         setText(String(middle));
         setStatus("ready");
@@ -132,7 +140,12 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     return () => {
       cancelled = true;
     };
-  }, [kind, attempt]);
+  }, [kind, attempt, loadStats]);
+
+  // fresh numbers each time the sheet opens
+  useEffect(() => {
+    if (statsOpen) loadStats();
+  }, [statsOpen, loadStats]);
 
   /** Starts the round again from nothing: "Try again", or the next random round. */
   const reload = useCallback(() => {
@@ -177,14 +190,24 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     setMessage(null);
     try {
       const tookMs = Math.min(MAX_TOOK_MS, Math.max(0, Math.round(performance.now() - startedAt.current)));
-      const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: localDate() });
+      // A daily takes a guess only for its own date (src/server/rounds.ts), so a daily opened before the player's
+      // midnight and guessed after it still sends the date it was asked for. A random round sends today's.
+      const date = round.day ?? localDate();
+      const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: date });
       setResult(scored);
       setJustGuessed(true);
-      setGuesses((n) => n + 1);
+      // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile
+      resetStats();
+      loadStats();
     } catch (e) {
       if (retiredOrNot(e) === "retired") {
         setRound(null);
         setStatus("retired");
+      } else if (e instanceof ApiFailure && e.code === "bad_date" && round.puzzle.kind === "daily") {
+        // The daily's own date, which the guess carries, is one the server no longer takes (a tab left open for
+        // days): sending it again would be refused again, so the round offers today's daily instead.
+        setRound(null);
+        setStatus("ended");
       } else setMessage(CANT_REACH);
     } finally {
       inFlight.current = false;
@@ -255,6 +278,12 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
             <button type="button" className={styles.action} onClick={reload}>Try again</button>
           </div>
         ) : null}
+        {status === "ended" ? (
+          <div className={styles.note}>
+            <p>{ENDED}</p>
+            <button type="button" className={styles.action} onClick={reload}>Play today&apos;s daily</button>
+          </div>
+        ) : null}
         {status === "retired" ? (
           <div className={styles.note}>
             <p>{RETIRED}</p>
@@ -280,10 +309,20 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
         {status === "ready" && result ? <p className={styles.after}>Turn the globe and tap a country to see its name.</p> : null}
       </div>
 
-      {status === "ready" && round && result ? <Reveal result={result} number={round.puzzle.number} onRandom={playRandom} focus={justGuessed} /> : null}
+      {status === "ready" && round && result ? (
+        <Reveal
+          result={result}
+          number={round.puzzle.number}
+          puzzleId={round.puzzle.puzzleId}
+          day={round.day}
+          streak={stats ? stats.daily.current : null}
+          onRandom={playRandom}
+          focus={justGuessed}
+        />
+      ) : null}
 
       <HowToPlay open={!seen || helpAsked} onClose={closeHelp} />
-      <Stats open={statsOpen} onClose={closeStats} refresh={guesses} />
+      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} />
     </main>
   );
 }

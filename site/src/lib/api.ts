@@ -3,15 +3,16 @@
 // the server could not be reached or did not answer in the API's shape, so the page only has to tell a retired puzzle
 // from everything else.
 //
-// What goes out: a date in the daily's and the stats' addresses, the puzzle's random id in the map's and names'
-// addresses, and the guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as
+// What goes out: a date in the daily's and the stats' addresses, the puzzle's random id in the map's, names' and
+// spread's addresses, and the guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as
 // the API requires, with a body even when it has nothing to say (`{}`).
 import type { PlayFile } from "../components/globe/draw";
 import type { Names } from "../components/globe/labels";
 import type { PuzzleView, RoundResult } from "../server/rounds";
+import type { Spread } from "../server/spread";
 import type { Stats } from "../server/stats";
 
-export type { PuzzleView, RoundResult, Stats };
+export type { PuzzleView, RoundResult, Spread, Stats };
 
 /** A call that failed: `code` is the API's error code (`puzzle_retired`, `too_many`, ...), or null for no answer. */
 export class ApiFailure extends Error {
@@ -85,7 +86,22 @@ export async function getStats(date: string): Promise<Stats> {
     throw new ApiFailure(null);
   }
   if (!Array.isArray(stats.daily.buckets) || stats.daily.buckets.length !== 11) throw new ApiFailure(null);
+  // and the calendar a day per entry
+  if (!Array.isArray(stats.daily.days)) throw new ApiFailure(null);
   return stats;
+}
+
+/**
+ * GET /api/puzzle/{id}/spread: how everyone scored on a daily this player has played. Asked for only once the
+ * player's own guess is stored (the API answers not_found before that).
+ */
+export async function getSpread(puzzleId: string): Promise<Spread> {
+  const spread = await call<Spread>(`/api/puzzle/${encodeURIComponent(puzzleId)}/spread`);
+  // the reveal draws a bar per bucket, so an answer in any other shape is no answer
+  if (typeof spread.players !== "number" || !Array.isArray(spread.buckets) || spread.buckets.length !== 11) {
+    throw new ApiFailure(null);
+  }
+  return spread;
 }
 
 /**

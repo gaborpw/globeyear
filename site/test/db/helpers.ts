@@ -1,10 +1,9 @@
 // Helpers for the database tests in test/db/ (files named *.db.test.ts), which run against a real Postgres as part of
 // `npm test`. Start it first with `docker compose up -d --wait` in site/.
 //
-// The address comes from DATABASE_URL. Outside CI it defaults to the local database from docker-compose.yml; in CI it
-// must be set, so a missing variable fails there instead of quietly testing something else. It must name a Postgres on
-// this machine (127.0.0.1, localhost or ::1), because the tests create and drop databases. It must also leave postgres.js
-// no other host to read: no host or port query parameter, no list of hosts and no #.
+// The address comes from DATABASE_URL, checked by test/db/target.ts (shared with the browser tests): outside CI it
+// defaults to the local database from docker-compose.yml, in CI it must be set, and it must name a Postgres on this
+// machine (127.0.0.1, localhost or ::1), because the tests create and drop databases.
 //
 // withDb(fn) gives each test a database of its own: a new one with a random name, the committed migrations in drizzle/
 // applied to it by Drizzle's migrator exactly as they would be applied anywhere else, and a Drizzle client bound to it.
@@ -20,56 +19,20 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import type { Db } from "../../src/server/db/client";
 import * as schema from "../../src/server/db/schema";
+import { LOCAL_DATABASE_URL, localTarget } from "./target";
+import type { Target } from "./target";
 
-/** The local database from docker-compose.yml. Its password is for local use only. */
-export const LOCAL_DATABASE_URL = "postgres://globeyear:globeyear@127.0.0.1:5433/globeyear";
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-/**
- * Query parameters postgres.js (4.2.0, parseOptions in its src/index.js) reads in place of the address's own host or
- * port: `host` replaces the host, and may be a list (a,b) or a unix socket directory; `port` replaces the port. Other
- * parameters, such as sslmode, change how it connects but not where.
- */
-const REDIRECTING_PARAMS = ["host", "port"];
 const MIGRATIONS = fileURLToPath(new URL("../../drizzle", import.meta.url));
 /** Seconds to wait for Postgres to answer before giving up, so a stopped database fails fast instead of hanging. */
 const CONNECT_TIMEOUT = 5;
 /** Connections per test database; a few, so parallel test files stay well under Postgres's default limit of 100. */
 const POOL_SIZE = 4;
 
-type Target = { url: string; where: string };
+export { LOCAL_DATABASE_URL };
 
-/** The database the tests may use, checked. Its errors never hold the address; `where` is its host and port only. */
+/** The database the tests may use, checked (test/db/target.ts). Its errors never hold the address. */
 export function testTarget(env: Record<string, string | undefined> = process.env): Target {
-  const fromEnv = env.DATABASE_URL === "" ? undefined : env.DATABASE_URL;
-  if (fromEnv === undefined && env.CI) {
-    throw new Error("DATABASE_URL is not set: in CI the database tests need it and do not fall back to the local default");
-  }
-  const url = fromEnv ?? LOCAL_DATABASE_URL;
-  // URL ends the host at a #, while postgres.js reads on to the first / or ?, so after a # the two find different hosts.
-  if (url.includes("#")) {
-    throw new Error("DATABASE_URL for the database tests may not hold a #: postgres.js would read another host from it");
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error("DATABASE_URL is not a valid address");
-  }
-  for (const name of REDIRECTING_PARAMS) {
-    if (parsed.searchParams.has(name)) {
-      throw new Error(
-        `DATABASE_URL for the database tests may not set ${name} in its query: postgres.js would use it in place of ` +
-          `the address's own ${name}`,
-      );
-    }
-  }
-  if (parsed.hostname.includes(",")) {
-    throw new Error("DATABASE_URL for the database tests must name one host, not a list");
-  }
-  if (!LOCAL_HOSTS.has(parsed.hostname)) {
-    throw new Error("The database tests only run against a Postgres on this machine (127.0.0.1, localhost or ::1)");
-  }
-  return { url, where: `${parsed.hostname}:${parsed.port || "5432"}` };
+  return localTarget(env, "the database tests");
 }
 
 /** A connection to the database DATABASE_URL names, quiet about Postgres notices. */

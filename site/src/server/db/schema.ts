@@ -3,7 +3,8 @@
 // This file holds no data and no secret, so it does not import "server-only": Drizzle Kit loads it under plain Node to
 // generate migrations, where that package throws on import. The connection lives in client.ts, which is server only.
 //
-// Every column is required unless it says otherwise; only a puzzle's daily_number and player_id may be empty.
+// Every column is required unless it says otherwise; only a puzzle's daily_number and player_id, and a result's
+// spread_key, may be empty.
 // `year` on daily and puzzle is the hidden answer year: it never leaves the server before the guess is stored.
 import { sql } from "drizzle-orm";
 import { check, date, index, integer, pgTable, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -84,14 +85,22 @@ export const result = pgTable(
     localDate: date("local_date", { mode: "string" }).notNull(),
     tookMs: integer("took_ms").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Set only on a daily result that today's spread counts (src/server/spread.ts): a guess whose browser sent its
+    // player cookie back, and one of the first SPREAD_PER_ADDRESS from its address on that daily. It is a keyed hash of
+    // the puzzle and the address (spreadKey), never the address itself; null for every other result.
+    spreadKey: text("spread_key"),
   },
   (t) => [
     // One result per player per puzzle; this index also finds a player's results.
     unique("result_player_puzzle_unique").on(t.playerId, t.puzzleId),
+    // Finds the counted results of a daily: the spread's own count, and the cap per address.
+    index("result_puzzle_spread_key_idx").on(t.puzzleId, t.spreadKey).where(sql`${t.spreadKey} is not null`),
     // Finds a puzzle's results when the puzzle is deleted (with its player), instead of reading the whole table.
     index("result_puzzle_id_idx").on(t.puzzleId),
     check("result_distance_check", sql`${t.distance} >= 0`),
     check("result_score_check", sql`${t.score} between 0 and 100`),
     check("result_took_ms_check", sql`${t.tookMs} between 0 and ${sql.raw(String(MAX_TOOK_MS))}`),
+    // A spread key is an HMAC-SHA256 in base64url, 43 characters, so an address can never be stored in its place.
+    check("result_spread_key_check", sql`${t.spreadKey} is null or ${t.spreadKey} ~ '^[A-Za-z0-9_-]{43}$'`),
   ],
 );

@@ -10,6 +10,10 @@
 // - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it. The
 //   guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
 //   second guess, or twenty at once, all answer the first stored result.
+// - A daily takes a guess only on its own day: the guess's local date must be the date it is the daily of. The id of
+//   a daily is the same for everyone and never changes, so without this a player could store a result on an old day
+//   (with the answer read elsewhere) or on a day that is not theirs yet. A random puzzle takes any date the server
+//   accepts.
 // - A puzzle whose map entry (the span holding its year) or play file is gone after a data update is retired
 //   (`puzzle_retired`), never a server error.
 // - A refusal the request caused is an ApiError with its code; anything else thrown is a fault of the server.
@@ -26,6 +30,7 @@ import { daily, puzzle, result } from "./db/schema";
 import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
 import { ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
+import { SPREAD_PER_ADDRESS } from "./spread-count";
 
 /** A stored guess, scored, with the answer: sent only once the guess is stored. */
 export type RoundResult = {
@@ -243,6 +248,17 @@ export function parseGuess(body: unknown, deps: Pick<RoundDeps, "catalogue" | "d
  * The player's guess at a puzzle, scored and stored once. A first guess is stored with the player's local date and
  * the time taken; any later guess by the same player stores nothing. Either way the answer is the stored result, read
  * back from the database after the insert, so it is only ever sent once it is stored.
+ *
+ * On a daily, `localDate` must be that daily's own date (its schedule number is dayNumber(localDate)): an older or
+ * newer daily is bad_date, as a date the daily does not take is for GET /api/daily. So a daily's result is always
+ * stored under the date it is the daily of. The page sends the date it asked the daily for, so a round started before
+ * the player's midnight and guessed after it still counts, for as long as the server takes that date.
+ *
+ * `spreadKey` (spreadKey() in spread-count.ts) is given when the guess may count in today's spread: its browser sent
+ * its cookie back. On a daily, the result then takes the key if fewer than SPREAD_PER_ADDRESS results of the puzzle
+ * already hold it, and is stored without it otherwise; it is scored and answered the same either way. The count and
+ * the insert run under a lock for that puzzle and key, so guesses from one address that arrive together still keep to
+ * the cap. Without a key, or on a random puzzle, the result is stored without one.
  */
 export async function guess(
   playerId: string,
@@ -251,16 +267,36 @@ export async function guess(
   tookMs: number,
   localDate: string,
   deps: RoundDeps = {},
+  spreadKey: string | null = null,
 ): Promise<RoundResult> {
   parseGuess({ puzzleId, year, tookMs, localDate }, deps);
   const row = await findPuzzle(puzzleId, deps);
+  if (row.kind === "daily" && dayNumber(localDate, deps) !== row.dailyNumber) throw new ApiError("bad_date");
   const entry = await liveEntry(row, deps);
   const distance = distanceOf(year, entry);
   const score = scoreOf(distance, rangeOf(catalogueOf(deps)));
-  await databaseOf(deps)
-    .insert(result)
-    .values({ playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs })
-    .onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+  const values = { playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs };
+  const database = databaseOf(deps);
+  if (spreadKey !== null && row.kind === "daily") {
+    await database.transaction(
+      async (tx) => {
+        // Held until this transaction ends. A lock per puzzle and key: other addresses and other days do not wait.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`spread:${puzzleId}:${spreadKey}`}, 0))`);
+        const [{ taken }] = await tx
+          .select({ taken: sql<number>`count(*)`.mapWith(Number) })
+          .from(result)
+          .where(and(eq(result.puzzleId, puzzleId), eq(result.spreadKey, spreadKey)));
+        await tx
+          .insert(result)
+          .values({ ...values, spreadKey: taken < SPREAD_PER_ADDRESS ? spreadKey : null })
+          .onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+      },
+      // Read committed, as ensureSchedule's: the count after the lock sees what the previous holder committed.
+      { isolationLevel: "read committed" },
+    );
+  } else {
+    await database.insert(result).values(values).onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+  }
   const stored = await storedResult(playerId, puzzleId, deps);
   if (!stored) throw new Error("the result was not stored");
   return resultOf(stored, entry);
