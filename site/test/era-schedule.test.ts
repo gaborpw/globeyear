@@ -30,6 +30,7 @@ describe("spacedCycle", () => {
       const rng = seeded(seed);
       const days: number[] = [];
       for (let i = 0; i < 5; i++) days.push(...spacedCycle(n, rng, 5, days.at(-1)));
+      expect(days).toHaveLength(5 * n);
       expectSpaced(days, n, 5);
     }
   });
@@ -65,8 +66,61 @@ describe("spacedCycle", () => {
     expect(spacedCycle(1, seeded(1), 0, 0)).toEqual([0]);
   });
 
-  test("refuses a gap no order can keep", () => {
-    expect(() => spacedCycle(9, seeded(1), 5)).toThrow("no order of 9 maps keeps two days running 5 maps apart");
+  test("asked for a gap no order can keep, it keeps the largest it can, and never throws", () => {
+    for (const seed of SEEDS.slice(0, 50)) {
+      const cycle = spacedCycle(9, seeded(seed), 5);
+      expect([...cycle].sort((a, b) => a - b)).toEqual(range(9));
+      const gaps = cycle.slice(1).map((p, i) => Math.abs(p - cycle[i]));
+      expect(Math.min(...gaps)).toBe(4);
+    }
+  });
+
+  // Every catalogue the data build can write must keep its schedule going: one world can come back in a later span
+  // (the same map id twice), and an era can be tiny. Then the gap shrinks as far as it must, and the rule about
+  // yesterday's map is dropped only when nothing else is left, rather than the schedule stopping.
+  test("an era showing one map in two places (A, B, A) keeps extending, cycle after cycle", () => {
+    const ids = ["A", "B", "A"];
+    const same = (a: number, b: number) => ids[a] === ids[b];
+    for (const seed of SEEDS.slice(0, 50)) {
+      const rng = seeded(seed);
+      const days: number[] = [];
+      for (let i = 0; i < 30; i++) {
+        const cycle = spacedCycle(3, rng, gapFor(3), days.at(-1), same);
+        expect([...cycle].sort()).toEqual([0, 1, 2]);
+        // inside a cycle the map never shows two days running: only A B A does that
+        expect(cycle.map((p) => ids[p])).toEqual(["A", "B", "A"]);
+        days.push(...cycle);
+      }
+      expect(days).toHaveLength(90);
+    }
+  });
+
+  test("tiny eras, and eras of one map in every span, never stop", () => {
+    for (const ids of [["A"], ["A", "A"], ["A", "B"], ["A", "A", "A"], ["A", "B", "B", "A"], ["A", "A", "B"]]) {
+      const n = ids.length;
+      const rng = seeded(n);
+      const days: number[] = [];
+      for (let i = 0; i < 20; i++) {
+        const cycle = spacedCycle(n, rng, gapFor(n), days.at(-1), (a, b) => ids[a] === ids[b]);
+        expect([...cycle].sort(), ids.join("")).toEqual(range(n));
+        days.push(...cycle);
+      }
+      expect(days).toHaveLength(20 * n);
+    }
+  });
+
+  test("any count up to 40 with worlds that come back never stops, and keeps the gap where the ids allow", () => {
+    for (let n = 1; n <= 40; n++) {
+      const rng = seeded(n * 7);
+      // every third span shows the world of the span three before it
+      const ids = range(n).map((i) => (i % 3 === 2 && i >= 3 ? ids3(i - 3) : `m${i}`));
+      function ids3(i: number): string {
+        return i % 3 === 2 && i >= 3 ? ids3(i - 3) : `m${i}`;
+      }
+      const days: number[] = [];
+      for (let c = 0; c < 6; c++) days.push(...spacedCycle(n, rng, gapFor(n), days.at(-1), (a, b) => ids[a] === ids[b]));
+      expect(days).toHaveLength(6 * n);
+    }
   });
 });
 

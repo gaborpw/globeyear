@@ -9,7 +9,7 @@ import { loadEra, spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
 import { daily, eraDaily } from "../../src/server/db/schema";
-import { MAX_SCHEDULE_GAP, ensureEraSchedule, gapFor } from "../../src/server/schedule";
+import { MAX_SCHEDULE_GAP, ensureEraSchedule } from "../../src/server/schedule";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
 
@@ -29,8 +29,11 @@ const placeOf = (c: Catalogue, r: { mapId: string; year: number }) => {
   return spans.indexOf(spanFor(c, r.mapId, r.year)!);
 };
 
-/** Days numbered from `first` with no gap, whole cycles of every span, two days running gapFor apart, years in their spans. */
-function expectEraSchedule(stored: Awaited<ReturnType<typeof rows>>, c: Catalogue, first: number, days: number): void {
+/**
+ * Days numbered from `first` with no gap, whole cycles of every span, two days running `gap` places apart (5 for the
+ * ancient fixture's 12 maps, Peter's gap; the medieval one's 3 maps keep 1), years in their spans.
+ */
+function expectEraSchedule(stored: Awaited<ReturnType<typeof rows>>, c: Catalogue, first: number, days: number, gap: number): void {
   const n = c.maps.length;
   expect(stored.map((r) => r.number)).toEqual(Array.from({ length: days }, (_, i) => first + i));
   for (const r of stored) {
@@ -42,7 +45,7 @@ function expectEraSchedule(stored: Awaited<ReturnType<typeof rows>>, c: Catalogu
     expect([...places.slice(start, start + n)].sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, i) => i));
   }
   for (let i = 1; i < places.length; i++) {
-    expect(Math.abs(places[i] - places[i - 1]), `days ${stored[i - 1].number} and ${stored[i].number}`).toBeGreaterThanOrEqual(gapFor(n));
+    expect(Math.abs(places[i] - places[i - 1]), `days ${stored[i - 1].number} and ${stored[i].number}`).toBeGreaterThanOrEqual(gap);
   }
 }
 
@@ -50,7 +53,7 @@ describe("ensureEraSchedule", () => {
   test("the first call starts two days before the day asked for and writes a whole cycle, 5 maps apart day to day", async () => {
     await withDb(async (db) => {
       await ensureEraSchedule("classical-ancient", 10, { db, catalogue: ancient, rng: seeded(1) });
-      expectEraSchedule(await rows(db, "classical-ancient"), ancient, 8, 12);
+      expectEraSchedule(await rows(db, "classical-ancient"), ancient, 8, 12, 5);
       // nothing in the modern schedule, nor in another era's
       expect(await db.select().from(daily)).toEqual([]);
       expect(await rows(db, "medieval")).toEqual([]);
@@ -60,7 +63,7 @@ describe("ensureEraSchedule", () => {
   test("near the epoch it starts on day 1", async () => {
     await withDb(async (db) => {
       await ensureEraSchedule("medieval", 2, { db, catalogue: medieval, rng: seeded(2) });
-      expectEraSchedule(await rows(db, "medieval"), medieval, 1, 3);
+      expectEraSchedule(await rows(db, "medieval"), medieval, 1, 3, 1);
     });
   });
 
@@ -69,7 +72,7 @@ describe("ensureEraSchedule", () => {
       for (const [upTo, seed] of [[10, 1], [20, 2], [21, 3], [60, 4]]) {
         await ensureEraSchedule("classical-ancient", upTo, { db, catalogue: ancient, rng: seeded(seed) });
       }
-      expectEraSchedule(await rows(db, "classical-ancient"), ancient, 8, 60);
+      expectEraSchedule(await rows(db, "classical-ancient"), ancient, 8, 60, 5);
     });
   });
 
@@ -85,10 +88,60 @@ describe("ensureEraSchedule", () => {
 
   test("many calls at once append one after another", async () => {
     await withDb(async (db) => {
-      await Promise.all([10, 11, 25, 30, 12].map((upTo, i) => ensureEraSchedule("classical-ancient", upTo, { db, catalogue: ancient, rng: seeded(i + 1) })));
+      const asked = [10, 11, 25, 30, 12];
+      await Promise.all(asked.map((upTo, i) => ensureEraSchedule("classical-ancient", upTo, { db, catalogue: ancient, rng: seeded(i + 1) })));
       const stored = await rows(db, "classical-ancient");
-      expect(stored.at(-1)!.number).toBeGreaterThanOrEqual(30);
-      expectEraSchedule(stored, ancient, stored[0].number, stored.length);
+      // every day asked for has its row, whichever request took the lock first
+      for (const day of asked) expect(stored.map((r) => r.number), `day ${day}`).toContain(day);
+      // the run of days has no hole and keeps the gap; only the days appended forward are whole cycles
+      expect(stored.map((r) => r.number)).toEqual(Array.from({ length: stored.length }, (_, i) => stored[0].number + i));
+      const places = stored.map((r) => placeOf(ancient, r));
+      for (let i = 1; i < places.length; i++) expect(Math.abs(places[i] - places[i - 1])).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  test("a day before the first stored one is filled in backwards, leaving the stored days as they were", async () => {
+    await withDb(async (db) => {
+      // a request for day 103 started the schedule (at 101) before one for day 100, admitted the day before, got the lock
+      await ensureEraSchedule("classical-ancient", 103, { db, catalogue: ancient, rng: seeded(1) });
+      const before = await rows(db, "classical-ancient");
+      expect(before[0].number).toBe(101);
+      await ensureEraSchedule("classical-ancient", 100, { db, catalogue: ancient, rng: seeded(2) });
+      const after = await rows(db, "classical-ancient");
+      expect(after[0].number).toBe(100);
+      expect(after.slice(1)).toEqual(before);
+      expect(Math.abs(placeOf(ancient, after[0]) - placeOf(ancient, after[1]))).toBeGreaterThanOrEqual(5);
+      // and far back, across more than a cycle
+      await ensureEraSchedule("classical-ancient", 70, { db, catalogue: ancient, rng: seeded(3) });
+      const far = await rows(db, "classical-ancient");
+      expect(far.map((r) => r.number)).toEqual(Array.from({ length: far.length }, (_, i) => 70 + i));
+      expect(far.slice(31)).toEqual(before);
+      const places = far.map((r) => placeOf(ancient, r));
+      for (let i = 1; i < places.length; i++) expect(Math.abs(places[i] - places[i - 1]), `day ${far[i].number}`).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  test("an era whose world comes back (A, B, A) keeps extending its schedule", async () => {
+    const [A, B] = ["mb00000000001", "mb00000000002"];
+    const comesBack: Catalogue = {
+      era: "medieval",
+      firstYear: 500,
+      lastYear: 529,
+      maps: [
+        { id: A, startYear: 500, endYear: 509, clues: [] },
+        { id: B, startYear: 510, endYear: 519, clues: [] },
+        { id: A, startYear: 520, endYear: 529, clues: [] },
+      ],
+    };
+    await withDb(async (db) => {
+      for (const [upTo, seed] of [[5, 1], [20, 2], [40, 3], [41, 4]]) {
+        await ensureEraSchedule("medieval", upTo, { db, catalogue: comesBack, rng: seeded(seed), dataDir: FIXTURE });
+      }
+      const stored = await rows(db, "medieval");
+      expect(stored.map((r) => r.number)).toEqual(Array.from({ length: stored.length }, (_, i) => 3 + i));
+      expect(stored.at(-1)!.number).toBeGreaterThanOrEqual(41);
+      // each cycle is A, B, A: the map never shows two days running inside a cycle
+      for (let i = 0; i + 3 <= stored.length; i += 3) expect(stored.slice(i, i + 3).map((r) => r.mapId)).toEqual([A, B, A]);
     });
   });
 
