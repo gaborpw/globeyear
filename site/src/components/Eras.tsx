@@ -60,11 +60,25 @@ export function Eras({ open, onClose, eras, era, kind }: Props) {
                   {ERA_NAMES[e.era]} <span className={styles.years}>{yearsOf(e)}</span>
                 </h3>
                 <div className={styles.links}>
-                  <Link href={dailyPath(e.era)} prefetch={false} className={styles.link} aria-current={here && kind === "daily" ? "page" : undefined} onClick={onClose}>
-                    Daily<span className={styles.hidden}>, {ERA_NAMES[e.era]}</span>
+                  <Link
+                    href={dailyPath(e.era)}
+                    prefetch={false}
+                    className={styles.link}
+                    aria-label={`Daily, ${ERA_NAMES[e.era]}`}
+                    aria-current={here && kind === "daily" ? "page" : undefined}
+                    onClick={onClose}
+                  >
+                    Daily
                   </Link>
-                  <Link href={randomPath(e.era)} prefetch={false} className={styles.link} aria-current={here && kind === "random" ? "page" : undefined} onClick={onClose}>
-                    Random<span className={styles.hidden}>, {ERA_NAMES[e.era]}</span>
+                  <Link
+                    href={randomPath(e.era)}
+                    prefetch={false}
+                    className={styles.link}
+                    aria-label={`Random, ${ERA_NAMES[e.era]}`}
+                    aria-current={here && kind === "random" ? "page" : undefined}
+                    onClick={onClose}
+                  >
+                    Random
                   </Link>
                 </div>
               </li>
