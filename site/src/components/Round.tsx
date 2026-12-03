@@ -32,13 +32,14 @@ import styles from "./Round.module.css";
 
 export const CANT_REACH = "Can't reach Globeyear. Check your connection and try again.";
 const RETIRED = "This puzzle was retired.";
+const ENDED = "This daily has ended.";
 
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
 
 /** A round once loaded; `day` is the local date a daily was asked for with (the countdown's), null for a random one. */
 type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null };
-type Status = "loading" | "ready" | "retired" | "failed";
+type Status = "loading" | "ready" | "retired" | "ended" | "failed";
 
 const retiredOrNot = (e: unknown): Status => (e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : "failed");
 
@@ -189,7 +190,10 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     setMessage(null);
     try {
       const tookMs = Math.min(MAX_TOOK_MS, Math.max(0, Math.round(performance.now() - startedAt.current)));
-      const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: localDate() });
+      // A daily takes a guess only for its own date (src/server/rounds.ts), so a daily opened before the player's
+      // midnight and guessed after it still sends the date it was asked for. A random round sends today's.
+      const date = round.day ?? localDate();
+      const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: date });
       setResult(scored);
       setJustGuessed(true);
       // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile
@@ -199,6 +203,11 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
       if (retiredOrNot(e) === "retired") {
         setRound(null);
         setStatus("retired");
+      } else if (e instanceof ApiFailure && e.code === "bad_date" && round.puzzle.kind === "daily") {
+        // The daily's own date, which the guess carries, is one the server no longer takes (a tab left open for
+        // days): sending it again would be refused again, so the round offers today's daily instead.
+        setRound(null);
+        setStatus("ended");
       } else setMessage(CANT_REACH);
     } finally {
       inFlight.current = false;
@@ -267,6 +276,12 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
           <div className={styles.note}>
             <p>{CANT_REACH}</p>
             <button type="button" className={styles.action} onClick={reload}>Try again</button>
+          </div>
+        ) : null}
+        {status === "ended" ? (
+          <div className={styles.note}>
+            <p>{ENDED}</p>
+            <button type="button" className={styles.action} onClick={reload}>Play today&apos;s daily</button>
           </div>
         ) : null}
         {status === "retired" ? (

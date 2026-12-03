@@ -427,6 +427,51 @@ describe("guess", () => {
     });
   });
 
+  test("a daily takes a guess only for its own date: an older or newer daily is bad_date and stores nothing", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      // The server's date is 2027-01-10; a player's own date may be a day either side, so all three dailies exist.
+      const [yesterday, today, tomorrow] = await Promise.all(
+        ["2027-01-09", "2027-01-10", "2027-01-11"].map((date) => getDaily(me, date, deps(db))),
+      );
+      expect([yesterday.number, today.number, tomorrow.number]).toEqual([9, 10, 11]);
+      // Yesterday's daily guessed with today's date (stale), tomorrow's with today's (not yet), today's with either.
+      for (const [view, date] of [[yesterday, "2027-01-10"], [yesterday, "2027-01-11"], [tomorrow, "2027-01-10"], [tomorrow, "2027-01-09"], [today, "2027-01-09"], [today, "2027-01-11"]] as const) {
+        expect(await codeOf(() => guess(me, view.puzzleId, 1950, 0, date, deps(db))), `daily ${view.number} on ${date}`).toBe("bad_date");
+      }
+      expect(await results(db)).toHaveLength(0);
+      // Each daily on its own date is taken: the player at UTC-12 still on the 9th, at UTC+14 already on the 11th.
+      for (const [view, date] of [[yesterday, "2027-01-09"], [today, "2027-01-10"], [tomorrow, "2027-01-11"]] as const) {
+        expect(await codeOf(() => guess(me, view.puzzleId, 1950, 0, date, deps(db))), `daily ${view.number} on ${date}`).toBe("no error");
+      }
+      const rows = await results(db);
+      expect(rows.map((r) => r.localDate).sort()).toEqual(["2027-01-09", "2027-01-10", "2027-01-11"]);
+    });
+  });
+
+  test("a daily from days ago is bad_date whatever date the guess names, and stores nothing", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      // Its id is the same for everyone, so a player who kept it could try to fill in a missed day later.
+      const old = await getDaily(me, "2027-01-05", deps(db, { now: () => new Date("2027-01-05T12:00:00Z") }));
+      for (const date of ["2027-01-09", "2027-01-10", "2027-01-11"]) {
+        expect(await codeOf(() => guess(me, old.puzzleId, 1950, 0, date, deps(db))), date).toBe("bad_date");
+      }
+      expect(await results(db)).toHaveLength(0);
+    });
+  });
+
+  test("a random puzzle takes a guess with any date the server accepts, whenever it was made", async () => {
+    await withDb(async (db) => {
+      const players = await Promise.all([newPlayer(db), newPlayer(db), newPlayer(db)]);
+      const view = await newRandom(players[0], deps(db, { now: () => new Date("2027-01-05T12:00:00Z") }));
+      for (const [i, date] of ["2027-01-09", "2027-01-10", "2027-01-11"].entries()) {
+        expect(await codeOf(() => guess(players[i], view.puzzleId, 1950, 0, date, deps(db))), date).toBe("no error");
+      }
+      expect(await results(db)).toHaveLength(3);
+    });
+  });
+
   test("a year that is not a whole number in the era's range, or a tookMs out of range, is bad_request and stores nothing", async () => {
     await withDb(async (db) => {
       const me = await newPlayer(db);

@@ -13,13 +13,14 @@ import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { localTarget } from "../test/db/target";
 import { shareText, statsShareText } from "../src/game/share";
 
 const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
 const desktop = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
 
-/** The local database from docker-compose.yml (playwright.config.ts). Its password is for local use only. */
-const LOCAL_DATABASE_URL = "postgres://globeyear:globeyear@127.0.0.1:5433/globeyear";
+/** The database the server uses, checked as playwright.config.ts checks it: a Postgres on this machine only. */
+const database = localTarget(process.env, "the browser tests");
 
 const RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
 const COUNTDOWN = /^Next puzzle in ((\d+h )?\d+m|less than a minute)$/;
@@ -310,7 +311,7 @@ test.describe("today's spread, open", () => {
     const view = await openRound(page, "/");
     const today = await pageDate(page);
     // four other players of today's daily, counted, so the spread is open whatever else the database holds
-    const sql = postgres(process.env.DATABASE_URL || LOCAL_DATABASE_URL, { max: 1, onnotice: () => {} });
+    const sql = postgres(database.url, { max: 1, onnotice: () => {} });
     try {
       for (const score of [20, 40, 60, 80]) {
         const [p] = await sql`insert into player default values returning id`;
@@ -410,14 +411,14 @@ test.describe("the calendar's months", () => {
     const result = await guess(page, "1990");
     const today = await pageDate(page);
     // the player is the cookie's: its id is the part before the dot
-    const cookie = (await context.cookies()).find((c) => c.name === "gy_player")!;
+    const cookie = (await context.cookies()).find((c) => c.name === "__Host-gy_player")!;
     const playerId = cookie.value.split(".")[0];
 
     // a result on the day before today's daily, stored as played on the 3rd of the month before
     const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
     const before = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
     const earlier = `${before.year}-${String(before.month).padStart(2, "0")}-03`;
-    const sql = postgres(process.env.DATABASE_URL || LOCAL_DATABASE_URL, { max: 1, onnotice: () => {} });
+    const sql = postgres(database.url, { max: 1, onnotice: () => {} });
     try {
       const n = view.number! - 1;
       await sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, daily_number)

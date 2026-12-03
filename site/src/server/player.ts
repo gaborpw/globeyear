@@ -1,4 +1,4 @@
-// The anonymous player: a row in the `player` table, known to the browser by a signed cookie, gy_player.
+// The anonymous player: a row in the `player` table, known to the browser by a signed cookie, __Host-gy_player.
 // Server only: signing needs PLAYER_COOKIE_SECRET (src/server/env.ts).
 //
 // The cookie's value is the player's id, a dot, and the HMAC-SHA256 of the id under the secret in base64url:
@@ -6,6 +6,10 @@
 // changing the id. A value that is missing, malformed, forged, signed with another secret or names a deleted player
 // gets a new player and a new cookie. When the browser blocks cookies, every request is a new player; the game is
 // built so that a round still plays (the puzzle id is the key to a round, see Task 7 of the site plan).
+//
+// The cookie was called gy_player until the __Host- prefix was added (see PLAYER_COOKIE). A browser that still sends
+// the old name keeps its player: getOrCreatePlayer reads it when the new name gives no player, sets the same value
+// under the new name, and expires the old one, so it is read on one request only.
 //
 // Nothing here logs, and no error here holds a cookie value or the secret.
 import "server-only";
@@ -17,8 +21,19 @@ import type { Db } from "./db/client";
 import { player } from "./db/schema";
 import { checkSecret, playerSecret } from "./env";
 
-/** The name of the player cookie. */
-export const PLAYER_COOKIE = "gy_player";
+/**
+ * The name of the player cookie. With the __Host- prefix a browser takes the cookie only when it is Secure, has
+ * Path=/ and no Domain, and comes from a secure page (https, or http on localhost in Chrome and Firefox), so no other
+ * host under the same site and no plain-HTTP answer on the way can plant one of this name for the player to use.
+ */
+export const PLAYER_COOKIE = "__Host-gy_player";
+
+/**
+ * The player cookie's name before the __Host- prefix. Read only when the new name gives no player, and expired
+ * whenever a browser sends it. It can go once no browser can still hold one: its Max-Age was two years (Chrome keeps
+ * a cookie 400 days at most).
+ */
+export const LEGACY_PLAYER_COOKIE = "gy_player";
 
 /**
  * Two years, the cookie's lifetime, in seconds: 730 days of 86,400 seconds. Chrome keeps a cookie at most 400 days
@@ -94,10 +109,15 @@ export function readPlayer(cookie: string | undefined, secret: string): string |
 export type PlayerDeps = { db?: Db; secret?: string; cookies?: CookieJar };
 
 /**
- * The player making this request. When the gy_player cookie reads back to the id of a player that exists, that
- * player (`isNew: false`), and the same cookie is set again, with the same value and attributes, so its expiry slides
- * and a player who keeps coming back keeps their stats (see PLAYER_COOKIE_MAX_AGE). Otherwise a new player is stored
- * and the cookie is set to it (`isNew: true`).
+ * The player making this request. When the player cookie reads back to the id of a player that exists, that player
+ * (`isNew: false`), and the same cookie is set again, with the same value and attributes, so its expiry slides and a
+ * player who keeps coming back keeps their stats (see PLAYER_COOKIE_MAX_AGE). Otherwise a new player is stored and
+ * the cookie is set to it (`isNew: true`).
+ *
+ * A cookie under the old name (LEGACY_PLAYER_COOKIE) is tried when the new name gives no player; its value is then set
+ * under the new name. Whenever the browser sends the old name it is expired (same attributes, Max-Age=0), but only once
+ * the player is found or made and its cookie set: Next.js sends cookies set before an error with the error's answer,
+ * so expiring it first would lose the player when the database fails.
  *
  * With the default cookie store (Next.js's cookies()), call it from a Route Handler or a Server Function only:
  * Next.js can set a cookie there, but not while a Server Component renders.
@@ -112,17 +132,26 @@ export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: st
   const secret = deps.secret ?? playerSecret();
   const database = deps.db ?? defaultDb();
 
-  const id = readPlayer(jar.get(PLAYER_COOKIE)?.value, secret);
-  if (id !== null) {
+  const current = jar.get(PLAYER_COOKIE)?.value;
+  const legacy = jar.get(LEGACY_PLAYER_COOKIE)?.value;
+  /** Sets the player's cookie, then expires the old name if the browser sent it. */
+  const settle = (id: string) => {
+    jar.set(PLAYER_COOKIE, signPlayer(id, secret), PLAYER_COOKIE_OPTIONS);
+    if (legacy !== undefined) jar.set(LEGACY_PLAYER_COOKIE, "", { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 });
+  };
+
+  for (const value of [current, legacy]) {
+    const id = readPlayer(value, secret);
+    if (id === null) continue;
     const [known] = await database.select({ id: player.id }).from(player).where(eq(player.id, id)).limit(1);
     if (known) {
       // The same text as the cookie that came in: readPlayer accepts only the one spelling signPlayer gives.
-      jar.set(PLAYER_COOKIE, signPlayer(known.id, secret), PLAYER_COOKIE_OPTIONS);
+      settle(known.id);
       return { id: known.id, isNew: false };
     }
   }
 
   const [created] = await database.insert(player).values({}).returning({ id: player.id });
-  jar.set(PLAYER_COOKIE, signPlayer(created.id, secret), PLAYER_COOKIE_OPTIONS);
+  settle(created.id);
   return { id: created.id, isNew: true };
 }

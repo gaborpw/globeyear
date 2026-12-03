@@ -13,7 +13,8 @@
 // - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/stats and GET /api/puzzle/{id}/spread
 //   together. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
 //   player row, as /api/random does, and so does a stats or spread request.
-// The map and names of a puzzle make nothing and need no player, so they are not limited here.
+// The map and names of a puzzle make nothing and need no player, but each request reads files (or, for an unknown id,
+// writes a log line), so each route is counted per address only: 120 a minute (PUZZLE_FILE_LIMIT), unknown ids too.
 import "server-only";
 import { z } from "zod";
 import { isLocalDate } from "../game/dates";
@@ -22,7 +23,7 @@ import { getOrCreatePlayer } from "./player";
 import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
-import { GUESS_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
+import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
 import { PUZZLE_ID, dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
@@ -33,11 +34,13 @@ import { getStats } from "./stats";
 /** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
 export type ApiDeps = RoundDeps & { cookies?: CookieJar; secret?: string; limiter?: Pick<Limiter, "limit"> };
 
-type Bucket = "guess" | "puzzle";
+type Bucket = "guess" | "puzzle" | "map" | "names";
+
+const LIMITS = { guess: GUESS_LIMIT, puzzle: PUZZLE_LIMIT, map: PUZZLE_FILE_LIMIT, names: PUZZLE_FILE_LIMIT };
 
 /** Counts one call against `bucket` for this address or player, and refuses it (too_many) past the limit. */
 function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string): void {
-  const { max, windowMs } = bucket === "guess" ? GUESS_LIMIT : PUZZLE_LIMIT;
+  const { max, windowMs } = LIMITS[bucket];
   const allowed = (deps.limiter ?? { limit }).limit(`${bucket}:${who}:${key}`, max, windowMs);
   if (!allowed) throw new ApiError("too_many");
 }
@@ -133,8 +136,9 @@ export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<
 }
 
 /** GET /api/puzzle/{id}/map: the puzzle's play file, exactly as built. */
-export async function mapGet(puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
+export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
+    count(deps, "map", "ip", clientIp(request.headers));
     const bytes = await getMap(puzzleId, deps);
     // The file's own bytes, not a copy. A Buffer from readFile is backed by a plain ArrayBuffer, never a shared one,
     // which is what TypeScript's Response wants to be told.
@@ -147,8 +151,9 @@ export async function mapGet(puzzleId: string, deps: ApiDeps = {}): Promise<Resp
 }
 
 /** GET /api/puzzle/{id}/names: `{ names }`, one per shape of the play file, in its order. */
-export async function namesGet(puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
+export async function namesGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
+    count(deps, "names", "ip", clientIp(request.headers));
     return json(await getNames(puzzleId, deps));
   } catch (e) {
     return answerError(e, "GET /api/puzzle/[id]/names");

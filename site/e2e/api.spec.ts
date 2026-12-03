@@ -44,10 +44,10 @@ function headerText(headers: Headers): string {
     .join("\n");
 }
 
-/** The player cookie a response set, as "gy_player=<value>", ready to send back. */
+/** The player cookie a response set, as "__Host-gy_player=<value>", ready to send back. */
 function playerCookie(response: Response): string {
-  const header = response.headers.getSetCookie().find((c) => c.startsWith("gy_player="));
-  expect(header, "a gy_player cookie").toBeDefined();
+  const header = response.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_player="));
+  expect(header, "a __Host-gy_player cookie").toBeDefined();
   return header!.split(";")[0];
 }
 
@@ -102,7 +102,9 @@ test.describe("the game API", () => {
     expect(text).not.toMatch(MAP_ID_ANYWHERE);
 
     // The player cookie, as Next.js's cookie store sets it.
-    const setCookie = daily.headers.getSetCookie().find((c) => c.startsWith("gy_player="));
+    const setCookie = daily.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_player="));
+    // The __Host- prefix holds only with Secure, Path=/ and no Domain.
+    expect(setCookie).not.toMatch(/Domain=/i);
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/Secure/i);
     expect(setCookie).toMatch(/SameSite=lax/i);
@@ -216,5 +218,20 @@ test.describe("the game API", () => {
     const bad = await fetch(`${baseURL}/api/daily?date=${twoDaysOn}`);
     expect(bad.status).toBe(400);
     expect((await bad.json()).code).toBe("bad_date");
+  });
+
+  // The map and the names are limited to PUZZLE_FILE_LIMIT.max (src/server/ratelimit.ts, a server-only module) a minute
+  // per address, each on its own; unknown ids count too. This test's address is its own (e2e/fixtures.ts), so it can
+  // spend that budget. The server log gets one not_found line per unknown id and two too_many lines from here.
+  test("a puzzle's map and names: 120 a minute from one address each, the 121st is too_many", async ({ baseURL }) => {
+    const unknown = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    for (const route of ["map", "names"]) {
+      const url = `${baseURL}/api/puzzle/${unknown}/${route}`;
+      const statuses = await Promise.all(Array.from({ length: 120 }, () => fetch(url).then((r) => r.status)));
+      expect(statuses.every((s) => s === 404), `${route}: 120 not_found`).toBe(true);
+      const refused = await fetch(url);
+      expect(refused.status, route).toBe(429);
+      expect((await refused.json()).code).toBe("too_many");
+    }
   });
 });

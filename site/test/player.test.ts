@@ -198,7 +198,9 @@ describe("getOrCreatePlayer, without a database", () => {
     expect(inserts()).toBe(1);
     expect(set).toHaveLength(1);
     const [cookie] = set;
-    expect(cookie.name).toBe("gy_player");
+    // The __Host- prefix: a browser takes the cookie only with Secure, Path=/ and no Domain, from a secure page, so no
+    // other host of the same site and no plain-HTTP answer can plant a cookie of this name.
+    expect(cookie.name).toBe("__Host-gy_player");
     expect(cookie.name).toBe(PLAYER_COOKIE);
     expect(readPlayer(cookie.value, SECRET)).toBe(NEW_ID);
     expect(cookie.options.httpOnly).toBe(true);
@@ -224,7 +226,7 @@ describe("getOrCreatePlayer, without a database", () => {
     });
     const header = response.headers.get("set-cookie") ?? "";
     const [pair, ...attributes] = header.split("; ");
-    expect(pair).toBe(`gy_player=${signPlayer(NEW_ID, SECRET)}`);
+    expect(pair).toBe(`__Host-gy_player=${signPlayer(NEW_ID, SECRET)}`);
     // Next.js adds an Expires date worked out from Max-Age, for browsers that do not know Max-Age (it wins where both
     // are known). It is two years ahead, give or take the second the date is rounded to.
     const expires = attributes.find((a) => a.startsWith("Expires="));
