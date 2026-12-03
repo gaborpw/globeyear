@@ -5,8 +5,8 @@
 //
 // The address comes from DATABASE_URL. Outside CI it defaults to the local database from docker-compose.yml; in CI it
 // must be set, so a missing variable fails there instead of quietly testing something else. It must name a Postgres on
-// this machine (127.0.0.1, localhost or ::1), and leave postgres.js no other host to read: no host or port query
-// parameter, no list of hosts and no #.
+// this machine (127.0.0.1, localhost or ::1), use the postgres: or postgresql: scheme, and leave postgres.js no other
+// host to read: no host or port query parameter, no list of hosts and no #.
 
 /** The local database from docker-compose.yml. Its password is for local use only. */
 export const LOCAL_DATABASE_URL = "postgres://globeyear:globeyear@127.0.0.1:5433/globeyear";
@@ -39,6 +39,12 @@ export function localTarget(env: Record<string, string | undefined>, who: string
     parsed = new URL(url);
   } catch {
     throw new Error(`DATABASE_URL for ${who} is not a valid address`);
+  }
+  // Only Postgres's own schemes. For a scheme URL knows (http:, https: and the like) it ends the host at a backslash,
+  // while postgres.js reads on to the last @: `http://127.0.0.1\@db.example.com/` is 127.0.0.1 to one, a remote host
+  // to the other. postgres: and postgresql: are no special scheme to URL, so it reads the same host postgres.js does.
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+    throw new Error(`DATABASE_URL for ${who} must start with postgres: or postgresql:`);
   }
   for (const name of REDIRECTING_PARAMS) {
     if (parsed.searchParams.has(name)) {

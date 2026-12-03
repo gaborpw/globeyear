@@ -409,6 +409,14 @@ describe("testTarget", () => {
     refusal(`postgres://globeyear:${secret}@127.0.0.1:5433#,192.0.2.10/globeyear`);
   });
 
+  test("a scheme other than postgres: or postgresql: is refused, because URL reads another host than postgres.js", () => {
+    // For http: URL takes the backslash as the end of the host (127.0.0.1); postgres.js reads the host after the @.
+    expect(refusal(`http://127.0.0.1\\@db.example.com/globeyear`)).toContain("postgres:");
+    expect(refusal(`https://globeyear:${secret}@127.0.0.1:5433/globeyear`)).toContain("postgres:");
+    expect(refusal(`mysql://globeyear:${secret}@127.0.0.1:5433/globeyear`)).toContain("postgres:");
+    expect(testTarget({ DATABASE_URL: `postgresql://globeyear:${secret}@127.0.0.1:5433/globeyear` }).where).toBe("127.0.0.1:5433");
+  });
+
   test("a # is refused, because postgres.js reads the host after it while URL reads the one before", () => {
     expect(refusal(`postgres://globeyear:${secret}@127.0.0.1:5433#@192.0.2.10/globeyear`)).toContain("#");
   });

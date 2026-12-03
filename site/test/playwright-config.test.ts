@@ -28,6 +28,8 @@ describe("playwright.config.ts and DATABASE_URL", () => {
     "postgres://user:s3cret-pw@db.example.com:5432/globeyear",
     "postgres://user:s3cret-pw@192.0.2.10:5432/globeyear",
     "postgres://user:s3cret-pw@127.0.0.1:5433/globeyear?host=db.example.com",
+    // URL reads 127.0.0.1 here, postgres.js db.example.com: only postgres: and postgresql: are taken.
+    "http://user:s3cret-pw@127.0.0.1\\@db.example.com/globeyear",
   ];
 
   for (const url of remote) {
