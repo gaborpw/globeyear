@@ -184,32 +184,32 @@ test("the real data/cuts.geojson loads", () => {
 });
 
 describe.skipIf(!hasSources())("cutting a real atom", () => {
-  // A test knife, not a historical line: everything of Poland west of 17 degrees east. It crosses Poland's borders with Germany and Czechia
-  // inside their edges, so both neighbours must get the new points, and the pieces must survive the lattice like any atom.
-  test("Poland cut at 17 E: the parts add up, keep their neighbours, and compile on the lattice", async () => {
+  // A test knife, not a historical line: everything of Lower Silesia west of 16 degrees east. It crosses the province's borders with Germany and
+  // Czechia inside their edges, so both neighbours must get the new points, and the pieces must survive the lattice like any atom.
+  test("Lower Silesia cut at 16 E: the parts add up, keep their neighbours, and compile on the lattice", async () => {
     // Built here without data/cuts.geojson, so the test cuts the atoms as the sources make them whatever the file holds.
     const { admin0, admin1 } = realCollections();
     const built = buildAtoms(admin0, admin1, splitCodes());
     const all = built.atoms;
-    const near = new Set(["A0:POL", "A0:CZE", "A0:SVK", "A0:LTU", "A0:BLR", "A0:UKR", "A1:RUS:RU-KGD"]);
-    const keep = (id: string) => near.has(id) || id.startsWith("A1:DEU:");
+    const near = new Set(["A0:CZE", "A0:SVK", "A1:RUS:RU-KGD"]);
+    const keep = (id: string) => near.has(id) || id.startsWith("A1:DEU:") || id.startsWith("A1:POL:");
     const atoms = all.filter(a => keep(a.id));
     const geo: FeatureCollection = { type: "FeatureCollection", features: built.geo.features.filter(f => keep(String(f.properties?.id))) };
-    const knife = loadCuts(file(cutFeature({ atom: "A0:POL", piece: "west", name: "West Poland" }, square(10, 45, 17, 60))));
+    const knife = loadCuts(file(cutFeature({ atom: "A1:POL:PL-DS", piece: "west", name: "West Lower Silesia" }, square(10, 45, 16, 60))));
     const out = await cutAtoms(atoms, geo, knife);
-    const pol = all.find(a => a.id === "A0:POL")!;
-    const parts = out.atoms.filter(a => a.id === "A0:POL" || a.id === "A0:POL~west");
+    const pol = all.find(a => a.id === "A1:POL:PL-DS")!;
+    const parts = out.atoms.filter(a => a.id === "A1:POL:PL-DS" || a.id === "A1:POL:PL-DS~west");
     expect(parts).toHaveLength(2);
     expect(Math.abs(parts[0].areaKm2 + parts[1].areaKm2 - pol.areaKm2)).toBeLessThan(pol.areaKm2 * 1e-6);
     const ids = out.geo.features.map(f => String(f.properties?.id));
     const pairs = new Set<string>();
     neighbors(topology({ a: out.geo }).objects.a.geometries!).forEach((list, i) => list.forEach(j => pairs.add([ids[i], ids[j]].sort().join(" "))));
-    expect(pairs.has("A0:POL A0:POL~west")).toBe(true);
-    expect(pairs.has("A0:CZE A0:POL~west")).toBe(true); // the knife crosses the Czech border at 17 E
-    expect(pairs.has("A0:CZE A0:POL")).toBe(true);
-    expect([...pairs].some(p => p.includes("A0:POL~west") && p.includes("A1:DEU:"))).toBe(true); // and the German border, west of 17 E
+    expect(pairs.has("A1:POL:PL-DS A1:POL:PL-DS~west")).toBe(true);
+    expect(pairs.has("A0:CZE A1:POL:PL-DS~west")).toBe(true); // the knife crosses the Czech border at 16 E
+    expect(pairs.has("A0:CZE A1:POL:PL-DS")).toBe(true);
+    expect([...pairs].some(p => p.includes("A1:POL:PL-DS~west") && p.includes("A1:DEU:"))).toBe(true); // and the German border, west of 16 E
     const P = (polity: string, atomIds: string[]): Period => ({ polity, name: polity, start: "1880-01-01", end: null, ruler: null, atoms: atomIds, source: "https://a.org", sourceKind: "official", note: "" });
-    const periods = [P("west", ["A0:POL~west"]), P("rest", out.atoms.filter(a => a.id !== "A0:POL~west").map(a => a.id))];
+    const periods = [P("west", ["A1:POL:PL-DS~west"]), P("rest", out.atoms.filter(a => a.id !== "A1:POL:PL-DS~west").map(a => a.id))];
     const layer = await prepare(out.geo, out.atoms, periods, [], 1913, 1913);
     const map = compileMap("m0123456789ab", 1913, layer);
     expect(map.groups.map(g => g.polity).sort()).toEqual(["rest", "west"]);

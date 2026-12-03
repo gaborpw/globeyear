@@ -43,8 +43,8 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
   test("the Baltic states are Soviet until 1991", () => {
     expect(holder(1990, "A0:EST")?.polity).toBe("ussr");
     expect(holder(1991, "A0:EST")?.polity).toBe("estonia");
-    expect(holder(1990, "A0:LTU")?.polity).toBe("ussr");
-    expect(holder(1991, "A0:LTU")?.polity).toBe("lithuania");
+    expect(holder(1990, "A1:LTU:LT-VL")?.polity).toBe("ussr");
+    expect(holder(1991, "A1:LTU:LT-VL")?.polity).toBe("lithuania");
   });
 
   test("Cyprus and Malta leave British rule", () => {
@@ -66,8 +66,8 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
     expect(holder(1991, "A0:SVN")?.polity).toBe("slovenia");
     expect(holder(1991, "A0:BIH")?.polity).toBe("yugoslavia");
     expect(holder(1992, "A0:BIH")?.polity).toBe("bosnia-and-herzegovina");
-    expect(holder(1992, "A0:SRB")?.polity).toBe("serbia-and-montenegro");
-    expect(holder(2006, "A0:SRB")?.polity).toBe("serbia");
+    expect(holder(1992, "A1:SRB:RS-00")?.polity).toBe("serbia-and-montenegro");
+    expect(holder(2006, "A1:SRB:RS-00")?.polity).toBe("serbia");
   });
 
   test("Baikonur goes with Kazakhstan", () => {
@@ -81,8 +81,8 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
     expect(holder(2014, "A1:RUS:UA-43")?.polity).toBe("russia");
     expect(holder(1995, "A1:RUS:RU-MOW")?.polity).toBe("russia");
     expect(holder(2013, "A1:RUS:RU-MOW")?.polity).toBe("russia");
-    expect(holder(2013, "A0:UKR")?.polity).toBe("ukraine");
-    expect(holder(2014, "A0:UKR")?.polity).toBe("ukraine");
+    expect(holder(2013, "A1:UKR:UA-32")?.polity).toBe("ukraine");
+    expect(holder(2014, "A1:UKR:UA-32")?.polity).toBe("ukraine");
   });
 
   test("self-governing parts stay with their state, with no ruler", () => {

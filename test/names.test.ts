@@ -152,9 +152,11 @@ describe.skipIf(!hasSources())("the real names", () => {
 
   test("principal atoms of states that hold territories", () => {
     expect(principal.size).toBeGreaterThan(0);
-    expect(principal.get("denmark")).toBe("A0:DNK");
+    // Denmark and France are split into provinces: Denmark's largest is Midtjylland, not Greenland (a later row of its own); French Guiana is a
+    // department in France's own floor row, so it is the largest atom of France's earliest row.
+    expect(principal.get("denmark")).toBe("A1:DNK:DK-82");
     expect(principal.get("netherlands")).toBe("A0:NLD");
-    expect(principal.get("france")).toBe("A0:FRA");
+    expect(principal.get("france")).toBe("A1:FRA:FR-GF");
     expect(principal.get("china")).toBe("A1:CHN:CN-XJ");
     expect(principal.get("ussr")).toBe("A1:RUS:RU-SA");
     expect(principal.get("egypt")).toBe("A0:EGY");
