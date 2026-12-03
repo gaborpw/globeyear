@@ -69,6 +69,17 @@ describe("loadCuts", () => {
     expect(() => loadCuts(file(cutFeature({}, { type: "Polygon", coordinates: [[[0, 0], [0, 1], [1, 1], [1, 0]]] })))).toThrow(/features\[0\]\.geometry/);
   });
 
+  test("an empty ring is a geometry problem, not a crash", () => {
+    expect(() => loadCuts(file(cutFeature({}, { type: "Polygon", coordinates: [[]] } as Geometry)))).toThrow(/features\[0\]\.geometry/);
+  });
+
+  test("a cut without a note has an empty one", () => {
+    const f = cutFeature();
+    delete (f.properties as Record<string, unknown>).note;
+    expect(loadCuts(file(f))[0].note).toBe("");
+    expect(() => loadCuts(file(cutFeature({ note: 3 })))).toThrow(/features\[0\]\.note/);
+  });
+
   test("refuses one piece id twice", () => {
     expect(() => loadCuts(file(cutFeature(), cutFeature()))).toThrow(/A0:AAA~north.*twice/);
   });
@@ -116,6 +127,31 @@ describe("cutAtoms", () => {
     const pairs = new Set<string>();
     neighbors(topology({ a: out.geo }).objects.a.geometries!).forEach((list, i) => list.forEach(j => pairs.add([ids[i], ids[j]].sort().join(" "))));
     expect([...pairs].sort()).toEqual(["A0:AAA A0:AAA~north", "A0:AAA A0:BBB", "A0:AAA A0:BBB~south", "A0:AAA~north A0:BBB", "A0:BBB A0:BBB~south"]);
+  });
+
+  test("a slanting cut that splits the atom's top edge is accepted, and the parts add up on the same boundary", async () => {
+    // The knife runs from (-5,-5) to (5,15): it crosses AAA's west edge at (0,5) and its north edge at (2.5,10). A great circle along a
+    // parallel bulges towards the pole, so measuring the split top edge against the unsplit one would differ by about 0.14% of the atom.
+    const west: Geometry = { type: "Polygon", coordinates: [[[-5, -5], [-10, -5], [-10, 15], [5, 15], [-5, -5]]] };
+    const out = await cutAtoms(atoms, geo, [cut({}, west)]);
+    expect(out.atoms.map(a => a.id)).toEqual(["A0:AAA", "A0:AAA~north", "A0:BBB"]);
+    const [rest, piece] = out.atoms;
+    expect(piece.areaKm2).toBeGreaterThan(0.05 * atoms[0].areaKm2);
+    expect(piece.areaKm2).toBeLessThan(0.2 * atoms[0].areaKm2);
+    // Every shape's recorded area is its own shape's area, neighbours included.
+    out.geo.features.forEach((f, i) => expect(areaKm2(f.geometry)).toBeCloseTo(out.atoms[i].areaKm2, 6));
+    expect(rest.areaKm2 + piece.areaKm2).toBeGreaterThan(0.99 * atoms[0].areaKm2);
+  });
+
+  test("a neighbour that gets a new border point off a meridian has its area measured again", async () => {
+    // A third square above AAA shares AAA's top edge, which the slanting knife splits at (2.5,10).
+    const g3: FeatureCollection = { type: "FeatureCollection", features: [...geo.features, atomFeature("A0:CCC", square(0, 10, 10, 20))] };
+    const a3: Atom[] = g3.features.map(f => ({ id: f.properties!.id, name: f.properties!.name, parent: f.properties!.parent, areaKm2: areaKm2(f.geometry) }));
+    const knife: Geometry = { type: "Polygon", coordinates: [[[-5, -5], [-10, -5], [-10, 10], [2.5, 10], [-5, -5]]] };
+    const out = await cutAtoms(a3, g3, [cut({}, knife)]);
+    const ccc = out.atoms.find(a => a.id === "A0:CCC")!;
+    const f = out.geo.features.find(x => x.properties?.id === "A0:CCC")!;
+    expect(areaKm2(f.geometry)).toBeCloseTo(ccc.areaKm2, 6);
   });
 
   test("two cuts of one atom give two pieces and the rest", async () => {

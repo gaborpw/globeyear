@@ -33,7 +33,11 @@ export type Cut = {
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const position = z.tuple([z.number().finite().min(-180).max(180), z.number().finite().min(-90).max(90)]);
-const ring = z.array(position).min(4, "a ring needs four points").refine(r => r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1], "a ring is not closed");
+// The closure check reads both ends, so it first makes sure there are ends: a short ring gets the "four points" message, not a crash.
+const ring = z
+  .array(position)
+  .min(4, "a ring needs four points")
+  .refine(r => r.length > 0 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1], "a ring is not closed");
 const geometry = z.union([
   z.object({ type: z.literal("Polygon"), coordinates: z.array(ring).min(1) }).strict(),
   z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(z.array(ring).min(1)).min(1) }).strict(),
@@ -49,7 +53,7 @@ const featureSchema = z
         source: z.string().refine(isCitableUrl, "must be an https URL, not Wikipedia, Wikidata or Wikimedia"),
         licence: z.enum(LICENCES, `must be one of ${LICENCES.join(", ")}`),
         credit: z.string(),
-        note: z.string(),
+        note: z.string().optional(),
       })
       .strict()
       .superRefine((p, ctx) => {
@@ -76,7 +80,7 @@ export function loadCuts(json: unknown): Cut[] {
       return;
     }
     const p = parsed.data.properties;
-    cuts.push({ id: `${p.atom}~${p.piece}`, atom: p.atom, piece: p.piece, name: p.name, source: p.source, licence: p.licence, credit: p.credit.trim() === "" ? null : p.credit, note: p.note, geometry: parsed.data.geometry as Polygon | MultiPolygon });
+    cuts.push({ id: `${p.atom}~${p.piece}`, atom: p.atom, piece: p.piece, name: p.name, source: p.source, licence: p.licence, credit: p.credit.trim() === "" ? null : p.credit, note: p.note ?? "", geometry: parsed.data.geometry as Polygon | MultiPolygon });
   });
   if (problems.length > 0) throw new Error([...new Set(problems)].join("\n"));
   const seen = new Set<string>();
@@ -182,26 +186,31 @@ export async function cutAtoms(atoms: Atom[], geo: FeatureCollection, cuts: Cut[
       outFeatures.push(f);
       continue;
     }
-    const whole: FeatureCollection = { type: "FeatureCollection", features: [{ type: "Feature", properties: { atomId: atom.id }, geometry: f.geometry }] };
-    const total = areaKm2(f.geometry);
-    // Each cut alone first: it must overlap its atom and leave some of it, and the overlaps of all cuts together must not exceed what is cut off.
-    let overlaps = 0;
-    for (const c of own) {
-      const knife: FeatureCollection = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: c.geometry }] };
-      const inside = areaOf(await run({ "atom.json": whole, "knife.json": knife }, "-clip knife target=atom"));
-      if (inside <= 0) throw new Error(`${c.id}: does not overlap ${atom.id}`);
-      if (inside >= total * (1 - AREA_TOLERANCE)) throw new Error(`${c.id}: covers all of ${atom.id}`);
-      overlaps += inside;
-    }
     const knives: FeatureCollection = {
       type: "FeatureCollection",
       features: own.map(c => ({ type: "Feature", properties: { pieceId: c.id }, geometry: c.geometry })),
     };
+    const atomLayer = (g: Feature["geometry"]): FeatureCollection => ({ type: "FeatureCollection", features: [{ type: "Feature", properties: { atomId: atom.id }, geometry: g }] });
     const parts = await run(
-      { "atom.json": whole, "knives.json": knives },
+      { "atom.json": atomLayer(f.geometry), "knives.json": knives },
       `-union target=atom,knives -filter 'atomId !== null' -each 'key = pieceId === null ? atomId : pieceId' -dissolve2 key`,
     );
-    const shapes = new Map(parts.features.map(p => [String(p.properties?.key), p.geometry]));
+    const shapes = new Map(parts.features.map(p => [String(p.properties?.key), p.geometry as Polygon | MultiPolygon]));
+    // d3 measures each edge as a great circle, and splitting an edge that is not a meridian changes the area it encloses. So every area here
+    // is measured on the same boundary: the atom with the points the cuts put on its edges added, which is exactly the outline of its parts.
+    const points = addedOnEdges(f.geometry as Polygon | MultiPolygon, [...shapes.values()]);
+    added.push(...points);
+    const outline = withAdded(f.geometry as Polygon | MultiPolygon, points);
+    const total = areaKm2(outline);
+    // Each cut alone: it must overlap its atom and leave some of it, and the overlaps of all cuts together must not exceed what is cut off.
+    let overlaps = 0;
+    for (const c of own) {
+      const knife: FeatureCollection = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: c.geometry }] };
+      const inside = areaOf(await run({ "atom.json": atomLayer(outline), "knife.json": knife }, "-clip knife target=atom"));
+      if (inside <= 0) throw new Error(`${c.id}: does not overlap ${atom.id}`);
+      if (inside >= total * (1 - AREA_TOLERANCE)) throw new Error(`${c.id}: covers all of ${atom.id}`);
+      overlaps += inside;
+    }
     const rest = shapes.get(atom.id);
     if (!rest) throw new Error(`${own[0].id}: covers all of ${atom.id}`);
     const pieces = [...own].sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -210,7 +219,6 @@ export async function cutAtoms(atoms: Atom[], geo: FeatureCollection, cuts: Cut[
       throw new Error(`${pieces.map(c => c.id).join(" and ")}: cuts of ${atom.id} overlap (${Math.round(overlaps - cutOff)} km2 in more than one)`);
     }
     const restKm2 = areaKm2(rest);
-    added.push(...addedOnEdges(f.geometry as Polygon | MultiPolygon, [...shapes.values()] as Array<Polygon | MultiPolygon>));
     if (Math.abs(restKm2 + cutOff - total) > total * AREA_TOLERANCE) throw new Error(`${atom.id}: its pieces and the rest do not add up to the atom`);
     outAtoms.push({ ...atom, areaKm2: restKm2 });
     outFeatures.push({ type: "Feature", properties: { ...f.properties }, geometry: rest });
@@ -228,7 +236,10 @@ export async function cutAtoms(atoms: Atom[], geo: FeatureCollection, cuts: Cut[
       // every shape only ever reaches a neighbour's edge, cut or not.
       if (f.geometry.type !== "Polygon" && f.geometry.type !== "MultiPolygon") continue;
       const g = withAdded(f.geometry, added);
-      if (JSON.stringify(g) !== JSON.stringify(f.geometry)) outFeatures[i] = { ...f, geometry: g };
+      if (JSON.stringify(g) === JSON.stringify(f.geometry)) continue;
+      // The new point changes the area d3 measures for an edge that is not a meridian, so the record follows its shape.
+      outFeatures[i] = { ...f, geometry: g };
+      outAtoms[i] = { ...outAtoms[i], areaKm2: areaKm2(g) };
     }
   }
   return { atoms: outAtoms, geo: { type: "FeatureCollection", features: outFeatures } };
