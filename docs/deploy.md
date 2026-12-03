@@ -72,8 +72,13 @@ By name only. No value is ever written in the repository, in an issue, in a pull
 | `DATA_RELEASE_TOKEN` | A fine-grained GitHub token (see below), sealed, only while the repository is private | Build |
 | `NEXT_TELEMETRY_DISABLED` | `1`. The Dockerfile sets it too; setting it on the service as well is harmless | Build and start |
 
-Never set on the service: `GLOBEYEAR_DEV_PAGES`. It turns on the development pages (`/dev/globe` and
-`/dev/forwarded`). The only exception is the few minutes of the forwarded-headers measurement in "Step 4 checks".
+Never set on the service:
+
+- `GLOBEYEAR_DEV_PAGES`. It turns on the development pages (`/dev/globe` and `/dev/forwarded`). The only exception
+  is the few minutes of the forwarded-headers measurement in "Step 4 checks".
+- `NODE_ENV`. The Dockerfile sets `NODE_ENV=production`, and a service variable would override it. `test` or
+  `development` would turn the development pages on too (`src/server/devflag.ts`), and `development` would also
+  loosen the Content Security Policy.
 
 Railway sets `PORT` and the `RAILWAY_*` variables itself. Nothing else needs setting.
 
