@@ -15,7 +15,7 @@ import { MAX_PLAY_BYTES, shuffled } from "./compile.ts";
 import { encode, repaired, reshape, simplified } from "./lattice.ts";
 import { realEras, realSnapshot, snapshotSource } from "./real.ts";
 import { MIN_VISIBLE_KM2 } from "./spans.ts";
-import { eraOf } from "./snapshots.ts";
+import { ERAS, eraOf } from "./snapshots.ts";
 import type { Era, Snapshot } from "./snapshots.ts";
 
 /** Shares of the points mapshaper keeps, tried in this order; a snapshot takes the first that fits under MAX_PLAY_BYTES. */
@@ -191,7 +191,7 @@ export async function buildSnapshot(snapshot: Snapshot): Promise<BuiltSnapshot> 
 /** Writes snapshots/<year>.play.json, <year>.reveal.json and index.json under `outDir` from the real files, removing only its own old folder first. */
 export async function buildSnapshots(outDir: string): Promise<{ count: number; largestPlayBytes: number; rows: SnapshotRow[] }> {
   const eras = realEras();
-  const years = Object.values(eras).flat().sort((a, b) => a - b);
+  const years = ERAS.flatMap(era => eras[era].snapshots);
   const dir = join(outDir, "snapshots");
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
@@ -207,11 +207,11 @@ export async function buildSnapshots(outDir: string): Promise<{ count: number; l
     await writeFile(join(dir, `${year}.reveal.json`), JSON.stringify(built.reveal));
     const largest = Math.round(Math.max(0, ...built.leftOutGroups.map(g => g.km2)));
     const coveredLargest = Math.round(Math.max(0, ...built.coveredGroups.map(g => g.km2)));
-    rows.push({ year, era: eraOf(year), features: snapshot.features.length, groups: built.groups, shapes: built.shapes, covered: built.covered, coveredLargestKm2: coveredLargest, leftOut: built.leftOut, leftOutLargestKm2: largest, keptPercent: built.percent, bytes, leftOutGroups: built.leftOutGroups, coveredGroups: built.coveredGroups, partsDropped: built.partsDropped });
+    rows.push({ year, era: eraOf(year, eras), features: snapshot.features.length, groups: built.groups, shapes: built.shapes, covered: built.covered, coveredLargestKm2: coveredLargest, leftOut: built.leftOut, leftOutLargestKm2: largest, keptPercent: built.percent, bytes, leftOutGroups: built.leftOutGroups, coveredGroups: built.coveredGroups, partsDropped: built.partsDropped });
   }
   const index = {
     source: snapshotSource(),
-    eras,
+    eras: Object.fromEntries(ERAS.map(era => [era, eras[era].snapshots])),
     snapshots: rows.map(r => ({ year: r.year, era: r.era, shapes: r.shapes, covered: r.covered, coveredLargestKm2: r.coveredLargestKm2, leftOut: r.leftOut, leftOutLargestKm2: r.leftOutLargestKm2, keptPercent: r.keptPercent })),
   };
   await writeFile(join(dir, "index.json"), JSON.stringify(index));

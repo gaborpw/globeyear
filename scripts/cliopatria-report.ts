@@ -155,7 +155,7 @@ function yesNo(s: ClioSpan): string {
 // The same land measure for historical-basemaps at each of its snapshot years: its named land (it also names peoples and cultural regions)
 // against the land Cliopatria's polities hold in that year.
 const compare: Array<[number, number, number]> = [];
-for (const year of Object.values(realEras()).flat().sort((a, b) => a - b)) {
+for (const year of Object.values(realEras()).flatMap(e => e.snapshots).sort((a, b) => a - b)) {
   const named = new Uint8Array(GRID_W * GRID_H);
   for (const f of realSnapshot(year).features) {
     if (f.name === null) continue;

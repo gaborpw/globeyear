@@ -9,7 +9,7 @@ import type { Period } from "./periods.ts";
 import { loadRegions } from "./regions.ts";
 import type { Region } from "./regions.ts";
 import { loadEras, loadSnapshot, yearFromFilename } from "./snapshots.ts";
-import type { Era, Snapshot } from "./snapshots.ts";
+import type { Eras, Snapshot } from "./snapshots.ts";
 import { loadCliopatria } from "./cliopatria.ts";
 import type { ClioRow } from "./cliopatria.ts";
 import { unzipOnly } from "./unzip.ts";
@@ -97,8 +97,8 @@ export function realSnapshot(year: number): Snapshot {
   return loadSnapshot(json(file), year);
 }
 
-/** data/eras.json, checked for shape: which snapshot years belong to which era. */
-export function realEras(): Record<Era, number[]> {
+/** data/eras.json, checked: each era's first and last year, and which snapshot years belong to it. */
+export function realEras(): Eras {
   return loadEras(json("data/eras.json"));
 }
 
