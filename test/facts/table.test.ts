@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { hasSources, realAtoms, realPeriods, unclaimedIds } from "../../src/real.ts";
 import { holder } from "./helpers.ts";
+import { EARLIEST_YEAR } from "../../src/years.ts";
 
 describe.skipIf(!hasSources())("the periods table", () => {
   const periods = realPeriods();
@@ -24,10 +25,11 @@ describe.skipIf(!hasSources())("the periods table", () => {
     expect(orphans).toEqual([]);
   });
 
-  test("a note mentions the floor only as its leading floor; marker, and floor rows start on 1945-01-01", () => {
+  test("a note mentions the floor only as its leading floor; marker, and floor rows start on 1945-01-01 or, for the earlier rows, 1880-01-01", () => {
     const misplaced = periods.filter((p) => /\bfloor\b/.test(p.note) !== p.note.startsWith("floor;")).map((p) => `${p.polity} ${p.start}`);
     expect(misplaced).toEqual([]);
-    const lateFloors = periods.filter((p) => p.note.startsWith("floor;") && p.start !== "1945-01-01").map((p) => `${p.polity} ${p.start}`);
+    const floorDays = [`${EARLIEST_YEAR}-01-01`, "1945-01-01"];
+    const lateFloors = periods.filter((p) => p.note.startsWith("floor;") && !floorDays.includes(p.start)).map((p) => `${p.polity} ${p.start}`);
     expect(lateFloors).toEqual([]);
   });
 

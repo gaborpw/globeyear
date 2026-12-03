@@ -1,6 +1,28 @@
-// Year bounds for the game: the first year the data covers and the newest full year.
+// Year bounds for the game: the first year the build covers, the earliest year the table may reach, and the newest full year.
+import type { Region } from "./regions.ts";
 
+/**
+ * The first year the build writes maps for. The table is being extended back to 1880 (docs/1880-1944-plan.md), region by region; until all
+ * four regions are in REGIONS_FROM_EARLIEST this stays 1945, so the build never draws a year whose rows are not written yet.
+ */
 export const FIRST_YEAR = 1945;
+
+/** The earliest year the table may reach: no row starts before 1 January of it. */
+export const EARLIEST_YEAR = 1880;
+
+/**
+ * The first year of the 1945 table. Before it the table draws who actually held the land, occupations included; from it, recognised
+ * borders (docs/conventions.md). Land with no recorded state may be listed only before it.
+ */
+export const SEAM_YEAR = 1945;
+
+/** The regions whose rows already reach back to EARLIEST_YEAR, so their coverage gate starts there. Add a region in the change that completes it. */
+export const REGIONS_FROM_EARLIEST: readonly Region[] = [];
+
+/** The first 31 December the coverage gate checks for `region`: EARLIEST_YEAR once the region is listed, FIRST_YEAR until then. */
+export function coverageFrom(region: Region, listed: readonly Region[] = REGIONS_FROM_EARLIEST): number {
+  return listed.includes(region) ? EARLIEST_YEAR : FIRST_YEAR;
+}
 
 /** Newest complete calendar year: the UTC year of `now` minus one. */
 export function lastFullYear(now: Date = new Date()): number {
