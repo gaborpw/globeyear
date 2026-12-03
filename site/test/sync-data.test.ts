@@ -204,6 +204,24 @@ describe("the local way", () => {
     expect(await readFile(join(w.target, "index.json"), "utf8")).toBe("earlier");
   });
 
+  test("refuses an era's map files without the era's index, and leaves the target alone", async () => {
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, { recursive: true });
+    await rm(join(w.distDir, "eras", "medieval", "index.json"));
+    await mkdir(w.target);
+    await writeFile(join(w.target, "index.json"), "earlier");
+
+    await expect(local(w)).rejects.toThrow(/eras\/medieval has map files but no index\.json/);
+    expect(await readFile(join(w.target, "index.json"), "utf8")).toBe("earlier");
+  });
+
+  test("an era folder with nothing in it, or no eras/ at all, is an era the data does not have", async () => {
+    const w = await workspace();
+    await cp(FIXTURE, w.distDir, modernOnly);
+    await mkdir(join(w.distDir, "eras", "medieval", "maps"), { recursive: true });
+    expect(await local(w)).toMatchObject({ maps: 3, eras: {}, files: 7 });
+  });
+
   test("fails when an era's index is not valid", async () => {
     const w = await workspace();
     await cp(FIXTURE, w.distDir, { recursive: true });

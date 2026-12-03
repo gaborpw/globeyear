@@ -131,7 +131,11 @@ async function syncLocal({ distDir, target }: Paths): Promise<Summary> {
     throw e;
   }
   const eras: string[] = [];
-  for (const era of OLDER_ERAS) if (await isFile(join(distDir, "eras", era, "index.json"))) eras.push(era);
+  for (const era of OLDER_ERAS) {
+    if (await isFile(join(distDir, "eras", era, "index.json"))) eras.push(era);
+    // an era's map files with no index are a broken build, refused as the release way refuses them, not left out
+    else if ((await mapFiles(join(distDir, "eras", era, "maps"))).length > 0) throw new Error(`eras/${era} has map files but no index.json`);
+  }
   const counts = await replaceDir(target, async (dir) => {
     await copyIndexAndMaps(distDir, dir);
     for (const era of eras) await copyIndexAndMaps(join(distDir, "eras", era), join(dir, "eras", era));
