@@ -17,10 +17,13 @@ export function yearText(year: number, bc = false): string {
   return bc ? `AD ${year}` : String(year);
 }
 
-/** A span as the reveal writes it: "1990", "1990 to 1991", "202 BC to 198 BC" or "5 BC to AD 3". */
-export function spanText(startYear: number, endYear: number): string {
-  if (startYear === endYear) return yearText(startYear);
-  const bc = startYear < 0 || endYear < 0;
+/**
+ * A span as the reveal writes it: "1990", "1990 to 1991", "202 BC to 198 BC" or "5 BC to AD 3"; with `bc` (an era
+ * that starts BC) an AD span says so too: "AD 23 to AD 29".
+ */
+export function spanText(startYear: number, endYear: number, bc = false): string {
+  if (startYear === endYear) return yearText(startYear, bc);
+  bc ||= startYear < 0 || endYear < 0;
   return `${yearText(startYear, bc)} to ${yearText(endYear, bc)}`;
 }
 

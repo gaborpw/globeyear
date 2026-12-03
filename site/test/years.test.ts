@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ERA_NAMES, ERAS, OLDER_ERAS, isEra } from "../src/game/eras";
+import { ERA_NAMES, ERAS, OLDER_ERAS, dailyPath, isEra, randomPath } from "../src/game/eras";
 import { crossesYearZero, fromSlider, spanText, toSlider, yearText, yearsIn } from "../src/game/years";
 
 // Years before AD 1 are negative and there is no year 0, as the older eras' data counts them (proposal section 3).
@@ -38,6 +38,12 @@ describe("spanText", () => {
     expect(spanText(-202, -198)).toBe("202 BC to 198 BC");
     expect(spanText(-5, 3)).toBe("5 BC to AD 3");
     expect(spanText(-5, -5)).toBe("5 BC");
+  });
+
+  test("in an era that starts BC, an AD span says AD", () => {
+    expect(spanText(23, 29, true)).toBe("AD 23 to AD 29");
+    expect(spanText(23, 23, true)).toBe("AD 23");
+    expect(spanText(-202, -198, true)).toBe("202 BC to 198 BC");
   });
 });
 
@@ -80,5 +86,13 @@ describe("the slider", () => {
     expect(toSlider(1945, modern)).toBe(1945);
     expect(fromSlider(2025, modern)).toBe(2025);
     expect(toSlider(500, { min: 500, max: 1491 })).toBe(500);
+  });
+});
+
+describe("the eras' addresses", () => {
+  test("the modern era keeps / and /random; an older era is under /era/", () => {
+    expect([dailyPath("modern"), randomPath("modern")]).toEqual(["/", "/random"]);
+    expect([dailyPath("medieval"), randomPath("medieval")]).toEqual(["/era/medieval", "/era/medieval/random"]);
+    expect(dailyPath("classical-ancient")).toBe("/era/classical-ancient");
   });
 });

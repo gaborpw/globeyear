@@ -14,6 +14,11 @@
 //   Streak 5 🔥 (best 12)
 //   Played 30 · average 78
 //   https://<site>
+//
+// An older era's texts name the era after "Globeyear" ("Globeyear Medieval #12", "Globeyear Ancient, random year",
+// "Globeyear Medieval stats"), and the page gives the era's own address; the modern era's texts are as above.
+import { ERA_NAMES } from "./eras";
+import type { Era } from "./eras";
 import { squares } from "./score";
 
 const FILLED = "🟫";
@@ -36,15 +41,19 @@ export function scoreBand(score: number): string {
   return "";
 }
 
+/** "Globeyear", or "Globeyear Medieval" for an older era. */
+const titleOf = (era: Era = "modern") => (era === "modern" ? "Globeyear" : `Globeyear ${ERA_NAMES[era]}`);
+
 /**
- * The text Share sends. `number` is the daily's number, or null for a random round; `url` is the site's own address
- * (the page's origin). The squares are `squares(score)` filled out of ten.
+ * The text Share sends. `number` is the daily's number, or null for a random round; `era` is the modern one unless
+ * named; `url` is the address to share (the site's, or an older era's page). The squares are `squares(score)` filled
+ * out of ten.
  */
-export function shareText(r: { number: number | null; distance: number; score: number }, url: string): string {
+export function shareText(r: { number: number | null; distance: number; score: number; era?: Era }, url: string): string {
   const filled = Math.min(10, Math.max(0, squares(r.score)));
   const band = scoreBand(r.score);
   return [
-    r.number === null ? "Globeyear, random year" : `Globeyear #${r.number}`,
+    r.number === null ? `${titleOf(r.era)}, random year` : `${titleOf(r.era)} #${r.number}`,
     offBy(r.distance),
     `${FILLED.repeat(filled)}${EMPTY.repeat(10 - filled)} ${r.score}/100${band === "" ? "" : ` ${band}`}`,
     url,
@@ -52,12 +61,15 @@ export function shareText(r: { number: number | null; distance: number; score: n
 }
 
 /**
- * The text Share stats sends: the current streak (with a fire only while there is one), the best streak, the dailies
- * played and their average (left out while nothing is played), and the site's address.
+ * The text Share stats sends: the era's name when it is an older one, the current streak (with a fire only while there
+ * is one), the best streak, the dailies played and their average (left out while nothing is played), and the address.
  */
-export function statsShareText(s: { current: number; best: number; played: number; average: number | null }, url: string): string {
+export function statsShareText(
+  s: { current: number; best: number; played: number; average: number | null; era?: Era },
+  url: string,
+): string {
   return [
-    "Globeyear stats",
+    `${titleOf(s.era)} stats`,
     `Streak ${s.current}${s.current > 0 ? " 🔥" : ""} (best ${s.best})`,
     `Played ${s.played}${s.average === null ? "" : ` · average ${s.average}`}`,
     url,

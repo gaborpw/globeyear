@@ -2,6 +2,8 @@
 // follows (design section 8 and docs/data-build-rulings.md), in plain words. The facts about the sources are the root
 // README's "Sources and licences"; the links are the ones it gives, and Natural Earth's terms-of-use page (opened on
 // 2 December 2026). The repository is private for now, so nothing here links to it.
+// The older eras' borders come from Cliopatria (CC BY 4.0). Its credit line is CLIOPATRIA_CREDIT in the data build
+// (src/compile-eras.ts at the root of the repository), word for word, as its licence asks; its addresses are links.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageColours } from "@/components/PageColours";
@@ -33,9 +35,16 @@ export default function Credits() {
           built by joining its countries and provinces.
         </li>
         <li>
-          <a href="https://github.com/aourednik/historical-basemaps">historical-basemaps</a>, by A. Ourednik, is
-          licensed under GPL-3.0. It is used only for the eras before 1880, which are not in the game yet: the maps you
-          play today use none of it.
+          Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., &quot;Cliopatria - A
+          geospatial database of world-wide political entities from 3400BCE to 2024CE&quot;, Scientific Data 12, 247,
+          2025, doi:10.1038/s41597-025-04516-9), CC BY 4.0 (
+          <a href="https://creativecommons.org/licenses/by/4.0/">https://creativecommons.org/licenses/by/4.0/</a>),{" "}
+          <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">
+            https://github.com/Seshat-Global-History-Databank/cliopatria
+          </a>
+          . Changed by Globeyear: clipped to Natural Earth&apos;s coastline, simplified, recoloured (colonies in their
+          empire&apos;s colour) and grouped into maps; land with no recorded polity drawn from Natural Earth (public
+          domain).
         </li>
       </ul>
       <p>The border data and the code that builds it will be published under GPL-3.0.</p>
@@ -57,6 +66,10 @@ export default function Credits() {
           satellite states get their own colour.
         </li>
         <li>Names are the common English name of the time, such as Burma, Zaire or Transjordan.</li>
+        <li>
+          Before 1880 the maps show the states Cliopatria records, and land where it records none is drawn plain. A
+          colony takes a lighter tint of its empire&apos;s colour there too.
+        </li>
         <li>
           A change too small to see at globe scale does not make a new puzzle: land under 3,000 square kilometres is
           left out when one year&apos;s map is told from another, so Hong Kong&apos;s return to China in 1997 does not

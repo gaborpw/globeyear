@@ -25,3 +25,13 @@ export function isEra(value: unknown): value is Era {
 export function isOlderEra(value: unknown): value is OlderEra {
   return typeof value === "string" && (OLDER_ERAS as readonly string[]).includes(value);
 }
+
+/** The address of an era's daily: the home page for the modern era, /era/<era> for an older one. */
+export function dailyPath(era: Era): string {
+  return era === "modern" ? "/" : `/era/${era}`;
+}
+
+/** The address of an era's random rounds: /random for the modern era, /era/<era>/random for an older one. */
+export function randomPath(era: Era): string {
+  return era === "modern" ? "/random" : `/era/${era}/random`;
+}

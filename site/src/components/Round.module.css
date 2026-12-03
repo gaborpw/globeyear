@@ -85,6 +85,37 @@
   text-transform: uppercase;
 }
 
+/* The era's name and the round's line under the title, as a button that opens the era picker (Eras.tsx) when the data
+   holds an older era. It looks like the line it replaces, a little lower, so its target (30 px) starts below the tools.
+   Its line takes no width, so a long one ("EARLY MODERN · DAILY #12") runs on under the tools rather than pushing them
+   and squeezing the palette menu. */
+.title p.eraLine {
+  width: 0;
+  margin-top: -2px;
+  white-space: nowrap;
+}
+
+.era {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  margin: 0 0 0 -6px;
+  padding: 0 6px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.era:hover {
+  color: var(--ink);
+}
+
 /* The tools keep to the room the title leaves. Only the palette menu may give way, and only on the narrowest phones
    (320 px), where its words are cut short; the two round buttons stay 44 px. */
 .tools {
@@ -147,6 +178,7 @@
 }
 
 .palette:focus-visible,
+.era:focus-visible,
 .stats:focus-visible,
 .help:focus-visible,
 .title h1 a:focus-visible,
@@ -203,6 +235,12 @@
 .note p {
   margin: 0;
   max-width: 24rem;
+}
+
+a.action {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 
 .action {

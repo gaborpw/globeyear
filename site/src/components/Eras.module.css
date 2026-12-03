@@ -1,0 +1,134 @@
+/* The era picker: a sheet from the bottom of a phone's screen, a card in the middle of a wider one, as How to play
+   (HowToPlay.module.css). The dialog has no padding of its own and the sheet fills it, so a click on the dialog itself
+   is on the backdrop. */
+.dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto auto 0;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgba(40, 32, 24, 0.4);
+}
+
+.sheet {
+  background: var(--card);
+  border-radius: 16px 16px 0 0;
+  padding: 20px 20px calc(16px + env(safe-area-inset-bottom));
+  font: 16px/1.45 system-ui, sans-serif;
+  max-height: 85dvh;
+  overflow-y: auto;
+  box-shadow: 0 -4px 24px rgba(40, 32, 24, 0.18);
+}
+
+.sheet p {
+  margin: 0 0 10px;
+}
+
+.title {
+  font: 600 24px/1.2 Georgia, "Iowan Old Style", "Times New Roman", serif;
+  margin: 0 0 12px;
+}
+
+.list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+/* one era a row: its name and years at the left, its two links at the right; on the narrowest phones they wrap */
+.era {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.name {
+  margin: 0;
+  font: 600 18px/1.25 Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+.years {
+  display: block;
+  color: var(--soft);
+  font: 14px/1.3 system-ui, sans-serif;
+}
+
+.links {
+  display: flex;
+  gap: 8px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--ink);
+  font: 600 15px/1 system-ui, sans-serif;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+/* the page the player is on */
+.link[aria-current="page"] {
+  color: #fff8ec;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.link:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.note {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.close {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  font: 600 16px/1 system-ui, sans-serif;
+  color: #fff8ec;
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 600px) {
+  .dialog {
+    width: min(30rem, calc(100% - 32px));
+    margin: auto;
+  }
+
+  .sheet {
+    border-radius: 16px;
+    padding: 24px 28px;
+  }
+}

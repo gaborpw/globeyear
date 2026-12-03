@@ -85,3 +85,30 @@ describe("statsShareText", () => {
     );
   });
 });
+
+// An older era's share texts name the era (and link to it, as the page passes its address); the modern ones above
+// stay as they were.
+describe("an older era", () => {
+  const eraUrl = "https://globeyear.example/era/medieval";
+
+  test("a daily names its era before the number", () => {
+    expect(shareText({ number: 12, distance: 4, score: 84, era: "medieval" }, eraUrl)).toBe(
+      "Globeyear Medieval #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example/era/medieval",
+    );
+  });
+
+  test("a random round names its era too", () => {
+    expect(shareText({ number: null, distance: 0, score: 100, era: "classical-ancient" }, url).split("\n")[0]).toBe("Globeyear Ancient, random year");
+  });
+
+  test("the modern era named outright reads as before", () => {
+    expect(shareText({ number: 12, distance: 4, score: 84, era: "modern" }, url)).toBe(shareText({ number: 12, distance: 4, score: 84 }, url));
+    expect(statsShareText({ current: 1, best: 1, played: 1, average: 50, era: "modern" }, url).split("\n")[0]).toBe("Globeyear stats");
+  });
+
+  test("the stats name the era", () => {
+    expect(statsShareText({ current: 2, best: 3, played: 4, average: 61, era: "early-modern" }, url)).toBe(
+      "Globeyear Early modern stats\nStreak 2 🔥 (best 3)\nPlayed 4 · average 61\nhttps://globeyear.example",
+    );
+  });
+});

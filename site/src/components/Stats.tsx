@@ -11,6 +11,8 @@
 // The player is the cookie's, so clearing cookies starts the stats again; the sheet says so.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import { ERA_NAMES, dailyPath } from "../game/eras";
+import type { Era } from "../game/eras";
 import { badges, daysToGo, nextMilestone } from "../game/milestones";
 import { statsShareText } from "../game/share";
 import { getStats, localDate } from "../lib/api";
@@ -28,7 +30,7 @@ const FAILED = "Can't load your stats. Check your connection and try again.";
  * The player's stats and how asking for them went. `load` asks again; `reset` forgets the numbers held (and any answer
  * still on its way), for after a guess, so nothing reads a streak from before it.
  */
-export function useStats(): { stats: PlayerStats | null; failed: boolean; load: () => void; reset: () => void } {
+export function useStats(era: Era = "modern"): { stats: PlayerStats | null; failed: boolean; load: () => void; reset: () => void } {
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [failed, setFailed] = useState(false);
   // the number of the latest request: an older answer that comes back after it is dropped
@@ -37,7 +39,7 @@ export function useStats(): { stats: PlayerStats | null; failed: boolean; load: 
   /** Asks for the stats. The answer is shown when it comes, unless a newer request was made meanwhile. */
   const load = useCallback(() => {
     const asked = ++latest.current;
-    void getStats(localDate()).then(
+    void getStats(localDate(), era).then(
       (fresh) => {
         if (asked !== latest.current) return;
         setStats(fresh);
@@ -47,7 +49,7 @@ export function useStats(): { stats: PlayerStats | null; failed: boolean; load: 
         if (asked === latest.current) setFailed(true);
       },
     );
-  }, []);
+  }, [era]);
 
   const reset = useCallback(() => {
     latest.current++;
@@ -66,6 +68,8 @@ type Props = {
   failed: boolean;
   /** Asks for the stats again, from Try again. */
   onRetry: () => void;
+  /** The era whose stats these are: an older one is named over them. */
+  era?: Era;
 };
 
 /** "1 game", "2 games". */
@@ -147,7 +151,7 @@ function Badges({ best, current }: { best: number; current: number }) {
   );
 }
 
-export function Stats({ open, onClose, stats, failed, onRetry }: Props) {
+export function Stats({ open, onClose, stats, failed, onRetry, era = "modern" }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -188,10 +192,13 @@ export function Stats({ open, onClose, stats, failed, onRetry }: Props) {
   } else {
     const { daily } = stats;
     const share = () =>
-      statsShareText({ current: daily.current, best: daily.best, played: daily.played, average: daily.average }, window.location.origin);
+      statsShareText(
+        { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era },
+        window.location.origin + (era === "modern" ? "" : dailyPath(era)),
+      );
     body = (
       <>
-        <h3 className={styles.heading}>Daily puzzle</h3>
+        <h3 className={styles.heading}>{era === "modern" ? "Daily puzzle" : `${ERA_NAMES[era]} daily`}</h3>
         <dl className={styles.tiles}>
           <Tile label="Played" value={daily.played} />
           <Tile label="Average" value={daily.average} />
@@ -216,7 +223,7 @@ export function Stats({ open, onClose, stats, failed, onRetry }: Props) {
     <dialog ref={ref} className={styles.dialog} aria-labelledby="stats-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
       <div ref={sheetRef} className={styles.sheet}>
         <h2 id="stats-title" className={styles.title}>
-          Your stats
+          {era === "modern" ? "Your stats" : `Your stats: ${ERA_NAMES[era]}`}
         </h2>
         {body}
         <p className={styles.kept}>{KEPT_HERE}</p>

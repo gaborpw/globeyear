@@ -80,3 +80,10 @@
 .box[aria-invalid="true"] {
   border-color: #8a1f1f;
 }
+
+/* An era with BC years: the box holds "1000 BC" or "AD 499", so it is wider and its type a little smaller. */
+.wide {
+  width: 7.5ch;
+  min-width: 104px;
+  font-size: 19px;
+}

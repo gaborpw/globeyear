@@ -7,7 +7,10 @@
 // the right, in the room beside the globe. Either way most of the globe stays in view, and it still turns and names
 // countries. "Hide" folds the panel down to its score line, to give the globe back.
 import { useEffect, useRef, useState } from "react";
+import { dailyPath, randomPath } from "../game/eras";
+import type { Era } from "../game/eras";
 import { offBy, shareText } from "../game/share";
+import { spanText, yearText } from "../game/years";
 import type { RoundResult } from "../lib/api";
 import { RevealDaily } from "./RevealDaily";
 import { ShareButton } from "./ShareButton";
@@ -15,6 +18,10 @@ import styles from "./Reveal.module.css";
 
 type Props = {
   result: RoundResult;
+  /** The round's era: the share text names an older one and links to its page. */
+  era: Era;
+  /** True in an era with BC years, where an AD year is written "AD 14". */
+  bc: boolean;
   /** The daily's number, or null for a random round. */
   number: number | null;
   puzzleId: string;
@@ -27,12 +34,7 @@ type Props = {
   focus: boolean;
 };
 
-/** "1990", or "1990 to 1991". */
-function spanOf({ startYear, endYear }: RoundResult["span"]): string {
-  return startYear === endYear ? String(startYear) : `${startYear} to ${endYear}`;
-}
-
-export function Reveal({ result, number, puzzleId, day, streak, onRandom, focus }: Props) {
+export function Reveal({ result, era, bc, number, puzzleId, day, streak, onRandom, focus }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
 
@@ -40,7 +42,11 @@ export function Reveal({ result, number, puzzleId, day, streak, onRandom, focus 
     if (focus) scoreRef.current?.focus();
   }, [focus]);
 
-  const share = () => shareText({ number, distance: result.distance, score: result.score }, window.location.origin);
+  // an older era's share links to its own page (its daily, or its random rounds), the modern one to the site
+  const share = () => {
+    const path = era === "modern" ? "" : number === null ? randomPath(era) : dailyPath(era);
+    return shareText({ number, distance: result.distance, score: result.score, era }, window.location.origin + path);
+  };
 
   // the daily's main action is sharing it; a random round's is the next one
   const primary = number === null ? "random" : "share";
@@ -58,7 +64,7 @@ export function Reveal({ result, number, puzzleId, day, streak, onRandom, focus 
       </div>
       <div id="reveal-body" className={styles.body} hidden={!open}>
         <p className={styles.span}>
-          It was {spanOf(result.span)}. You guessed {result.guess}.
+          It was {spanText(result.span.startYear, result.span.endYear, bc)}. You guessed {yearText(result.guess, bc)}.
         </p>
         {result.clues.length > 0 ? (
           <ul className={styles.clues}>
