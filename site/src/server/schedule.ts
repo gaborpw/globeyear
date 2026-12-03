@@ -9,14 +9,23 @@
 // Cycles are made on the server ahead of time and stored, so the order cannot be worked out from the site's code.
 // ensureSchedule appends whole cycles only, so every call starts a cycle where the previous one ended and the rule
 // above holds across calls; the days past the one asked for are simply scheduled early. A stored day is never changed.
+//
+// Each older era has a schedule of its own (the era_daily table, ensureEraSchedule), made the same way with one more
+// rule, Peter's decision C (docs/older-eras-proposal.md, section 6): two days running are at least ERA_DAY_GAP maps
+// apart in the era's list of spans in time order, across the joins of cycles too, since an older era's neighbouring
+// maps differ by one or two changes and can look nearly the same. Its days are numbered as the modern ones (day 1 is
+// DAILY_EPOCH), and it starts at the first day anyone asks for, less two (spacedCycle, eraStart).
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { desc, sql } from "drizzle-orm";
-import { distinctIds, loadCatalogue } from "./catalogue";
+import { and, desc, eq, sql } from "drizzle-orm";
+import type { OlderEra } from "../game/eras";
+import { yearsIn } from "../game/years";
+import { distinctIds, loadCatalogue, spanFor } from "./catalogue";
 import type { Catalogue, MapEntry } from "./catalogue";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
-import { daily } from "./db/schema";
+import { daily, eraDaily } from "./db/schema";
+import { eraCentre, viewNear } from "./era-view";
 
 /**
  * Numbers in [0, 1) from node:crypto: 48 random bits over 2^48. A double holds 48 bits exactly, so the number is never
@@ -57,18 +66,107 @@ export function buildCycle(ids: string[], rng: () => number, previousLast?: stri
 /**
  * A year inside one of the spans of `entries`, the catalogue entries of one map id. Every year of every span is
  * equally likely, so a map's long span is its answer more often than its short one, in proportion to their years.
- * (The spans of one id never share a year in the catalogue, since a year has one map.) Throws on no entries.
+ * (The spans of one id never share a year in the catalogue, since a year has one map.) A span from BC to AD skips
+ * year 0, which does not exist. Throws on no entries.
  */
 export function pickYear(entries: MapEntry[], rng: () => number): number {
-  const total = entries.reduce((sum, e) => sum + (e.endYear - e.startYear + 1), 0);
+  const total = entries.reduce((sum, e) => sum + yearsIn(e.startYear, e.endYear), 0);
   if (entries.length === 0 || total <= 0) throw new Error("pickYear needs at least one span");
   let index = below(total, rng);
   for (const e of entries) {
-    const years = e.endYear - e.startYear + 1;
-    if (index < years) return e.startYear + index;
+    const years = yearsIn(e.startYear, e.endYear);
+    if (index < years) {
+      const year = e.startYear + index;
+      return e.startYear < 0 && year >= 0 ? year + 1 : year;
+    }
     index -= years;
   }
   throw new Error("unreachable: the index is below the total of the spans");
+}
+
+/** Peter's decision C: two days running of an older era are at least this many maps apart in its list of spans. */
+export const ERA_DAY_GAP = 5;
+
+/**
+ * The gap an era of `n` maps keeps: ERA_DAY_GAP once it has 2 * ERA_DAY_GAP + 2 maps (the real eras have 116 to 151),
+ * else the largest gap its maps can keep day after day, so a small era (a test's, or a cut-down release) still runs.
+ * n maps keep a gap g across the joins of cycles only from n = 2g + 2: with 2g, the two middle maps have one neighbour
+ * each that is far enough, so every cycle would start and end on them and the joins put them side by side.
+ * One map keeps no gap: it is shown every day.
+ */
+export function gapFor(n: number): number {
+  if (n <= 1) return 0;
+  return Math.max(1, Math.min(ERA_DAY_GAP, Math.floor((n - 2) / 2)));
+}
+
+/** How many shuffles spacedCycle tries at each step down before it asks for less. A real era needs one or two. */
+const SPACED_TRIES = 2_000;
+
+/**
+ * One shuffle-and-mend try at a cycle whose neighbours are all `far` from each other, the first from `previousLast`
+ * when there is one: a Fisher-Yates shuffle, then one pass from the front that, wherever a place is too close to the
+ * one before it, swaps in the first later place that is far enough, looking from a random point. Places already passed
+ * are never moved, so when the pass ends every neighbour is far enough. Null when the pass cannot mend the shuffle.
+ */
+function mendedShuffle(n: number, rng: () => number, far: (a: number, b: number) => boolean, previousLast?: number): number[] | null {
+  const cycle = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = below(i + 1, rng);
+    [cycle[i], cycle[j]] = [cycle[j], cycle[i]];
+  }
+  for (let k = 0; k < n; k++) {
+    const before = k === 0 ? previousLast : cycle[k - 1];
+    if (before === undefined || far(before, cycle[k])) continue;
+    const later = n - 1 - k;
+    const from = later > 0 ? below(later, rng) : 0;
+    let mended = false;
+    for (let step = 0; step < later; step++) {
+      const m = k + 1 + ((from + step) % later);
+      if (far(before, cycle[m])) {
+        [cycle[k], cycle[m]] = [cycle[m], cycle[k]];
+        mended = true;
+        break;
+      }
+    }
+    if (!mended) return null;
+  }
+  return cycle;
+}
+
+/**
+ * Every place 0 to n - 1 of an era's list of spans once, in a random order in which two neighbours are at least `gap`
+ * places apart and never `sameMap` (two places showing one world that came back); the first is the same distance from
+ * `previousLast`, the place shown the day before, when there is one.
+ *
+ * It never throws, so a stored schedule can always go on, whatever the data build wrote (a world that comes back, an
+ * era of few maps). When no order keeps `gap` it keeps the largest gap it can, down to none; when even that cannot keep
+ * a different map from yesterday's (A, B, A must start and end on A), it lets that one join repeat. Each step down
+ * gets SPACED_TRIES shuffles (mendedShuffle); a real era keeps its full gap at the first.
+ */
+export function spacedCycle(
+  n: number,
+  rng: () => number,
+  gap: number,
+  previousLast?: number,
+  sameMap: (a: number, b: number) => boolean = (a, b) => a === b,
+): number[] {
+  if (n <= 1) return n === 1 ? [0] : [];
+  const tryAll = (g: number, last: number | undefined, same: (a: number, b: number) => boolean) => {
+    const far = (a: number, b: number) => Math.abs(a - b) >= g && !same(a, b);
+    for (let attempt = 0; attempt < SPACED_TRIES; attempt++) {
+      const cycle = mendedShuffle(n, rng, far, last);
+      if (cycle) return cycle;
+    }
+    return null;
+  };
+  for (const last of [previousLast, undefined]) {
+    for (let g = gap; g >= 0; g--) {
+      const cycle = tryAll(g, last, sameMap);
+      if (cycle) return cycle;
+    }
+  }
+  // only places, with no rule at all: a plain shuffle, which always succeeds
+  return tryAll(0, undefined, () => false)!;
 }
 
 /** Hundredths of a degree in each range: lon -180.00 to 179.99, lat -50.00 to 60.00. */
@@ -105,6 +203,12 @@ export const SCHEDULE_LOCK = 0x5c4ed01e;
  * MAX_SCHEDULE_GAP plus one cycle.
  */
 export const MAX_SCHEDULE_GAP = 366;
+
+/**
+ * The key of the lock ensureEraSchedule holds while it appends to one era's schedule: Postgres's hash of
+ * "schedule:<era>", taken with hashtextextended in the query, as the spread's lock is (src/server/rounds.ts).
+ */
+const eraLockName = (era: OlderEra) => `schedule:${era}`;
 
 /** The last stored day and its map, or undefined when the schedule is empty. */
 async function lastDay(database: Pick<Db, "select">) {
@@ -169,6 +273,137 @@ export async function ensureSchedule(upTo: number, deps: ScheduleDeps = {}): Pro
     // Read committed (Postgres's default, set here so a changed database default cannot undo it): each statement sees
     // what was committed before it began, so the read after the lock sees the days the previous holder of the lock
     // appended. Under repeatable read the transaction's snapshot would be taken before the wait and would miss them.
+    { isolationLevel: "read committed" },
+  );
+}
+
+/**
+ * What ensureEraSchedule works with: the era's catalogue (loaded by the caller), the database, the random numbers and
+ * the data folder its play files are in (for the starting views).
+ */
+export type EraScheduleDeps = { db?: Db; catalogue: Catalogue; rng?: () => number; dataDir?: string };
+
+/** The era's last stored day, its map and year, or undefined when its schedule is empty. */
+async function lastEraDay(database: Pick<Db, "select">, era: OlderEra) {
+  const [last] = await database
+    .select({ number: eraDaily.number, mapId: eraDaily.mapId, year: eraDaily.year })
+    .from(eraDaily)
+    .where(eq(eraDaily.era, era))
+    .orderBy(desc(eraDaily.number))
+    .limit(1);
+  return last;
+}
+
+/**
+ * The first day of an older era's schedule, when the first request for it asks for `upTo`: two days before, or day 1.
+ * A request asks for the server's UTC date or a day either side (src/game/dates.ts), so no later request asks for a day
+ * before this one, and nothing is written for the days before anyone could play the era.
+ */
+export const eraStart = (upTo: number): number => Math.max(1, upTo - 2);
+
+/** The era's first stored day, its map and year, or undefined when its schedule is empty. */
+async function firstEraDay(database: Pick<Db, "select">, era: OlderEra) {
+  const [first] = await database
+    .select({ number: eraDaily.number, mapId: eraDaily.mapId, year: eraDaily.year })
+    .from(eraDaily)
+    .where(eq(eraDaily.era, era))
+    .orderBy(eraDaily.number)
+    .limit(1);
+  return first;
+}
+
+/** Whether the era's schedule has a row for day `number`. */
+async function hasEraDay(database: Pick<Db, "select">, era: OlderEra, number: number): Promise<boolean> {
+  const [row] = await database
+    .select({ number: eraDaily.number })
+    .from(eraDaily)
+    .where(and(eq(eraDaily.era, era), eq(eraDaily.number, number)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * ensureSchedule for an older era: makes sure its schedule (era_daily) has a row for `upTo`. Days after the last
+ * stored one are appended as whole cycles; each cycle is spacedCycle over the era's spans in time order, with gapFor's
+ * gap, its first day far enough from the last stored one. An empty schedule starts at eraStart(upTo). A day before
+ * the first stored one (a request admitted for an earlier date that reached the lock after a later date had started
+ * the schedule) is filled in backwards, from the first stored day down, under the same rules. Each day opens facing
+ * the largest polity of its map, give or take a small offset (src/server/era-view.ts). Stored rows are never changed.
+ * The same refusals and the same safety as ensureSchedule: schedule_too_far more than MAX_SCHEDULE_GAP days from the
+ * stored days, one transaction, and an advisory lock per era, so two requests at once write one after the other.
+ */
+export async function ensureEraSchedule(era: OlderEra, upTo: number, deps: EraScheduleDeps): Promise<void> {
+  if (!Number.isSafeInteger(upTo) || upTo < 1) throw new Error("upTo must be a whole number from 1");
+  if (deps.catalogue.era !== era) throw new Error("the catalogue is not this era's");
+  const spans = [...deps.catalogue.maps].sort((a, b) => a.startYear - b.startYear);
+  if (spans.length === 0) throw new Error("the catalogue has no maps");
+  const database = deps.db ?? defaultDb();
+  const rng = deps.rng ?? secureRandom;
+
+  // Most calls find the day already there; stored days are never removed.
+  if (await hasEraDay(database, era, upTo)) return;
+  const seenFirst = await firstEraDay(database, era);
+  const seenLast = await lastEraDay(database, era);
+  const short = seenLast && seenFirst ? Math.max(upTo - seenLast.number, seenFirst.number - upTo) : 0;
+  if (short > MAX_SCHEDULE_GAP) {
+    throw Object.assign(new Error(`the ${era} schedule is more than ${MAX_SCHEDULE_GAP} days from the day asked for`), {
+      code: "schedule_too_far",
+    });
+  }
+
+  // Each map's centre for its starting view, read before the lock is taken (each play file once per process).
+  const centres = new Map<string, { lon: number; lat: number } | null>();
+  for (const span of spans) if (!centres.has(span.id)) centres.set(span.id, await eraCentre(span.id, era, deps.dataDir));
+
+  const gap = gapFor(spans.length);
+  const sameMap = (a: number, b: number) => spans[a].id === spans[b].id;
+  /** The place of a stored day's span; undefined when the data changed and its span is gone. */
+  const placeOf = (day: { mapId: string; year: number }) => {
+    const at = spanFor(deps.catalogue, day.mapId, day.year);
+    const place = at ? spans.indexOf(at) : -1;
+    return place === -1 ? undefined : place;
+  };
+  const rowFor = (number: number, place: number) => {
+    const span = spans[place];
+    const centre = centres.get(span.id);
+    // a map with no held land (none in the real eras) opens anywhere, as a modern one does
+    const view = centre ? viewNear(centre, rng) : pickView(rng);
+    return { era, number, mapId: span.id, year: pickYear([span], rng), viewLon: view.lon, viewLat: view.lat };
+  };
+
+  await database.transaction(
+    async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${eraLockName(era)}, 0))`);
+      if (await hasEraDay(tx, era, upTo)) return;
+      const first = await firstEraDay(tx, era);
+      const last = await lastEraDay(tx, era);
+
+      if (first && upTo < first.number) {
+        // Backwards from the day before the first stored one: each cycle's first place is far from the day after it.
+        let number = first.number;
+        let after = placeOf(first);
+        while (number > upTo) {
+          const places = spacedCycle(spans.length, rng, gap, after, sameMap);
+          const rows = [];
+          for (const place of places) {
+            if (number <= upTo) break;
+            number -= 1;
+            rows.push(rowFor(number, place));
+            after = place;
+          }
+          await tx.insert(eraDaily).values(rows);
+        }
+        return;
+      }
+
+      let number = last?.number ?? eraStart(upTo) - 1;
+      let previous = last ? placeOf(last) : undefined;
+      while (number < upTo) {
+        const places = spacedCycle(spans.length, rng, gap, previous, sameMap);
+        await tx.insert(eraDaily).values(places.map((place) => rowFor((number += 1), place)));
+        previous = places[places.length - 1];
+      }
+    },
     { isolationLevel: "read committed" },
   );
 }

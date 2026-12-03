@@ -1,0 +1,540 @@
+{
+  "id": "a9d76f97-df0d-45bc-a44d-51bc0542d7cf",
+  "prevId": "ce0e1080-7bca-458d-8521-742cdf950bd5",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.daily": {
+      "name": "daily",
+      "schema": "",
+      "columns": {
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_lon": {
+          "name": "view_lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_lat": {
+          "name": "view_lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_number_check": {
+          "name": "daily_number_check",
+          "value": "\"daily\".\"number\" >= 1"
+        },
+        "daily_map_id_check": {
+          "name": "daily_map_id_check",
+          "value": "\"daily\".\"map_id\" ~ '^m[0-9a-f]{12}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.era_daily": {
+      "name": "era_daily",
+      "schema": "",
+      "columns": {
+        "era": {
+          "name": "era",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_lon": {
+          "name": "view_lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_lat": {
+          "name": "view_lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "era_daily_pkey": {
+          "name": "era_daily_pkey",
+          "columns": [
+            "era",
+            "number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "era_daily_era_check": {
+          "name": "era_daily_era_check",
+          "value": "\"era_daily\".\"era\" in ('classical-ancient', 'medieval', 'early-modern')"
+        },
+        "era_daily_number_check": {
+          "name": "era_daily_number_check",
+          "value": "\"era_daily\".\"number\" >= 1"
+        },
+        "era_daily_year_check": {
+          "name": "era_daily_year_check",
+          "value": "\"era_daily\".\"year\" <> 0"
+        },
+        "era_daily_map_id_check": {
+          "name": "era_daily_map_id_check",
+          "value": "\"era_daily\".\"map_id\" ~ '^m[0-9a-f]{12}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.player": {
+      "name": "player",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.puzzle": {
+      "name": "puzzle",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_lon": {
+          "name": "view_lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "view_lat": {
+          "name": "view_lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "daily_number": {
+          "name": "daily_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "era": {
+          "name": "era",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'modern'"
+        },
+        "era_day": {
+          "name": "era_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "puzzle_era_day_unique": {
+          "name": "puzzle_era_day_unique",
+          "columns": [
+            {
+              "expression": "era",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "era_day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "puzzle_daily_number_unique": {
+          "name": "puzzle_daily_number_unique",
+          "columns": [
+            {
+              "expression": "daily_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"puzzle\".\"kind\" = 'daily'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "puzzle_player_id_idx": {
+          "name": "puzzle_player_id_idx",
+          "columns": [
+            {
+              "expression": "player_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "puzzle_daily_number_daily_number_fk": {
+          "name": "puzzle_daily_number_daily_number_fk",
+          "tableFrom": "puzzle",
+          "tableTo": "daily",
+          "columnsFrom": [
+            "daily_number"
+          ],
+          "columnsTo": [
+            "number"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "puzzle_player_id_player_id_fk": {
+          "name": "puzzle_player_id_player_id_fk",
+          "tableFrom": "puzzle",
+          "tableTo": "player",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "puzzle_era_day_fk": {
+          "name": "puzzle_era_day_fk",
+          "tableFrom": "puzzle",
+          "tableTo": "era_daily",
+          "columnsFrom": [
+            "era",
+            "era_day"
+          ],
+          "columnsTo": [
+            "era",
+            "number"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "puzzle_kind_check": {
+          "name": "puzzle_kind_check",
+          "value": "\"puzzle\".\"kind\" in ('daily', 'random')"
+        },
+        "puzzle_era_check": {
+          "name": "puzzle_era_check",
+          "value": "\"puzzle\".\"era\" in ('modern', 'classical-ancient', 'medieval', 'early-modern')"
+        },
+        "puzzle_daily_shape_check": {
+          "name": "puzzle_daily_shape_check",
+          "value": "\"puzzle\".\"kind\" <> 'daily' or (\"puzzle\".\"player_id\" is null and ((\"puzzle\".\"era\" = 'modern' and \"puzzle\".\"daily_number\" is not null and \"puzzle\".\"era_day\" is null) or (\"puzzle\".\"era\" <> 'modern' and \"puzzle\".\"daily_number\" is null and \"puzzle\".\"era_day\" is not null)))"
+        },
+        "puzzle_random_shape_check": {
+          "name": "puzzle_random_shape_check",
+          "value": "\"puzzle\".\"kind\" <> 'random' or (\"puzzle\".\"daily_number\" is null and \"puzzle\".\"player_id\" is not null)"
+        },
+        "puzzle_era_day_check": {
+          "name": "puzzle_era_day_check",
+          "value": "\"puzzle\".\"era_day\" is null or \"puzzle\".\"kind\" = 'daily'"
+        },
+        "puzzle_map_id_check": {
+          "name": "puzzle_map_id_check",
+          "value": "\"puzzle\".\"map_id\" ~ '^m[0-9a-f]{12}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.result": {
+      "name": "result",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "puzzle_id": {
+          "name": "puzzle_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "guess_year": {
+          "name": "guess_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "distance": {
+          "name": "distance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "score": {
+          "name": "score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "local_date": {
+          "name": "local_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "took_ms": {
+          "name": "took_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "spread_key": {
+          "name": "spread_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "result_puzzle_spread_key_idx": {
+          "name": "result_puzzle_spread_key_idx",
+          "columns": [
+            {
+              "expression": "puzzle_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "spread_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"result\".\"spread_key\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "result_puzzle_id_idx": {
+          "name": "result_puzzle_id_idx",
+          "columns": [
+            {
+              "expression": "puzzle_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "result_player_id_player_id_fk": {
+          "name": "result_player_id_player_id_fk",
+          "tableFrom": "result",
+          "tableTo": "player",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "result_puzzle_id_puzzle_id_fk": {
+          "name": "result_puzzle_id_puzzle_id_fk",
+          "tableFrom": "result",
+          "tableTo": "puzzle",
+          "columnsFrom": [
+            "puzzle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "result_player_puzzle_unique": {
+          "name": "result_player_puzzle_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "player_id",
+            "puzzle_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "result_distance_check": {
+          "name": "result_distance_check",
+          "value": "\"result\".\"distance\" >= 0"
+        },
+        "result_score_check": {
+          "name": "result_score_check",
+          "value": "\"result\".\"score\" between 0 and 100"
+        },
+        "result_took_ms_check": {
+          "name": "result_took_ms_check",
+          "value": "\"result\".\"took_ms\" between 0 and 86400000"
+        },
+        "result_spread_key_check": {
+          "name": "result_spread_key_check",
+          "value": "\"result\".\"spread_key\" is null or \"result\".\"spread_key\" ~ '^[A-Za-z0-9_-]{43}$'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -1,4 +1,4 @@
-// The proxy (Next.js 16's name for middleware): it runs before every page and API answer, and does two things.
+// The proxy (Next.js 16's name for middleware): it runs before every page and API answer, and does three things.
 //
 // 1. The Content Security Policy (src/server/security-headers.ts). A page's policy carries a nonce made fresh here
 //    for each answer. It goes on the request, where Next.js reads it while rendering and puts it on each inline
@@ -14,13 +14,33 @@
 // 2. The development pages (src/app/dev/) answer 404 with the not-found page unless they are switched on
 //    (src/server/devflag.ts). A page under Cache Components sends its prerendered shell, with status 200, before its
 //    own check can run; this answers before the page is touched.
+//
+// 3. An older era's pages (src/app/era/[era]/) answer 404 with the not-found page for a name that is no era, for the
+//    same reason: their own notFound() would come after the shell's status 200.
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isOlderEra } from "./game/eras";
 import { devPagesOn, isDevPage } from "./server/devflag";
 import { contentSecurityPolicy, newNonce } from "./server/security-headers";
 
 /** Whether an address is the game API's, whose JSON answers hold no HTML and so need no nonce. */
 const isApi = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
+
+/**
+ * True for /era/<name> or /era/<name>/random whose name is not an older era's. The name is read decoded, as the route
+ * reads its parameter (so /era/%6dedieval is the medieval era); a malformed escape is no era's name.
+ */
+export function isUnknownEra(pathname: string): boolean {
+  const match = /^\/era\/([^/]+)(?:\/random)?\/?$/.exec(pathname);
+  if (match === null) return false;
+  let name: string;
+  try {
+    name = decodeURIComponent(match[1]);
+  } catch {
+    return true;
+  }
+  return !isOlderEra(name);
+}
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
@@ -32,7 +52,7 @@ export function proxy(request: NextRequest): NextResponse {
   requestHeaders.set("content-security-policy", policy);
 
   const response =
-    isDevPage(pathname) && !devPagesOn()
+    (isDevPage(pathname) && !devPagesOn()) || isUnknownEra(pathname)
       ? NextResponse.rewrite(new URL("/_not-found", request.url), { request: { headers: requestHeaders } })
       : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", policy);

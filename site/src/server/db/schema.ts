@@ -3,11 +3,16 @@
 // This file holds no data and no secret, so it does not import "server-only": Drizzle Kit loads it under plain Node to
 // generate migrations, where that package throws on import. The connection lives in client.ts, which is server only.
 //
-// Every column is required unless it says otherwise; only a puzzle's daily_number and player_id, and a result's
-// spread_key, may be empty.
-// `year` on daily and puzzle is the hidden answer year: it never leaves the server before the guess is stored.
+// Every column is required unless it says otherwise; only a puzzle's daily_number, era_day and player_id, and a
+// result's spread_key, may be empty.
+// `year` on daily, era_daily and puzzle is the hidden answer year: it never leaves the server before the guess is stored.
+//
+// The older eras (migration 0002) were added without changing what the previous version reads or writes: a puzzle's
+// `era` defaults to modern, an older era's schedule is a table of its own (era_daily), and its daily puzzle names its
+// day in `era_day`, never in daily_number, so the modern daily's index and the previous version's queries see only
+// modern dailies. The one change to an existing rule: puzzle_daily_shape_check now also takes an older era's daily.
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, pgTable, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { MAP_ID } from "../catalogue-schema";
 
@@ -38,9 +43,35 @@ export const daily = pgTable(
 );
 
 /**
+ * An older era's daily schedule: day `number` of `era` shows this map, at this year and view, to everyone. Numbered as
+ * the modern days (the epoch day is 1), and started at the first day anyone played the era (src/server/schedule.ts).
+ */
+export const eraDaily = pgTable(
+  "era_daily",
+  {
+    era: text("era", { enum: ["classical-ancient", "medieval", "early-modern"] }).notNull(),
+    number: integer("number").notNull(),
+    mapId: text("map_id").notNull(),
+    year: integer("year").notNull(),
+    viewLon: real("view_lon").notNull(),
+    viewLat: real("view_lat").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "era_daily_pkey", columns: [t.era, t.number] }),
+    // the older eras, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
+    check("era_daily_era_check", sql`${t.era} in ('classical-ancient', 'medieval', 'early-modern')`),
+    check("era_daily_number_check", sql`${t.number} >= 1`),
+    // there is no year 0 (src/game/years.ts)
+    check("era_daily_year_check", sql`${t.year} <> 0`),
+    mapIdCheck("era_daily_map_id_check", t.mapId),
+  ],
+);
+
+/**
  * A round, under the random id the browser asks for. A daily puzzle is shared by everyone: it names its day in the
  * schedule and belongs to no player, so deleting a player never takes it, or anyone else's result, with them. A random
- * puzzle belongs to the player it was made for and names no day.
+ * puzzle belongs to the player it was made for and names no day. `era` is the era it is from: a modern daily names its
+ * day in daily_number (the daily table), an older era's in era_day (that era's rows of era_daily).
  */
 export const puzzle = pgTable(
   "puzzle",
@@ -54,14 +85,26 @@ export const puzzle = pgTable(
     dailyNumber: integer("daily_number").references(() => daily.number),
     playerId: uuid("player_id").references(() => player.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern"] }).notNull().default("modern"),
+    eraDay: integer("era_day"),
   },
   (t) => [
     check("puzzle_kind_check", sql`${t.kind} in ('daily', 'random')`),
-    // Written as "if this kind, then", so a row of any other kind fails only puzzle_kind_check above.
-    check("puzzle_daily_shape_check", sql`${t.kind} <> 'daily' or (${t.dailyNumber} is not null and ${t.playerId} is null)`),
+    // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
+    check("puzzle_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern')`),
+    // Written as "if this kind, then", so a row of any other kind fails only puzzle_kind_check above. A modern daily
+    // names its day in daily_number, an older era's in era_day.
+    check(
+      "puzzle_daily_shape_check",
+      sql`${t.kind} <> 'daily' or (${t.playerId} is null and ((${t.era} = 'modern' and ${t.dailyNumber} is not null and ${t.eraDay} is null) or (${t.era} <> 'modern' and ${t.dailyNumber} is null and ${t.eraDay} is not null)))`,
+    ),
     check("puzzle_random_shape_check", sql`${t.kind} <> 'random' or (${t.dailyNumber} is null and ${t.playerId} is not null)`),
+    check("puzzle_era_day_check", sql`${t.eraDay} is null or ${t.kind} = 'daily'`),
+    foreignKey({ name: "puzzle_era_day_fk", columns: [t.era, t.eraDay], foreignColumns: [eraDaily.era, eraDaily.number] }),
+    // One daily puzzle per era and day; this index also finds it by its day. A row with no era_day is never a duplicate.
+    uniqueIndex("puzzle_era_day_unique").on(t.era, t.eraDay),
     mapIdCheck("puzzle_map_id_check", t.mapId),
-    // One daily puzzle per day; this index also finds it by its day.
+    // One modern daily puzzle per day (an older era's daily has no daily_number); this index also finds it by its day.
     uniqueIndex("puzzle_daily_number_unique").on(t.dailyNumber).where(sql`${t.kind} = 'daily'`),
     // Finds a player's random puzzles when the player is deleted, instead of reading the whole table.
     index("puzzle_player_id_idx").on(t.playerId),

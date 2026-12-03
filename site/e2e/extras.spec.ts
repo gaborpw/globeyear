@@ -251,7 +251,7 @@ test.describe("Share without a share sheet", () => {
     await page.getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     expect((await recorded(page)).shared).toHaveLength(1);
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Globeyear, random year\n/);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Globeyear Modern, random year\n/);
   });
 });
 

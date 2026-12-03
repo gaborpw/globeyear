@@ -4,9 +4,12 @@
 // guess is stored.
 //
 // The rules this module keeps:
-// - Before the guess, a PuzzleView holds the puzzle's id, kind, daily number, the era's range (the same for every
-//   puzzle), and the starting view. Never the map id, the year, the span or the clues. Views are built field by
-//   field, never by passing a row on.
+// - Before the guess, a PuzzleView holds the puzzle's id, kind, era, daily number, the era's range (the same for every
+//   puzzle of the era), the eras the data holds (for the era picker), and the starting view. Never the map id, the
+//   year, the span or the clues. Views are built field by field, never by passing a row on.
+// - Each era is played on its own: the modern one from data/index.json, an older one from data/eras/<era>/ when the
+//   data has it (not_found when it does not). An older era's daily has its own schedule (ensureEraSchedule), its days
+//   numbered as the modern ones, and its score its own pace (src/game/score.ts).
 // - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it. The
 //   guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
 //   second guess, or twenty at once, all answer the first stored result.
@@ -21,15 +24,18 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { acceptsLocalDate, dailyNumber, isLocalDate } from "../game/dates";
+import { ERAS } from "../game/eras";
+import type { Era, OlderEra } from "../game/eras";
 import { distance as distanceOf, score as scoreOf } from "../game/score";
-import { dataDir, distinctIds, hasPlayFile, loadCatalogue, playFile, reveal, spanFor } from "./catalogue";
+import { dataDir, distinctIds, hasPlayFile, loadCatalogue, loadEra, playFile, reveal, spanFor } from "./catalogue";
 import type { Catalogue, MapEntry, Reveal } from "./catalogue";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
-import { daily, puzzle, result } from "./db/schema";
+import { daily, eraDaily, puzzle, result } from "./db/schema";
 import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
-import { ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
+import { eraCentre, viewNear } from "./era-view";
+import { ensureEraSchedule, ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
 import { SPREAD_PER_ADDRESS } from "./spread-count";
 
 /** A stored guess, scored, with the answer: sent only once the guess is stored. */
@@ -41,12 +47,18 @@ export type RoundResult = {
   clues: string[];
 };
 
+/** An era the data holds, with its first and last years: what the era picker offers. */
+export type EraRange = { era: Era; min: number; max: number };
+
 /** A puzzle as the page gets it. Before the guess `result` is null and nothing in it hints at the answer. */
 export type PuzzleView = {
   puzzleId: string;
   kind: "daily" | "random";
+  era: Era;
   number: number | null;
   range: { min: number; max: number };
+  /** Every era the data holds, the modern one first: the page offers the others. */
+  eras: EraRange[];
   view: { lon: number; lat: number };
   result: RoundResult | null;
 };
@@ -56,11 +68,13 @@ export type GuessInput = { puzzleId: string; year: number; tookMs: number; local
 
 /**
  * What the rounds work with; each defaults to the real one: the database, the catalogue and the data folder it came
- * from, the clock, the random numbers, and DAILY_EPOCH. Tests pass their own.
+ * from, the clock, the random numbers, and DAILY_EPOCH. Tests pass their own. `catalogue` is the modern era's; `eras`
+ * gives an older era's (null for one the data lacks), which is otherwise read from the data folder.
  */
 export type RoundDeps = {
   db?: Db;
   catalogue?: Catalogue;
+  eras?: Partial<Record<OlderEra, Catalogue | null>>;
   dataDir?: string;
   now?: () => Date;
   rng?: () => number;
@@ -77,6 +91,35 @@ type PuzzleRow = typeof puzzle.$inferSelect;
 type ResultRow = typeof result.$inferSelect;
 
 const catalogueOf = (deps: RoundDeps): Catalogue => deps.catalogue ?? loadCatalogue(deps.dataDir);
+
+/** The catalogue of `era`, or null when the data does not hold it. */
+function eraCatalogue(era: Era, deps: RoundDeps): Catalogue | null {
+  if (era === "modern") return catalogueOf(deps);
+  const given = deps.eras?.[era];
+  return given !== undefined ? given : loadEra(era, deps.dataDir);
+}
+
+/** The catalogue of a puzzle's era. A puzzle of an era the data no longer holds is retired, as one whose map went is. */
+function catalogueFor(era: Era, deps: RoundDeps): Catalogue {
+  const c = eraCatalogue(era, deps);
+  if (!c) throw new ApiError("puzzle_retired");
+  return c;
+}
+
+/** The catalogue of the era a request asks for: not_found when the data does not hold it. */
+function askedFor(era: Era, deps: RoundDeps): Catalogue {
+  const c = eraCatalogue(era, deps);
+  if (!c) throw new ApiError("not_found");
+  return c;
+}
+
+/** Every era the data holds, with its range, the modern one first. */
+export function erasOf(deps: RoundDeps = {}): EraRange[] {
+  return ERAS.flatMap((era) => {
+    const c = eraCatalogue(era, deps);
+    return c ? [{ era, ...rangeOf(c) }] : [];
+  });
+}
 const dirOf = (deps: RoundDeps): string => deps.dataDir ?? dataDir();
 const databaseOf = (deps: RoundDeps): Db => deps.db ?? defaultDb();
 const nowOf = (deps: RoundDeps): Date => (deps.now ? deps.now() : new Date());
@@ -93,12 +136,17 @@ function pick(n: number, rng: () => number): number {
   return Math.floor(r * n);
 }
 
-function viewOf(row: PuzzleRow, c: Catalogue, stored: RoundResult | null): PuzzleView {
+/** The day a daily puzzle is the daily of, from either schedule; null for a random puzzle. */
+const dayOf = (row: PuzzleRow): number | null => row.dailyNumber ?? row.eraDay;
+
+function viewOf(row: PuzzleRow, deps: RoundDeps, stored: RoundResult | null): PuzzleView {
   return {
     puzzleId: row.id,
     kind: row.kind,
-    number: row.dailyNumber,
-    range: rangeOf(c),
+    era: row.era,
+    number: dayOf(row),
+    range: rangeOf(catalogueFor(row.era, deps)),
+    eras: erasOf(deps),
     view: { lon: row.viewLon, lat: row.viewLat },
     result: stored,
   };
@@ -127,8 +175,8 @@ async function findPuzzle(puzzleId: string, deps: RoundDeps): Promise<PuzzleRow>
  * play file is in the data folder. Either missing means a data update took the puzzle away: puzzle_retired.
  */
 async function liveEntry(row: PuzzleRow, deps: RoundDeps): Promise<MapEntry> {
-  const entry = spanFor(catalogueOf(deps), row.mapId, row.year);
-  if (!entry || !(await hasPlayFile(row.mapId, dirOf(deps)))) throw new ApiError("puzzle_retired");
+  const entry = spanFor(catalogueFor(row.era, deps), row.mapId, row.year);
+  if (!entry || !(await hasPlayFile(row.mapId, dirOf(deps), row.era))) throw new ApiError("puzzle_retired");
   return entry;
 }
 
@@ -156,41 +204,62 @@ export function dayNumber(localDate: string, deps: Pick<RoundDeps, "now" | "epoc
 }
 
 /**
- * The daily puzzle for the player's local date, shared by everyone, with this player's result when they have guessed
- * it. The schedule is filled up to that day first (ensureSchedule), and the day's puzzle is made from its schedule row
- * on the first request: insert ... on conflict do nothing on the one-puzzle-a-day index, then read it, so requests at
- * once all get the same puzzle.
+ * The daily puzzle of `era` (the modern one unless named) for the player's local date, shared by everyone, with this
+ * player's result when they have guessed it. The era's schedule is filled up to that day first (ensureSchedule, or
+ * ensureEraSchedule for an older era), and the day's puzzle is made from its schedule row on the first request:
+ * insert ... on conflict do nothing on the one-puzzle-a-day index, then read it, so requests at once all get the same
+ * puzzle. not_found for an older era the data does not hold.
  */
-export async function getDaily(playerId: string, localDate: string, deps: RoundDeps = {}): Promise<PuzzleView> {
+export async function getDaily(playerId: string, localDate: string, deps: RoundDeps = {}, era: Era = "modern"): Promise<PuzzleView> {
   const n = dayNumber(localDate, deps);
-  const c = catalogueOf(deps);
+  const c = askedFor(era, deps);
   const database = databaseOf(deps);
-  const isDay = and(eq(puzzle.kind, "daily"), eq(puzzle.dailyNumber, n));
+  // A modern daily names its day in daily_number, an older era's in era_day (src/server/db/schema.ts).
+  const isDay =
+    era === "modern"
+      ? and(eq(puzzle.kind, "daily"), eq(puzzle.dailyNumber, n))
+      : and(eq(puzzle.kind, "daily"), eq(puzzle.era, era), eq(puzzle.eraDay, n));
 
   let [row] = await database.select().from(puzzle).where(isDay).limit(1);
   if (!row) {
-    await ensureSchedule(n, { db: database, catalogue: c, rng: deps.rng });
-    const [day] = await database.select().from(daily).where(eq(daily.number, n)).limit(1);
-    if (!day) throw new Error("the schedule has no row for the day it was filled to");
-    await database
-      .insert(puzzle)
-      .values({ kind: "daily", mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, dailyNumber: n })
-      .onConflictDoNothing({ target: puzzle.dailyNumber, where: sql`kind = 'daily'` });
+    if (era === "modern") {
+      await ensureSchedule(n, { db: database, catalogue: c, rng: deps.rng });
+      const [day] = await database.select().from(daily).where(eq(daily.number, n)).limit(1);
+      if (!day) throw new Error("the schedule has no row for the day it was filled to");
+      await database
+        .insert(puzzle)
+        .values({ kind: "daily", mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, dailyNumber: n })
+        .onConflictDoNothing({ target: puzzle.dailyNumber, where: sql`kind = 'daily'` });
+    } else {
+      await ensureEraSchedule(era, n, { db: database, catalogue: c, rng: deps.rng, dataDir: dirOf(deps) });
+      const [day] = await database
+        .select()
+        .from(eraDaily)
+        .where(and(eq(eraDaily.era, era), eq(eraDaily.number, n)))
+        .limit(1);
+      if (!day) throw new Error("the schedule has no row for the day it was filled to");
+      await database
+        .insert(puzzle)
+        .values({ kind: "daily", era, mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, eraDay: n })
+        .onConflictDoNothing({ target: [puzzle.era, puzzle.eraDay] });
+    }
     [row] = await database.select().from(puzzle).where(isDay).limit(1);
     if (!row) throw new Error("the daily puzzle was not stored");
   }
 
   const entry = await liveEntry(row, deps);
   const stored = await storedResult(playerId, row.id, deps);
-  return viewOf(row, c, stored ? resultOf(stored, entry) : null);
+  return viewOf(row, deps, stored ? resultOf(stored, entry) : null);
 }
 
 /**
- * A new random puzzle for the player: a map id picked evenly from the catalogue's distinct ids, a year picked from its
- * spans (pickYear), a starting view (pickView). It records the player it was made for; its id is the key to it.
+ * A new random puzzle of `era` (the modern one unless named) for the player: a map id picked evenly from the era's
+ * distinct ids, a year picked from its spans (pickYear), a starting view (pickView; for an older era, near the largest
+ * polity of its map, src/server/era-view.ts). It records the player it was made for; its id is the key to it.
+ * not_found for an older era the data does not hold.
  */
-export async function newRandom(playerId: string, deps: RoundDeps = {}): Promise<PuzzleView> {
-  const c = catalogueOf(deps);
+export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era = "modern"): Promise<PuzzleView> {
+  const c = askedFor(era, deps);
   const rng = deps.rng ?? secureRandom;
   const ids = distinctIds(c);
   const mapId = ids[pick(ids.length, rng)];
@@ -198,19 +267,20 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}): Promise
     c.maps.filter((m) => m.id === mapId),
     rng,
   );
-  const view = pickView(rng);
+  const centre = era === "modern" ? null : await eraCentre(mapId, era, dirOf(deps));
+  const view = centre ? viewNear(centre, rng) : pickView(rng);
   const [row] = await databaseOf(deps)
     .insert(puzzle)
-    .values({ kind: "random", mapId, year, viewLon: view.lon, viewLat: view.lat, playerId })
+    .values({ kind: "random", era, mapId, year, viewLon: view.lon, viewLat: view.lat, playerId })
     .returning();
-  return viewOf(row, c, null);
+  return viewOf(row, deps, null);
 }
 
 /** The puzzle's play file, exactly as built. Anyone holding the id may have it; no player is needed. */
 export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Buffer> {
   const row = await findPuzzle(puzzleId, deps);
   await liveEntry(row, deps);
-  const bytes = await playFile(row.mapId, dirOf(deps));
+  const bytes = await playFile(row.mapId, dirOf(deps), row.era);
   if (bytes === null) throw new ApiError("puzzle_retired");
   return bytes;
 }
@@ -219,22 +289,26 @@ export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Bu
 export async function getNames(puzzleId: string, deps: RoundDeps = {}): Promise<Reveal> {
   const row = await findPuzzle(puzzleId, deps);
   await liveEntry(row, deps);
-  const file = await reveal(row.mapId, dirOf(deps));
+  const file = await reveal(row.mapId, dirOf(deps), row.era);
   if (file === null) throw new ApiError("puzzle_retired");
   // Field by field, so nothing else the reveal file may hold one day is passed on.
   return { names: file.names.map(({ name, ruler }) => ({ name, ruler })) };
 }
 
 /**
- * A guess body checked: exactly puzzleId (a canonical uuid), year (a whole number in the era's range), tookMs (a whole
- * number of milliseconds from 0 to one day) and localDate, with no other key: anything else is bad_request. A
- * localDate that is not a real date within a day of the server's UTC date is bad_date. Reads no database.
+ * A guess body checked: exactly puzzleId (a canonical uuid), year (a whole number, not 0, in the range of some era the
+ * data holds; guess checks it against the puzzle's own era), tookMs (a whole number of milliseconds from 0 to one day)
+ * and localDate, with no other key: anything else is bad_request. A localDate that is not a real date within a day of
+ * the server's UTC date is bad_date. Reads no database.
  */
-export function parseGuess(body: unknown, deps: Pick<RoundDeps, "catalogue" | "dataDir" | "now"> = {}): GuessInput {
-  const c = catalogueOf(deps);
+export function parseGuess(body: unknown, deps: Pick<RoundDeps, "catalogue" | "eras" | "dataDir" | "now"> = {}): GuessInput {
+  const ranges = erasOf(deps);
   const schema = z.strictObject({
     puzzleId: z.string().regex(PUZZLE_ID),
-    year: z.number().int().min(c.firstYear).max(c.lastYear),
+    year: z
+      .number()
+      .int()
+      .refine((y) => y !== 0 && ranges.some((r) => r.min <= y && y <= r.max)),
     tookMs: z.number().int().min(0).max(MAX_TOOK_MS),
     localDate: z.string(),
   });
@@ -271,10 +345,13 @@ export async function guess(
 ): Promise<RoundResult> {
   parseGuess({ puzzleId, year, tookMs, localDate }, deps);
   const row = await findPuzzle(puzzleId, deps);
-  if (row.kind === "daily" && dayNumber(localDate, deps) !== row.dailyNumber) throw new ApiError("bad_date");
+  if (row.kind === "daily" && dayNumber(localDate, deps) !== dayOf(row)) throw new ApiError("bad_date");
   const entry = await liveEntry(row, deps);
+  // the year must be in the puzzle's own era; parseGuess took any era's
+  const range = rangeOf(catalogueFor(row.era, deps));
+  if (year < range.min || year > range.max) throw new ApiError("bad_request");
   const distance = distanceOf(year, entry);
-  const score = scoreOf(distance, rangeOf(catalogueOf(deps)));
+  const score = scoreOf(distance, range, row.era);
   const values = { playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs };
   const database = databaseOf(deps);
   if (spreadKey !== null && row.kind === "daily") {

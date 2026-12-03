@@ -7,12 +7,16 @@
 // spread's addresses, and the guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as
 // the API requires, with a body even when it has nothing to say (`{}`).
 import type { PlayFile } from "../components/globe/draw";
+import type { Era } from "../game/eras";
 import type { Names } from "../components/globe/labels";
-import type { PuzzleView, RoundResult } from "../server/rounds";
+import type { EraRange, PuzzleView, RoundResult } from "../server/rounds";
 import type { Spread } from "../server/spread";
 import type { Stats } from "../server/stats";
 
-export type { PuzzleView, RoundResult, Spread, Stats };
+export type { EraRange, PuzzleView, RoundResult, Spread, Stats };
+
+/** `&era=<era>` for an older era, nothing for the modern one, whose addresses are as they always were. */
+const eraQuery = (era: Era) => (era === "modern" ? "" : `&era=${encodeURIComponent(era)}`);
 
 /** A call that failed: `code` is the API's error code (`puzzle_retired`, `too_many`, ...), or null for no answer. */
 export class ApiFailure extends Error {
@@ -55,14 +59,14 @@ function post(body: unknown): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-/** GET /api/daily: the day's puzzle for the player's local date, with their result if they have guessed it. */
-export function getDaily(date: string): Promise<PuzzleView> {
-  return call<PuzzleView>(`/api/daily?date=${encodeURIComponent(date)}`);
+/** GET /api/daily: the era's puzzle of the day for the player's local date, with their result if they have guessed it. */
+export function getDaily(date: string, era: Era = "modern"): Promise<PuzzleView> {
+  return call<PuzzleView>(`/api/daily?date=${encodeURIComponent(date)}${eraQuery(era)}`);
 }
 
-/** POST /api/random: a new random puzzle. */
-export function newRandom(): Promise<PuzzleView> {
-  return call<PuzzleView>("/api/random", post({}));
+/** POST /api/random: a new random puzzle of the era. */
+export function newRandom(era: Era = "modern"): Promise<PuzzleView> {
+  return call<PuzzleView>("/api/random", post(era === "modern" ? {} : { era }));
 }
 
 /** The puzzle's map and its names, asked for together, so the globe can show both from its first frame. */
@@ -78,9 +82,9 @@ export function sendGuess(guess: { puzzleId: string; year: number; tookMs: numbe
   return call<RoundResult>("/api/guess", post(guess));
 }
 
-/** GET /api/stats: this browser's player's stats, counted up to the player's local date. */
-export async function getStats(date: string): Promise<Stats> {
-  const stats = await call<Stats>(`/api/stats?date=${encodeURIComponent(date)}`);
+/** GET /api/stats: this browser's player's stats in the era, counted up to the player's local date. */
+export async function getStats(date: string, era: Era = "modern"): Promise<Stats> {
+  const stats = await call<Stats>(`/api/stats?date=${encodeURIComponent(date)}${eraQuery(era)}`);
   // the sheet draws a bar per bucket, so an answer in any other shape is no answer
   if (typeof stats.daily !== "object" || stats.daily === null || typeof stats.random !== "object" || stats.random === null) {
     throw new ApiFailure(null);

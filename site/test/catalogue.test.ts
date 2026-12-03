@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { distinctIds, loadCatalogue, playFile, reveal, spanFor } from "../src/server/catalogue";
+import { availableEras, distinctIds, hasPlayFile, loadCatalogue, loadEra, playFile, reveal, spanFor } from "../src/server/catalogue";
 import type { Catalogue } from "../src/server/catalogue";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/data", import.meta.url));
@@ -185,5 +185,71 @@ describe("reveal", () => {
     await mkdir(join(dir, "maps"));
     await writeFile(join(dir, "maps", `${FIRST}.reveal.json`), JSON.stringify({ names: [{ name: 7, ruler: null }] }));
     await expect(reveal(FIRST, dir)).rejects.toThrow(/names\[0\]\.name/);
+  });
+});
+
+// The older eras: data/eras/<era>/index.json and maps/, in the same formats, when the data has them. The fixture holds
+// the ancient era (12 maps, 60 BC to AD 59, one span across year 0) and the medieval one (3 maps); no early modern.
+describe("the older eras", () => {
+  const ANCIENT = join(FIXTURE, "eras", "classical-ancient");
+  const eraIndex = (era: string, maps = [entry("ma00000000001", -60, -1), entry("ma00000000002", 1, 59)]) => ({
+    era,
+    firstYear: -60,
+    lastYear: 59,
+    source: { repository: "fixture" },
+    credit: "fixture credit",
+    maps,
+  });
+  async function withEra(era: string, index: unknown): Promise<string> {
+    const dir = await withIndex(goodIndex());
+    await mkdir(join(dir, "eras", era), { recursive: true });
+    await writeFile(join(dir, "eras", era, "index.json"), JSON.stringify(index));
+    return dir;
+  }
+
+  test("loadEra reads an era's index, with BC years as negative numbers", () => {
+    const c = loadEra("classical-ancient", FIXTURE)!;
+    expect(c.era).toBe("classical-ancient");
+    expect([c.firstYear, c.lastYear]).toEqual([-60, 59]);
+    expect(c.maps).toHaveLength(12);
+    expect(c.maps[6]).toEqual({ id: "ma00000000007", startYear: -4, endYear: 3, clues: ["Fixture realm 7"] });
+    // the index's source and credit are not part of the catalogue
+    expect(Object.keys(c).sort()).toEqual(["era", "firstYear", "lastYear", "maps"]);
+  });
+
+  test("an era the data does not have is null, and only the eras it has are available", () => {
+    expect(loadEra("early-modern", FIXTURE)).toBeNull();
+    expect(availableEras(FIXTURE)).toEqual(["modern", "classical-ancient", "medieval"]);
+  });
+
+  test("a data folder with no eras/ has only the modern era", async () => {
+    const dir = await withIndex(goodIndex());
+    expect(loadEra("medieval", dir)).toBeNull();
+    expect(availableEras(dir)).toEqual(["modern"]);
+  });
+
+  test("an era's maps are read from its own folder", async () => {
+    const bytes = await playFile("ma00000000001", FIXTURE, "classical-ancient");
+    expect(bytes!.equals(await readFile(join(ANCIENT, "maps", "ma00000000001.play.json")))).toBe(true);
+    expect(await hasPlayFile("ma00000000001", FIXTURE, "classical-ancient")).toBe(true);
+    expect(await hasPlayFile("ma00000000001", FIXTURE)).toBe(false);
+    expect(await hasPlayFile(FIRST, FIXTURE, "classical-ancient")).toBe(false);
+    expect((await reveal("ma00000000001", FIXTURE, "classical-ancient"))!.names[0]).toEqual({ name: "Colonia", ruler: "Fixtureland" });
+  });
+
+  const bad: Array<[string, unknown, RegExp]> = [
+    ["an index naming another era", eraIndex("medieval"), /era/],
+    ["a span starting in year 0", eraIndex("classical-ancient", [entry("ma00000000001", -60, -1), entry("ma00000000002", 0, 59)]), /maps\[1\]\.startYear: there is no year 0/],
+    ["a span ending in year 0", eraIndex("classical-ancient", [entry("ma00000000001", -60, 0)]), /maps\[0\]\.endYear: there is no year 0/],
+    ["a first year of 0", { ...eraIndex("classical-ancient"), firstYear: 0 }, /firstYear: there is no year 0/],
+  ];
+  test.each(bad)("refuses %s", async (_name, index, message) => {
+    const dir = await withEra("classical-ancient", index);
+    expect(() => loadEra("classical-ancient", dir)).toThrow(message);
+  });
+
+  test("the modern index must still say modern", async () => {
+    const dir = await withIndex({ ...goodIndex(), era: "medieval" });
+    expect(() => loadCatalogue(dir)).toThrow(/era/);
   });
 });

@@ -185,7 +185,7 @@ test.describe("the game under the policy", () => {
     // Share writes to the clipboard from a tap: the Permissions-Policy must leave that allowed
     await reveal.getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Globeyear #");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Globeyear Modern #");
 
     await page.getByRole("button", { name: "Stats" }).click();
     const stats = page.getByRole("dialog", { name: "Your stats" });
@@ -216,6 +216,10 @@ test.describe("the game under the policy", () => {
   });
 });
 
+/** Cliopatria's credit, as the data build writes it into dist/eras/CREDITS.md and each era's index.json. */
+const CLIOPATRIA_CREDIT =
+  'Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., "Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE", Scientific Data 12, 247, 2025, doi:10.1038/s41597-025-04516-9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://github.com/Seshat-Global-History-Databank/cliopatria. Changed by Globeyear: clipped to Natural Earth\'s coastline, simplified, recoloured (colonies in their empire\'s colour) and grouped into maps; land with no recorded polity drawn from Natural Earth (public domain).';
+
 test.describe("the fixed pages", () => {
   test("Credits names the sources and their licences, says borders are approximate, gives the rules, and links back to the game", async ({ page }) => {
     const response = await page.goto("/credits");
@@ -226,9 +230,16 @@ test.describe("the fixed pages", () => {
     await expect(main.getByRole("link", { name: "Natural Earth", exact: true })).toHaveAttribute("href", "https://www.naturalearthdata.com/");
     await expect(main.getByRole("link", { name: "terms of use" })).toHaveAttribute("href", "https://www.naturalearthdata.com/about/terms-of-use/");
     await expect(main).toContainText("public domain");
-    await expect(main.getByRole("link", { name: "historical-basemaps" })).toHaveAttribute("href", "https://github.com/aourednik/historical-basemaps");
+    // Cliopatria's credit line, word for word as the data build has it (CLIOPATRIA_CREDIT, src/compile-eras.ts at the
+    // root), with its two addresses as links; historical-basemaps is no longer named
+    await expect(main).toContainText(CLIOPATRIA_CREDIT);
+    await expect(main.getByRole("link", { name: "https://creativecommons.org/licenses/by/4.0/" })).toHaveAttribute("href", "https://creativecommons.org/licenses/by/4.0/");
+    await expect(main.getByRole("link", { name: "https://github.com/Seshat-Global-History-Databank/cliopatria" })).toHaveAttribute(
+      "href",
+      "https://github.com/Seshat-Global-History-Databank/cliopatria",
+    );
+    await expect(main).not.toContainText("historical-basemaps");
     await expect(main).toContainText("GPL-3.0");
-    await expect(main).toContainText("A. Ourednik");
     await expect(main).toContainText("The border data and the code that builds it will be published under GPL-3.0.");
     for (const rule of ["front lines", "occupations", "takes no position", "lighter tint", "own colour", "too small"]) await expect(main).toContainText(rule);
     // no link to the repository: it is private until Peter makes it public

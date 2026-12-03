@@ -18,6 +18,8 @@
 import "server-only";
 import { z } from "zod";
 import { isLocalDate } from "../game/dates";
+import { ERAS } from "../game/eras";
+import type { Era } from "../game/eras";
 import type { CookieJar } from "./player";
 import { getOrCreatePlayer } from "./player";
 import { playerSecret } from "./env";
@@ -25,7 +27,7 @@ import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
 import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
-import { PUZZLE_ID, dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import { PUZZLE_ID, dayNumber, erasOf, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
 import { getSpread } from "./spread";
 import { spreadKey } from "./spread-count";
@@ -73,20 +75,46 @@ function localDateOf(request: Request, deps: ApiDeps): string {
   return date;
 }
 
-/** GET /api/daily?date=YYYY-MM-DD: the daily puzzle for the player's local date, as a PuzzleView. */
+/** The `era` a GET's address or a POST's body may name: one of the four, or none for the modern one. */
+const ERA = z.enum(ERAS);
+
+/**
+ * The one `era` of a GET's address, or "modern" when it names none. Given twice, or not one of the eras, is
+ * bad_request. Reads no database, so it runs before a player is made.
+ */
+function eraOf(request: Request): Era {
+  const given = new URL(request.url).searchParams.getAll("era");
+  if (given.length === 0) return "modern";
+  const era = ERA.safeParse(given[0]);
+  if (given.length > 1 || !era.success) throw new ApiError("bad_request");
+  return era.data;
+}
+
+/** `era` itself when the data holds it, else not_found. Reads no database, so it runs before a player is made. */
+function held(era: Era, deps: ApiDeps): Era {
+  if (!erasOf(deps).some((e) => e.era === era)) throw new ApiError("not_found");
+  return era;
+}
+
+/**
+ * GET /api/daily?date=YYYY-MM-DD[&era=<era>]: the daily puzzle of the era (the modern one unless named) for the
+ * player's local date, as a PuzzleView. not_found for an era the data does not hold.
+ */
 export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     count(deps, "puzzle", "ip", clientIp(request.headers));
     const date = localDateOf(request, deps);
+    const era = held(eraOf(request), deps);
     const { id: me } = await player(deps, "puzzle");
-    return json(await getDaily(me, date, deps));
+    return json(await getDaily(me, date, deps, era));
   } catch (e) {
     return answerError(e, "GET /api/daily");
   }
 }
 
 /**
- * GET /api/stats?date=YYYY-MM-DD: this player's stats (src/server/stats.ts), with today as the player's local date.
+ * GET /api/stats?date=YYYY-MM-DD[&era=<era>]: this player's stats in that era (src/server/stats.ts; the modern one
+ * unless named), with today as the player's local date.
  * The player is the cookie's and nobody else's: nothing in the address names one. Counted with the new puzzles, since
  * with cookies blocked it makes a player row as they do.
  */
@@ -94,8 +122,9 @@ export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Re
   try {
     count(deps, "puzzle", "ip", clientIp(request.headers));
     const date = localDateOf(request, deps);
+    const era = eraOf(request);
     const { id: me } = await player(deps, "puzzle");
-    return json(await getStats(me, date, deps));
+    return json(await getStats(me, date, deps, era));
   } catch (e) {
     return answerError(e, "GET /api/stats");
   }
@@ -118,18 +147,23 @@ export async function spreadGet(request: Request, puzzleId: string, deps: ApiDep
   }
 }
 
-/** POST /api/random, with no body or `{}`: a new random puzzle for this player, as a PuzzleView. */
+/** A random puzzle's body: nothing, or the era (the modern one unless named), and no other key. */
+const RANDOM_BODY = z.strictObject({ era: ERA.optional() });
+
+/**
+ * POST /api/random, with no body, `{}` or `{ "era": "<era>" }`: a new random puzzle of that era (the modern one unless
+ * named) for this player, as a PuzzleView. not_found for an era the data does not hold.
+ */
 export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     checkPost(request);
     count(deps, "puzzle", "ip", clientIp(request.headers));
     const text = await readBody(request);
-    const body = text.trim() === "" ? {} : parseJson(text);
-    if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length > 0) {
-      throw new ApiError("bad_request");
-    }
+    const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
+    if (!body.success) throw new ApiError("bad_request");
+    const era = held(body.data.era ?? "modern", deps);
     const { id: me } = await player(deps, "puzzle");
-    return json(await newRandom(me, deps));
+    return json(await newRandom(me, deps, era));
   } catch (e) {
     return answerError(e, "POST /api/random");
   }

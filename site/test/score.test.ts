@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { distance, score, squares } from "../src/game/score";
+import { ERA_PACE, distance, paceOf, score, squares } from "../src/game/score";
 
 // The three tests from the plan (Task 3), as written there.
 
@@ -48,4 +48,37 @@ test("score refuses a range with no width, a negative one or one that is not a n
 test("a guess that is not a number is never counted as inside the span", () => {
   const d = distance(Number.NaN, { startYear: 1949, endYear: 1953 });
   expect(() => score(d, modern)).toThrow("distance must be a whole number of years, zero or more");
+});
+
+// The older eras (docs/older-eras-proposal.md, sections 3 and 5): years before AD 1 are negative and there is no year
+// 0, and each era's score falls at its own pace, from the density of its maps (Peter's decision B1).
+
+test("distance counts across 1 BC and AD 1 without a year 0", () => {
+  const ad = { startYear: 1, endYear: 5 };
+  expect([-1, -2, -10, 1, 3, 6].map((g) => distance(g, ad))).toEqual([1, 2, 10, 0, 0, 1]);
+  const bc = { startYear: -10, endYear: -1 };
+  expect([1, 2, 10, -11, -5].map((g) => distance(g, bc))).toEqual([1, 2, 10, 1, 0]);
+  const both = { startYear: -5, endYear: 3 };
+  expect([-6, 4, -1, 1].map((g) => distance(g, both))).toEqual([1, 1, 0, 0]);
+  // a guess and a span on the same side of year 0 count as before
+  expect(distance(-300, { startYear: -202, endYear: -198 })).toBe(98);
+});
+
+test("the older eras score at their own pace: 228, 151 and 77 years", () => {
+  expect(ERA_PACE).toEqual({ "classical-ancient": 228, medieval: 151, "early-modern": 77 });
+  const ancient = { min: -1000, max: 499 };
+  const medieval = { min: 500, max: 1491 };
+  const early = { min: 1492, max: 1879 };
+  // the proposal's table, section 5: 5, 25, 50, 100 and 250 years off
+  const off = [5, 25, 50, 100, 250];
+  expect(off.map((d) => score(d, ancient, "classical-ancient"))).toEqual([98, 90, 80, 64, 33]);
+  expect(off.map((d) => score(d, medieval, "medieval"))).toEqual([97, 85, 72, 52, 19]);
+  expect(off.map((d) => score(d, early, "early-modern"))).toEqual([94, 72, 52, 27, 4]);
+  expect(score(0, early, "early-modern")).toBe(100);
+});
+
+test("the modern era keeps its pace of half its width, whether it is named or not", () => {
+  expect([0, 1, 3, 5, 10, 21, 40, 80].map((d) => score(d, modern, "modern"))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
+  expect(paceOf("modern", modern)).toBe(40);
+  expect(paceOf("medieval", modern)).toBe(151);
 });

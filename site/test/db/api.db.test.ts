@@ -115,13 +115,13 @@ describe("before the guess", () => {
       expect(dailyAnswer.status).toBe(200);
       const view: PuzzleView = await dailyAnswer.json();
       expect(view.result).toBeNull();
-      expect(Object.keys(view).sort()).toEqual(["kind", "number", "puzzleId", "range", "result", "view"]);
+      expect(Object.keys(view).sort()).toEqual(["era", "eras", "kind", "number", "puzzleId", "range", "result", "view"]);
       expect(view.range).toEqual({ min: 1945, max: 1960 });
       const text = JSON.stringify(view);
       expect(text).not.toMatch(ANSWER_WORDS);
       expect(text).not.toMatch(MAP_ID_ANYWHERE);
       // JSON.stringify leaves out a key whose value is undefined.
-      expect(yearsIn(JSON.stringify({ ...view, range: undefined }), 1945, 1960)).toEqual([]);
+      expect(yearsIn(JSON.stringify({ ...view, range: undefined, eras: undefined }), 1945, 1960)).toEqual([]);
 
       const mapRequest = get(me, `/api/puzzle/${view.puzzleId}/map`);
       const namesRequest = get(me, `/api/puzzle/${view.puzzleId}/names`);
@@ -148,8 +148,8 @@ describe("before the guess", () => {
       expect(answer.status).toBe(200);
       const view: PuzzleView = await answer.json();
       expect(view).toMatchObject({ kind: "random", number: null, result: null });
-      expect(Object.keys(view).sort()).toEqual(["kind", "number", "puzzleId", "range", "result", "view"]);
-      expect(yearsIn(JSON.stringify({ ...view, range: undefined }), 1945, 1960)).toEqual([]);
+      expect(Object.keys(view).sort()).toEqual(["era", "eras", "kind", "number", "puzzleId", "range", "result", "view"]);
+      expect(yearsIn(JSON.stringify({ ...view, range: undefined, eras: undefined }), 1945, 1960)).toEqual([]);
       expect(JSON.stringify(view)).not.toMatch(ANSWER_WORDS);
       expect(JSON.stringify(view)).not.toMatch(MAP_ID_ANYWHERE);
       expect(headerText(answer.headers)).not.toMatch(MAP_ID_ANYWHERE);

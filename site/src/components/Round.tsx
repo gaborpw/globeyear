@@ -12,14 +12,23 @@
 // The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play. The round
 // holds the stats (useStats): asked for when the sheet opens, after each guess, and when a played daily opens on its
 // reveal, which shows the current streak from them (Task 10b).
+//
+// Each era plays here: `era` is the modern one on / and /random, an older one on /era/<era> (src/app/era/). When the
+// data holds an older era, a Change era button under the title opens the era picker (Eras.tsx), and the line beside it
+// names the page's era with its years ("Medieval (500–1491) · Daily #8"); without one the line is as it always was. The year control, the reveal, the share text and the stats follow the era:
+// BC years in the ancient one, and stats and share text of the era's own.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { randomPath } from "../game/eras";
+import type { Era } from "../game/eras";
 import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
+import { eraTitle, yearText } from "../game/years";
 import { ApiFailure, getDaily, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
 import type { PuzzleView, RoundResult } from "../lib/api";
+import { Eras } from "./Eras";
 import { Globe } from "./Globe";
 import type { PlayFile } from "./globe/draw";
 import type { Names } from "./globe/labels";
@@ -33,15 +42,23 @@ import styles from "./Round.module.css";
 export const CANT_REACH = "Can't reach Globeyear. Check your connection and try again.";
 const RETIRED = "This puzzle was retired.";
 const ENDED = "This daily has ended.";
+const NO_ERA = "This era is not here yet.";
 
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
 
 /** A round once loaded; `day` is the local date a daily was asked for with (the countdown's), null for a random one. */
 type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null };
-type Status = "loading" | "ready" | "retired" | "ended" | "failed";
+type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "failed";
 
-const retiredOrNot = (e: unknown): Status => (e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : "failed");
+const retiredOrNot = (e: unknown): Status =>
+  e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : e instanceof ApiFailure && e.code === "not_found" ? "absent" : "failed";
+
+/** The year the slider starts on: the middle of the range, never year 0, which does not exist. */
+function middleOf(range: { min: number; max: number }): number {
+  const middle = Math.round((range.min + range.max) / 2);
+  return middle === 0 ? 1 : middle;
+}
 
 /**
  * Fits the page to what is visible while iOS's on-screen keyboard is up. Chrome on Android shrinks the page for the
@@ -77,13 +94,14 @@ function useKeyboardFit(): void {
   }, []);
 }
 
-export function Round({ kind }: { kind: "daily" | "random" }) {
+export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?: Era }) {
   const router = useRouter();
   const [palette, setPalette] = usePalette();
   const [seen, markSeen] = useSeenHowToPlay();
   const [helpAsked, setHelpAsked] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const { stats, failed: statsFailed, load: loadStats, reset: resetStats } = useStats();
+  const [erasOpen, setErasOpen] = useState(false);
+  const { stats, failed: statsFailed, load: loadStats, reset: resetStats } = useStats(era);
 
   const [status, setStatus] = useState<Status>("loading");
   const [round, setRound] = useState<Loaded | null>(null);
@@ -120,10 +138,10 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
         // the date the daily is picked by: the reveal counts down to the midnight that ends it, even when the map
         // arrives, or the guess is made, after that midnight
         const day = kind === "daily" ? localDate() : null;
-        const puzzle = day !== null ? await getDaily(day) : await newRandom();
+        const puzzle = day !== null ? await getDaily(day, era) : await newRandom(era);
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
-        const middle = Math.round((puzzle.range.min + puzzle.range.max) / 2);
+        const middle = middleOf(puzzle.range);
         startedAt.current = performance.now();
         setRound({ puzzle, map, names, day });
         setResult(puzzle.result);
@@ -131,16 +149,18 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
         // a played daily opens on its reveal, which shows the streak
         if (puzzle.kind === "daily" && puzzle.result) loadStats();
         setYear(middle);
-        setText(String(middle));
+        setText(yearText(middle, puzzle.range.min < 0));
         setStatus("ready");
       } catch (e) {
-        if (!cancelled) setStatus(retiredOrNot(e));
+        // an older era's not_found is the data lacking the era; anything else not found is a failure, as before
+        const status = retiredOrNot(e);
+        if (!cancelled) setStatus(status === "absent" && era === "modern" ? "failed" : status);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [kind, attempt, loadStats]);
+  }, [kind, era, attempt, loadStats]);
 
   // fresh numbers each time the sheet opens
   useEffect(() => {
@@ -159,8 +179,8 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
 
   const playRandom = useCallback(() => {
     if (kind === "random") reload();
-    else router.push("/random");
-  }, [kind, reload, router]);
+    else router.push(randomPath(era));
+  }, [kind, era, reload, router]);
 
   const range = round?.puzzle.range;
   const onText = (value: string) => {
@@ -172,7 +192,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
   };
   const onYear = (value: number) => {
     setYear(value);
-    setText(String(value));
+    setText(yearText(value, (range?.min ?? 0) < 0));
     setMessage(null);
   };
 
@@ -221,12 +241,20 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     setHelpAsked(false);
   }, [markSeen]);
   const closeStats = useCallback(() => setStatsOpen(false), []);
+  const closeEras = useCallback(() => setErasOpen(false), []);
 
   const tapped = round && picked !== null ? round.names[picked] : null;
   const label = round ? (round.puzzle.number === null ? "Random year" : `Daily #${round.puzzle.number}`) : null;
+  // the era picker is offered once the data is known to hold an older era
+  const eras = round?.puzzle.eras ?? [];
+  const picker = eras.length > 1;
+  // land with no name: nobody's in the modern maps; in an older era's, land where Cliopatria records no state
+  const unnamed = era === "modern" ? "Unclaimed land" : "No state recorded here";
+  // the era's name with its years, "Medieval (500–1491)", once the puzzle has said them
+  const eraName = eraTitle(era, round?.puzzle.range);
 
   return (
-    <main className={styles.round} data-one-screen="">
+    <main className={picker ? `${styles.round} ${styles.withEras}` : styles.round} data-one-screen="">
       <div className={styles.stage}>
         {status === "ready" && round ? (
           <div className={styles.globe}>
@@ -239,7 +267,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
             <h1>
               <Link href="/" prefetch={false}>Globeyear</Link>
             </h1>
-            {label ? <p>{label}</p> : null}
+            {!picker && label ? <p>{era === "modern" ? label : `${eraName} · ${label}`}</p> : null}
           </div>
           <div className={styles.tools}>
             <select
@@ -262,11 +290,23 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
               ?
             </button>
           </div>
+          {picker ? (
+            // Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css).
+            <div className={styles.eraRow}>
+              <button type="button" className={styles.eras} aria-haspopup="dialog" onClick={() => setErasOpen(true)}>
+                Change era
+              </button>
+              <p data-testid="era-line">
+                {/* on a narrow phone the line breaks after the era's name, never inside "Daily #8" */}
+                {eraName} · <span className={styles.keep}>{label}</span>
+              </p>
+            </div>
+          ) : null}
         </header>
 
         {tapped ? (
           <p className={styles.tapped} role="status" data-testid="tapped">
-            <b>{tapped.name ?? "Unclaimed land"}</b>
+            <b>{tapped.name ?? unnamed}</b>
             {tapped.ruler ? <span> ruled by {tapped.ruler}</span> : null}
           </p>
         ) : null}
@@ -282,6 +322,12 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
           <div className={styles.note}>
             <p>{ENDED}</p>
             <button type="button" className={styles.action} onClick={reload}>Play today&apos;s daily</button>
+          </div>
+        ) : null}
+        {status === "absent" ? (
+          <div className={styles.note}>
+            <p>{NO_ERA}</p>
+            <Link href="/" prefetch={false} className={styles.action}>Play today&apos;s daily</Link>
           </div>
         ) : null}
         {status === "retired" ? (
@@ -312,6 +358,9 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
       {status === "ready" && round && result ? (
         <Reveal
           result={result}
+          era={era}
+          range={round.puzzle.range}
+          bc={round.puzzle.range.min < 0}
           number={round.puzzle.number}
           puzzleId={round.puzzle.puzzleId}
           day={round.day}
@@ -321,8 +370,9 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
         />
       ) : null}
 
-      <HowToPlay open={!seen || helpAsked} onClose={closeHelp} />
-      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} />
+      <HowToPlay open={!seen || helpAsked} onClose={closeHelp} olderEras={picker} />
+      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} range={round?.puzzle.range} />
+      {picker ? <Eras open={erasOpen} onClose={closeEras} eras={eras} era={era} kind={kind} /> : null}
     </main>
   );
 }

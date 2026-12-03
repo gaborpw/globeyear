@@ -2,10 +2,12 @@
 //   local (the default): copies them from the repository's own dist/, built by `npm run build` at the root.
 //   release (when DATA_RELEASE is set, like v0.1.0): downloads globeyear-data-<DATA_RELEASE>.tgz from that GitHub
 //   release, checks its SHA-256 against DATA_SHA256 before anything is unpacked, and unpacks it.
-// Either way only index.json and the files maps/<id>.play.json and maps/<id>.reveal.json are taken; anything else is
-// ignored, and an archive entry that is a link, a folder or another special type, or whose path is absolute or holds
-// "..", is refused. The new folder is built beside the target, checked (the index parses and every map in it has both
-// files), and only then swapped in, so data/ is never left half-written and no stale file survives in it.
+// Either way only index.json and the files maps/<id>.play.json and maps/<id>.reveal.json are taken, and for each older
+// era the data has (eras/<era>/index.json, from a data build or release that holds the eras), that index and its
+// eras/<era>/maps/<id>.play.json and .reveal.json; anything else (eras/LICENSE.md and CREDITS.md among it) is
+// ignored. Data without eras/ gives the modern era alone, and the site hides the older ones. Anything else is ignored, and an archive entry that is a link, a folder or another special type, or whose path is absolute or holds
+// "..", is refused. The new folder is built beside the target, checked (each index parses and every map in it has both
+// files, and no era has map files without its index), and only then swapped in, so data/ is never left half-written and no stale file survives in it.
 // The repository is private: a token in DATA_RELEASE_TOKEN (read access to Contents is enough) is sent to GitHub's API
 // host only, over https, and never printed or written. White space at its end is removed; any other character that is
 // not visible ASCII refuses it before any request. Without one, the public download address is used.
@@ -13,11 +15,13 @@
 // our own files with their .ts extension. `npm run data` loads site/.env if there is one; real environment variables win.
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { MAP_ID, parseCatalogue, parseJson } from "../src/server/catalogue-schema.ts";
+import { CATALOGUE_ERAS, MAP_ID, parseCatalogue, parseJson } from "../src/server/catalogue-schema.ts";
+import type { CatalogueEra } from "../src/server/catalogue-schema.ts";
 
 const REPOSITORY = "gaborpw/globeyear";
 const API = "https://api.github.com";
@@ -25,12 +29,20 @@ const API = "https://api.github.com";
 const API_VERSION = "2026-03-10";
 const MISSING_BUILD = "run `npm run build` at the repository root first";
 const MAP_FILE = new RegExp(`^${MAP_ID.source.slice(1, -1)}\\.(play|reveal)\\.json$`);
-/** The real archive unpacks to about 15 MB; anything past this is not one of ours. */
+/**
+ * The real archive (about 37 MB) unpacks to about 136 MB with the older eras, about 15 MB without; anything past this
+ * is not one of ours.
+ */
 const MAX_UNPACKED = 256 * 1024 * 1024;
+/** The older eras, whose files are under eras/<era>/ when the data has them. */
+const OLDER_ERAS = CATALOGUE_ERAS.filter((era): era is Exclude<CatalogueEra, "modern"> => era !== "modern");
+/** Copied as a clone where the disk can (APFS, Btrfs), which takes no room until one copy changes; else a plain copy. */
+const CLONE = constants.COPYFILE_FICLONE;
 
 export type Download = (tag: string, token: string | undefined) => Promise<Buffer>;
 export type Paths = { distDir: string; target: string };
-export type Summary = { source: string; maps: number; files: number };
+/** Where the data came from, the modern maps, the maps of each older era it holds, and every file written. */
+export type Summary = { source: string; maps: number; eras: Partial<Record<CatalogueEra, number>>; files: number };
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const set = (value: string | undefined) => (value === undefined || value === "" ? undefined : value);
@@ -56,7 +68,11 @@ export async function sync(env: Record<string, string | undefined>, paths: Paths
   const files = filesFromArchive(archive);
   const counts = await replaceDir(paths.target, async (dir) => {
     await mkdir(join(dir, "maps"));
-    for (const [name, body] of files) await writeFile(join(dir, ...name.split("/")), body);
+    for (const [name, body] of files) {
+      const path = join(dir, ...name.split("/"));
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, body);
+    }
   });
   return { source: `release ${tag}, SHA-256 checked`, ...counts };
 }
@@ -77,6 +93,35 @@ function tokenFrom(value: string | undefined): string | undefined {
   return token;
 }
 
+/** True when `path` is a regular file (not a link to one); false when there is nothing there. */
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isFile();
+  } catch (e) {
+    if (isMissing(e)) return false;
+    throw e;
+  }
+}
+
+/** The map files in `mapsDir`, by name; none when it is missing. */
+async function mapFiles(mapsDir: string): Promise<string[]> {
+  try {
+    // A Dirent describes the entry itself, so a link is not a file here and is left out.
+    return (await readdir(mapsDir, { withFileTypes: true })).filter((d) => d.isFile() && MAP_FILE.test(d.name)).map((d) => d.name);
+  } catch (e) {
+    if (isMissing(e)) return []; // no maps/ at all: the check names what is missing
+    throw e;
+  }
+}
+
+/** Copies an index.json and the map files beside it from `from` into `to`. */
+async function copyIndexAndMaps(from: string, to: string): Promise<void> {
+  const names = await mapFiles(join(from, "maps"));
+  await mkdir(join(to, "maps"), { recursive: true });
+  await copyFile(join(from, "index.json"), join(to, "index.json"), CLONE);
+  for (const name of names) await copyFile(join(from, "maps", name), join(to, "maps", name), CLONE);
+}
+
 async function syncLocal({ distDir, target }: Paths): Promise<Summary> {
   const index = join(distDir, "index.json");
   try {
@@ -85,18 +130,15 @@ async function syncLocal({ distDir, target }: Paths): Promise<Summary> {
     if (isMissing(e)) throw new Error(MISSING_BUILD);
     throw e;
   }
-  const mapsDir = join(distDir, "maps");
-  let names: string[] = [];
-  try {
-    // A Dirent describes the entry itself, so a link is not a file here and is left out.
-    names = (await readdir(mapsDir, { withFileTypes: true })).filter((d) => d.isFile() && MAP_FILE.test(d.name)).map((d) => d.name);
-  } catch (e) {
-    if (!isMissing(e)) throw e; // no maps/ at all: the check below names what is missing
+  const eras: string[] = [];
+  for (const era of OLDER_ERAS) {
+    if (await isFile(join(distDir, "eras", era, "index.json"))) eras.push(era);
+    // an era's map files with no index are a broken build, refused as the release way refuses them, not left out
+    else if ((await mapFiles(join(distDir, "eras", era, "maps"))).length > 0) throw new Error(`eras/${era} has map files but no index.json`);
   }
   const counts = await replaceDir(target, async (dir) => {
-    await copyFile(index, join(dir, "index.json"));
-    await mkdir(join(dir, "maps"));
-    for (const name of names) await copyFile(join(mapsDir, name), join(dir, "maps", name));
+    await copyIndexAndMaps(distDir, dir);
+    for (const era of eras) await copyIndexAndMaps(join(distDir, "eras", era), join(dir, "eras", era));
   });
   return { source: distDir, ...counts };
 }
@@ -110,7 +152,7 @@ async function syncLocal({ distDir, target }: Paths): Promise<Summary> {
  * and the update still succeeds. The next run picks new random names and leaves that copy alone, and site/.gitignore
  * keeps such folders (`.data-*`) out of git.
  */
-async function replaceDir(target: string, fill: (dir: string) => Promise<void>): Promise<{ maps: number; files: number }> {
+async function replaceDir(target: string, fill: (dir: string) => Promise<void>): Promise<Omit<Summary, "source">> {
   const parent = dirname(target);
   await mkdir(parent, { recursive: true });
   const fresh = await mkdtemp(join(parent, `.${basename(target)}-new-`));
@@ -146,30 +188,50 @@ async function replaceDir(target: string, fill: (dir: string) => Promise<void>):
   }
 }
 
-/** The folder's index.json parses, and every map it names has both its files. */
-async function checkComplete(dir: string): Promise<{ maps: number; files: number }> {
-  const label = "the copied index.json";
-  const catalogue = parseCatalogue(parseJson(await readFile(join(dir, "index.json"), "utf8"), label), label);
-  const ids = [...new Set(catalogue.maps.map((m) => m.id))];
+/**
+ * The folder's index.json, and each older era's under eras/, parses, and every map each names has both its files. An
+ * era folder with no index.json is refused. Counts the distinct maps of each and every file.
+ */
+async function checkComplete(dir: string): Promise<Omit<Summary, "source">> {
   const missing: string[] = [];
-  for (const id of ids) {
-    for (const kind of ["play", "reveal"]) {
-      const name = `${id}.${kind}.json`;
-      const isFile = await lstat(join(dir, "maps", name)).then((s) => s.isFile(), () => false);
-      if (!isFile) missing.push(`maps/${name}`);
+  /** The distinct maps the index in `folder` (relative to `dir`, "" for the modern one) names, each checked for both files. */
+  const check = async (folder: string, era: CatalogueEra): Promise<number> => {
+    const at = (name: string) => (folder === "" ? name : `${folder}/${name}`);
+    const label = `the copied ${at("index.json")}`;
+    const catalogue = parseCatalogue(parseJson(await readFile(join(dir, at("index.json")), "utf8"), label), label, era);
+    const ids = [...new Set(catalogue.maps.map((m) => m.id))];
+    for (const id of ids) {
+      for (const kind of ["play", "reveal"]) {
+        const name = at(`maps/${id}.${kind}.json`);
+        if (!(await isFile(join(dir, name)))) missing.push(name);
+      }
     }
+    return ids.length;
+  };
+
+  const maps = await check("", "modern");
+  let files = 1 + (await readdir(join(dir, "maps"))).length;
+  const eras: Summary["eras"] = {};
+  for (const era of OLDER_ERAS) {
+    const folder = `eras/${era}`;
+    const there = await readdir(join(dir, folder)).then(() => true, (e: unknown) => (isMissing(e) ? false : Promise.reject(e)));
+    if (!there) continue;
+    if (!(await isFile(join(dir, folder, "index.json")))) throw new Error(`${folder} has map files but no index.json`);
+    eras[era] = await check(folder, era);
+    files += 1 + (await readdir(join(dir, folder, "maps")).catch(() => [])).length;
   }
   if (missing.length > 0) {
     const shown = missing.slice(0, 5).join(", ") + (missing.length > 5 ? ` and ${missing.length - 5} more` : "");
-    throw new Error(`the map files are incomplete: index.json names ${shown}, which ${missing.length === 1 ? "is" : "are"} missing`);
+    throw new Error(`the map files are incomplete: the index names ${shown}, which ${missing.length === 1 ? "is" : "are"} missing`);
   }
-  return { maps: ids.length, files: 1 + (await readdir(join(dir, "maps"))).length };
+  return { maps, eras, files };
 }
 
 /**
  * The files to keep from a release archive, by path. Every entry is checked before anything is written: one that is
  * not a regular file, or whose path is absolute or holds "..", refuses the whole archive. Of the rest only index.json
- * and maps/<id>.play.json or .reveal.json are kept.
+ * and maps/<id>.play.json or .reveal.json are kept, and for an older era eras/<era>/index.json and
+ * eras/<era>/maps/<id>.play.json or .reveal.json.
  */
 export function filesFromArchive(tgz: Buffer): Map<string, Buffer> {
   let tar: Buffer;
@@ -185,7 +247,10 @@ export function filesFromArchive(tgz: Buffer): Map<string, Buffer> {
     if (name === "" || /^([/\\]|[A-Za-z]:)/.test(name)) throw new Error(`archive entry ${shown} refused: absolute or empty path`);
     if (name.split(/[/\\]/).includes("..")) throw new Error(`archive entry ${shown} refused: ".." in its path`);
     const parts = name.split("/");
-    const wanted = name === "index.json" || (parts.length === 2 && parts[0] === "maps" && MAP_FILE.test(parts[1]));
+    // an older era's files are the modern ones' under eras/<era>/
+    const own = parts.length >= 3 && parts[0] === "eras" && (OLDER_ERAS as readonly string[]).includes(parts[1]) ? parts.slice(2) : parts;
+    const wanted =
+      (own.length === 1 && own[0] === "index.json") || (own.length === 2 && own[0] === "maps" && MAP_FILE.test(own[1]));
     if (!wanted) continue;
     if (kept.has(name)) throw new Error(`archive entry ${shown} refused: it appears twice`);
     kept.set(name, body);
@@ -305,8 +370,9 @@ export function maskToken(text: string, token: string | undefined): string {
 if (isEntryPoint(import.meta, process.argv[1])) {
   const site = join(import.meta.dirname, "..");
   try {
-    const { source, maps, files } = await sync(process.env, { distDir: join(site, "..", "dist"), target: join(site, "data") });
-    console.log(`data: ${files} files (${maps} maps) from ${source} into ${join(site, "data")}`);
+    const { source, maps, eras, files } = await sync(process.env, { distDir: join(site, "..", "dist"), target: join(site, "data") });
+    const older = Object.entries(eras).map(([era, n]) => `, ${n} ${era}`).join("");
+    console.log(`data: ${files} files (${maps} maps${older}) from ${source} into ${join(site, "data")}`);
   } catch (e) {
     // fetch reports a network failure as "fetch failed" and keeps the reason (DNS, TLS, refused) in `cause`.
     const cause = (e as Error).cause instanceof Error ? ` (${((e as Error).cause as Error).message})` : "";

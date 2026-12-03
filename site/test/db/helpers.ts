@@ -13,6 +13,8 @@
 // (REFERENCES "public"."player"), so a migration applied with another schema on the search_path would still point
 // its foreign keys at `public`.
 import { randomBytes } from "node:crypto";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -22,7 +24,8 @@ import * as schema from "../../src/server/db/schema";
 import { LOCAL_DATABASE_URL, localTarget } from "./target";
 import type { Target } from "./target";
 
-const MIGRATIONS = fileURLToPath(new URL("../../drizzle", import.meta.url));
+/** The committed migrations, applied to every test database unless a test asks for an older set. */
+export const MIGRATIONS = fileURLToPath(new URL("../../drizzle", import.meta.url));
 /** Seconds to wait for Postgres to answer before giving up, so a stopped database fails fast instead of hanging. */
 const CONNECT_TIMEOUT = 5;
 /** Connections per test database; a few, so parallel test files stay well under Postgres's default limit of 100. */
@@ -64,9 +67,10 @@ export async function requireDatabase(): Promise<void> {
 
 /**
  * Runs `fn` with a Drizzle client on a new database holding the migrated tables, then drops that database, whether
- * `fn` returns or throws. Returns what `fn` returns.
+ * `fn` returns or throws. Returns what `fn` returns. `migrations` is the folder of migrations to apply, MIGRATIONS
+ * unless a test wants the tables as an earlier version had them (olderMigrations).
  */
-export async function withDb<T>(fn: (db: Db, name: string) => Promise<T>): Promise<T> {
+export async function withDb<T>(fn: (db: Db, name: string) => Promise<T>, migrations: string = MIGRATIONS): Promise<T> {
   const target = testTarget();
   const name = `globeyear_test_${randomBytes(6).toString("hex")}`;
   const admin = connect(target, { max: 1 });
@@ -81,7 +85,7 @@ export async function withDb<T>(fn: (db: Db, name: string) => Promise<T>): Promi
       const client = connect(target, { database: name, max: POOL_SIZE });
       try {
         const db = drizzle({ client, schema });
-        await migrate(db, { migrationsFolder: MIGRATIONS });
+        await migrate(db, { migrationsFolder: migrations });
         return await fn(db, name);
       } finally {
         await client.end({ timeout: 5 });
@@ -93,4 +97,18 @@ export async function withDb<T>(fn: (db: Db, name: string) => Promise<T>): Promi
   } finally {
     await admin.end({ timeout: 1 });
   }
+}
+
+/**
+ * A folder holding only the first `count` committed migrations, as the site's previous versions had them, made under
+ * `parent`: Drizzle's migrator reads only meta/_journal.json and the SQL files it names.
+ */
+export async function olderMigrations(parent: string, count: number): Promise<string> {
+  const journal = JSON.parse(await readFile(join(MIGRATIONS, "meta", "_journal.json"), "utf8")) as { entries: Array<{ tag: string }> };
+  const folder = join(parent, `migrations-${count}`);
+  await mkdir(join(folder, "meta"), { recursive: true });
+  const entries = journal.entries.slice(0, count);
+  await writeFile(join(folder, "meta", "_journal.json"), JSON.stringify({ ...journal, entries }));
+  for (const { tag } of entries) await copyFile(join(MIGRATIONS, `${tag}.sql`), join(folder, `${tag}.sql`));
+  return folder;
 }
