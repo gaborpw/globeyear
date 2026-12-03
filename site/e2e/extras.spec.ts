@@ -4,9 +4,11 @@
 // (playwright.config.ts starts the production build on the database in DATABASE_URL). Each test is a new browser
 // context, so a new player: today's daily is unplayed for it, and its streak starts at 1.
 //
-// Today's spread counts every player of today's daily in that database, other test runs included, so a test accepts
-// either the spread or "Not enough players yet today". One test stores a result of its own player's directly in the
+// Today's spread counts the counted players of today's daily in that database (src/server/spread-count.ts), other test
+// runs included, so a test accepts either the spread or "Not enough players yet today"; the one that needs the spread
+// stores four counted results of other players first. One test stores a result of its own player's directly in the
 // database, on a day of the month before, so the calendar has a month to move back to.
+import { randomBytes } from "node:crypto";
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import postgres from "postgres";
@@ -141,14 +143,14 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
       // a first day is no milestone
       await expect(reveal.getByText(/^New streak/)).toHaveCount(0);
       if (await reveal.getByText(/^You scored higher/).count()) {
-        const everyone = reveal.getByRole("button", { name: "How everyone did" });
-        await expect(everyone).toHaveAttribute("aria-expanded", "false");
-        await everyone.click();
+        const show = reveal.getByRole("button", { name: "Show how everyone did", exact: true });
+        await expect(show).toHaveAttribute("aria-expanded", "false");
+        await show.click();
         await expect(reveal.getByText(/^Today's average: \d{1,3}$/)).toBeVisible();
         const bars = reveal.getByRole("list", { name: /^Today's scores/ }).getByRole("listitem");
         await expect(bars).toHaveCount(11);
         await expect(bars.nth(Math.round(result.score / 10))).toContainText("yours");
-        await everyone.click();
+        await reveal.getByRole("button", { name: "Hide how everyone did", exact: true }).click();
       }
       expect(await reveal.innerText()).not.toContain("!");
 
@@ -209,6 +211,39 @@ test.describe("Share without a share sheet", () => {
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     expect((await recorded(page)).shared).toHaveLength(1);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Globeyear, random year\n/);
+  });
+});
+
+test.describe("today's spread, open", () => {
+  test.use(pixel7);
+
+  test("its button says what it does: Show how everyone did, then Hide how everyone did", async ({ page }) => {
+    const view = await openRound(page, "/");
+    const today = await pageDate(page);
+    // four other players of today's daily, counted, so the spread is open whatever else the database holds
+    const sql = postgres(process.env.DATABASE_URL || LOCAL_DATABASE_URL, { max: 1, onnotice: () => {} });
+    try {
+      for (const score of [20, 40, 60, 80]) {
+        const [p] = await sql`insert into player default values returning id`;
+        await sql`insert into result (player_id, puzzle_id, guess_year, distance, score, local_date, took_ms, spread_key)
+          values (${p.id}, ${view.puzzleId}, 1990, 10, ${score}, ${today}, 1000, ${randomBytes(32).toString("base64url")})`;
+      }
+    } finally {
+      await sql.end();
+    }
+    await guess(page, "1990");
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await expect(reveal.getByText(/^You scored higher than \d{1,3}% of today's players$/)).toBeVisible();
+    const show = reveal.getByRole("button", { name: "Show how everyone did", exact: true });
+    await expect(show).toHaveAttribute("aria-expanded", "false");
+    await expect(reveal.getByText(/^Today's average/)).toBeHidden();
+    await show.click();
+    const hide = reveal.getByRole("button", { name: "Hide how everyone did", exact: true });
+    await expect(hide).toHaveAttribute("aria-expanded", "true");
+    await expect(reveal.getByText(/^Today's average: \d{1,3}$/)).toBeVisible();
+    await hide.click();
+    await expect(show).toHaveAttribute("aria-expanded", "false");
+    await expect(reveal.getByText(/^Today's average/)).toBeHidden();
   });
 });
 

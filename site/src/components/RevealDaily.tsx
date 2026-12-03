@@ -1,6 +1,6 @@
 "use client";
 // What the reveal adds after a daily (Task 10b): when the next puzzle comes, the streak to keep, a new streak
-// milestone, and today's spread: how many of today's players the player beat, and behind "How everyone did", today's
+// milestone, and today's spread: how many of today's players the player beat, and behind "Show how everyone did", today's
 // average and a small bar for each number of squares.
 //
 // The spread is asked for here, and this part is only drawn once the guess is stored (the reveal exists only with a
@@ -56,7 +56,7 @@ function TodaySpread({ spread, score }: { spread: Spread; score: number }) {
     <div className={styles.today}>
       <p className={styles.beaten}>You scored higher than {spread.beaten}% of today&apos;s players</p>
       <button type="button" className={styles.everyone} aria-expanded={open} aria-controls="reveal-everyone" onClick={() => setOpen((o) => !o)}>
-        How everyone did
+        {open ? "Hide how everyone did" : "Show how everyone did"}
       </button>
       <div id="reveal-everyone" hidden={!open}>
         <p className={styles.average}>Today&apos;s average: {spread.average}</p>

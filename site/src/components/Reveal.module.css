@@ -124,7 +124,7 @@
 }
 
 /* After a daily (RevealDaily.tsx): the countdown and the streak in small type, a new milestone in the accent, and
-   today's spread, whose average and bars stay folded behind "How everyone did" so the panel keeps its height. */
+   today's spread, whose average and bars stay folded behind "Show how everyone did" so the panel keeps its height. */
 .milestone {
   margin: 8px 0 0;
   color: var(--accent);

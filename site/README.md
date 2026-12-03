@@ -108,7 +108,7 @@ streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month cale
 is kept on this browser: the player is the cookie's. What the number box takes is checked by `parseYear`
 (`src/game/yearInput.ts`) before anything is sent. After a daily the reveal also counts down to the player's own
 midnight (`src/game/countdown.ts`), says what keeps the streak, names a streak milestone just reached, and shows
-today's spread (`RevealDaily.tsx`), the average and bars folded behind "How everyone did" so the panel keeps its
+today's spread (`RevealDaily.tsx`), the average and bars folded behind "Show how everyone did" so the panel keeps its
 height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
 device's share sheet where there is one, and copies them where there is not or it fails (`src/lib/share.ts`).
 
