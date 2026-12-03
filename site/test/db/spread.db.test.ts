@@ -2,10 +2,11 @@
 // a daily's players scored, by squares, their average, and the share of the other players the asking player beat.
 // Each test has a database of its own (test/db/helpers.ts), a fixed clock and the fixture catalogue (1945 to 1960).
 // Needs Postgres: `docker compose up -d --wait` in site/.
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
-import { spreadGet, statsGet } from "../../src/server/api";
+import { dailyGet, guessPost, spreadGet, statsGet } from "../../src/server/api";
 import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
@@ -14,7 +15,7 @@ import { ApiError } from "../../src/server/errors";
 import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
 import type { RoundDeps } from "../../src/server/rounds";
-import { MIN_PLAYERS, getSpread } from "../../src/server/spread";
+import { MIN_PLAYERS, SPREAD_PER_ADDRESS, getSpread } from "../../src/server/spread";
 import type { Spread } from "../../src/server/spread";
 import { cookieJar } from "../cookie-jar";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, headerText, yearsIn } from "../leaks";
@@ -58,10 +59,15 @@ async function dailyPuzzle(db: Db, n: number): Promise<string> {
   return row.id;
 }
 
-/** Stores a result of `score` on `puzzleId` for `who`, or for a new player; returns the player. */
-async function store(db: Db, puzzleId: string, score: number, who?: string): Promise<string> {
+/**
+ * Stores a result of `score` on `puzzleId` for `who`, or for a new player; returns the player. Counted in the spread
+ * unless `counted` is false: a counted result carries a spread key (as one from a browser that sent its cookie back
+ * does), here a random one of its own, so the cap per address never comes into these tests.
+ */
+async function store(db: Db, puzzleId: string, score: number, who?: string, counted = true): Promise<string> {
   const id = who ?? (await newPlayer(db));
-  await db.insert(result).values({ playerId: id, puzzleId, guessYear: 1950, distance: 0, score, localDate: TODAY, tookMs: 1000 });
+  const spreadKey = counted ? randomBytes(32).toString("base64url") : null;
+  await db.insert(result).values({ playerId: id, puzzleId, guessYear: 1950, distance: 0, score, localDate: TODAY, tookMs: 1000, spreadKey });
   return id;
 }
 
@@ -185,6 +191,28 @@ describe("getSpread", () => {
     });
   });
 
+  test("only counted results are in it; a player whose own result is not counted is compared with the counted ones", async () => {
+    await withDb(async (db) => {
+      const puzzleId = await dailyPuzzle(db, 10);
+      for (const score of [10, 20, 30, 60, 90]) await store(db, puzzleId, score);
+      // results that are not counted: they change nothing, however many there are
+      for (const score of [0, 0, 100, 100]) await store(db, puzzleId, score, undefined, false);
+      // my own result is not counted either: two of the five counted ones are lower than my 25
+      const me = await store(db, puzzleId, 25, undefined, false);
+      expect(await getSpread(me, puzzleId, deps(db))).toEqual({
+        players: 5,
+        average: 42,
+        buckets: buckets({ 1: 1, 2: 1, 3: 1, 6: 1, 9: 1 }),
+        beaten: 40,
+      });
+      // and four counted results with mine not among them stay under the minimum
+      const other = await dailyPuzzle(db, 9);
+      for (const score of [10, 20, 30, 60]) await store(db, other, score);
+      const mine = await store(db, other, 25, undefined, false);
+      expect(await getSpread(mine, other, deps(db))).toEqual({ players: 4, average: null, buckets: ZEROS, beaten: null });
+    });
+  });
+
   test("a random puzzle is not_found, even to the player who guessed it, with others guessing it too", async () => {
     await withDb(async (db) => {
       const me = await newPlayer(db);
@@ -215,6 +243,14 @@ function setup(db: Db) {
 
 function get(browser: Browser, path: string): Request {
   return new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10" } });
+}
+
+function post(browser: Browser, path: string, body: unknown): Request {
+  return new Request(`${SITE}${path}`, {
+    method: "POST",
+    headers: { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10", "content-type": "application/json", origin: SITE },
+    body: JSON.stringify(body),
+  });
 }
 
 const spread = (browser: Browser, puzzleId: string) => (d: ApiDeps) => spreadGet(get(browser, `/api/puzzle/${puzzleId}/spread`), puzzleId, d);
@@ -280,6 +316,166 @@ describe("GET /api/puzzle/{id}/spread", () => {
       // the same player from another address is limited too: 60 a minute per player
       const elsewhere: Browser = { cookie: me.cookie, ip: "198.51.100.7" };
       await expectError(await as(elsewhere, spread(elsewhere, puzzleId)), 429, "too_many");
+    });
+  });
+});
+
+/** The page's way into a daily: GET /api/daily, which gives a new browser its player cookie. Returns the puzzle id. */
+async function open(as: Setup["as"], browser: Browser, date = TODAY): Promise<string> {
+  const answer = await as(browser, (d) => dailyGet(get(browser, `/api/daily?date=${date}`), d));
+  expect(answer.status).toBe(200);
+  return ((await answer.json()) as { puzzleId: string }).puzzleId;
+}
+
+/** POST /api/guess as `browser`, answered 200 with a score; returns the score. */
+async function play(as: Setup["as"], browser: Browser, puzzleId: string, year = 1950, date = TODAY): Promise<number> {
+  const answer = await as(browser, (d) => guessPost(post(browser, "/api/guess", { puzzleId, year, tookMs: 1000, localDate: date }), d));
+  expect(answer.status).toBe(200);
+  const { score } = (await answer.json()) as { score: number };
+  expect(score).toBeGreaterThanOrEqual(0);
+  return score;
+}
+
+/** The spread `browser` is answered. */
+async function spreadOf(as: Setup["as"], browser: Browser, puzzleId: string): Promise<Spread> {
+  const answer = await as(browser, spread(browser, puzzleId));
+  expect(answer.status).toBe(200);
+  return (await answer.json()) as Spread;
+}
+
+/** How many results the puzzle holds, and how many of them the spread counts. */
+async function rows(db: Db, puzzleId: string): Promise<{ stored: number; counted: number }> {
+  const [row] = await db
+    .select({
+      stored: sql<number>`count(*)`.mapWith(Number),
+      counted: sql<number>`count(*) filter (where ${result.spreadKey} is not null)`.mapWith(Number),
+    })
+    .from(result)
+    .where(eq(result.puzzleId, puzzleId));
+  return row;
+}
+
+type Setup = ReturnType<typeof setup>;
+
+describe("which results the spread counts", () => {
+  test("a guess sent without a cookie is stored and scored as before, but not counted", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      const me: Browser = { ip: "198.51.100.1" };
+      const puzzleId = await open(as, me);
+      await play(as, me, puzzleId);
+      // one address, no cookie kept: each guess is a new player, stored and scored, and none is counted
+      for (let i = 0; i < 10; i++) await play(as, { ip: "203.0.113.66" }, puzzleId, 1945 + i);
+      expect(await rows(db, puzzleId)).toEqual({ stored: 11, counted: 1 });
+      expect(await spreadOf(as, me, puzzleId)).toEqual({ players: 1, average: null, buckets: ZEROS, beaten: null });
+    });
+  });
+
+  test(`one address adds at most ${SPREAD_PER_ADDRESS} counted results to a daily; the rest are stored, not counted`, async () => {
+    await withDb(async (db) => {
+      // three: a household or an office behind one address still counts, and one address alone can never supply the
+      // MIN_PLAYERS - 1 results it would take to read back the one result that is not its own
+      expect(SPREAD_PER_ADDRESS).toBe(3);
+      expect(SPREAD_PER_ADDRESS).toBeLessThan(MIN_PLAYERS - 1);
+      const { as } = setup(db);
+      const home = Array.from({ length: 5 }, (): Browser => ({ ip: "203.0.113.20" }));
+      let puzzleId = "";
+      for (const browser of home) {
+        puzzleId = await open(as, browser);
+        await play(as, browser, puzzleId);
+      }
+      expect(await rows(db, puzzleId)).toEqual({ stored: 5, counted: 3 });
+      expect((await spreadOf(as, home[0], puzzleId)).players).toBe(3);
+      // two more from other addresses open it, for the counted players and for the two the cap left out alike
+      for (const ip of ["198.51.100.2", "198.51.100.3"]) {
+        const browser: Browser = { ip };
+        await open(as, browser);
+        await play(as, browser, puzzleId);
+      }
+      expect(await rows(db, puzzleId)).toEqual({ stored: 7, counted: 5 });
+      for (const browser of [home[0], home[4]]) {
+        const answer = await spreadOf(as, browser, puzzleId);
+        expect(answer.players).toBe(5);
+        expect(answer.average).not.toBeNull();
+        expect(answer.beaten).not.toBeNull();
+      }
+    });
+  });
+
+  test("the cap holds when one address's guesses arrive at once", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      const tabs = Array.from({ length: 8 }, (): Browser => ({ ip: "203.0.113.30" }));
+      let puzzleId = "";
+      for (const browser of tabs) puzzleId = await open(as, browser);
+      await Promise.all(tabs.map((browser, i) => play(as, browser, puzzleId, 1945 + i)));
+      expect(await rows(db, puzzleId)).toEqual({ stored: 8, counted: SPREAD_PER_ADDRESS });
+    });
+  });
+
+  test("the cap is per daily, and an address's key on one day does not match its key on another", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      const ip = "203.0.113.40";
+      const tabs = Array.from({ length: 4 }, (): Browser => ({ ip }));
+      const days: string[] = [];
+      for (const date of [TODAY, "2027-01-11"]) {
+        for (const browser of tabs) {
+          const puzzleId = await open(as, browser, date);
+          await play(as, browser, puzzleId, 1950, date);
+          if (!days.includes(puzzleId)) days.push(puzzleId);
+        }
+      }
+      expect(days).toHaveLength(2);
+      for (const puzzleId of days) expect(await rows(db, puzzleId)).toEqual({ stored: 4, counted: 3 });
+      const keys = await db
+        .selectDistinct({ puzzleId: result.puzzleId, key: result.spreadKey })
+        .from(result)
+        .where(sql`${result.spreadKey} is not null`);
+      // one key per day for the one address, and not the same key
+      expect(keys).toHaveLength(2);
+      expect(keys[0].key).not.toBe(keys[1].key);
+    });
+  });
+
+  test("four throwaway players and one real player from one address no longer reach the minimum", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      // the real player, at home
+      const victim: Browser = { ip: "198.51.100.9" };
+      const puzzleId = await open(as, victim);
+      await play(as, victim, puzzleId, 1953);
+      // h-privacy's read-back: one client makes four players that keep their cookies, each guessing a year of its
+      // choosing, and then asks for the spread; with cookieless guesses on top for good measure
+      const ip = "203.0.113.50";
+      const throwaways = Array.from({ length: 4 }, (): Browser => ({ ip }));
+      for (const [i, browser] of throwaways.entries()) {
+        await open(as, browser);
+        await play(as, browser, puzzleId, 1945 + i * 5);
+      }
+      for (let i = 0; i < 5; i++) await play(as, { ip }, puzzleId, 1960);
+      expect(await rows(db, puzzleId)).toEqual({ stored: 10, counted: 4 });
+      const under: Spread = { players: 4, average: null, buckets: ZEROS, beaten: null };
+      for (const browser of throwaways) expect(await spreadOf(as, browser, puzzleId)).toEqual(under);
+      expect(await spreadOf(as, victim, puzzleId)).toEqual(under);
+    });
+  });
+
+  test("no address is stored: a counted result keeps a keyed hash of it, and nothing in the tables holds the address", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      const ip = "203.0.113.77";
+      const me: Browser = { ip };
+      const puzzleId = await open(as, me);
+      await play(as, me, puzzleId);
+      const [{ key }] = await db.select({ key: result.spreadKey }).from(result).where(eq(result.puzzleId, puzzleId));
+      expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const dump = await db.execute<{ row: string }>(sql`
+        select row_to_json(r)::text as row from ${result} r
+        union all select row_to_json(p)::text from ${player} p
+        union all select row_to_json(z)::text from ${puzzle} z`);
+      expect(dump.length).toBeGreaterThan(0);
+      for (const { row } of dump) expect(row).not.toContain(ip);
     });
   });
 });

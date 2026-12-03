@@ -59,8 +59,10 @@ today's spread in `src/server/spread.ts`.
 - `GET /api/puzzle/{id}/spread`: how everyone scored on a daily, for a player who has played it:
   `{ players, average, buckets, beaten }`, `beaten` being the share of the other results with a strictly lower score,
   as a whole percentage rounded down. A player with no result for the puzzle, or a random puzzle, gets `not_found`.
-  Under five results only `players` is given (`average` and `beaten` are `null`, the buckets zero), so no one's
-  score can be read back from it.
+  It counts only results whose guess came from a browser that sent its player cookie back, and at most three from
+  one client address on one daily (`src/server/spread-count.ts`); a cookieless guess is still stored and scored. Under
+  five counted results only `players` is given (`average` and `beaten` are `null`, the buckets zero), so one address
+  alone cannot supply the four results it would take to read another player's score back.
 
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.

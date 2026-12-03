@@ -26,6 +26,7 @@ import { daily, puzzle, result } from "./db/schema";
 import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
 import { ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
+import { SPREAD_PER_ADDRESS } from "./spread-count";
 
 /** A stored guess, scored, with the answer: sent only once the guess is stored. */
 export type RoundResult = {
@@ -243,6 +244,12 @@ export function parseGuess(body: unknown, deps: Pick<RoundDeps, "catalogue" | "d
  * The player's guess at a puzzle, scored and stored once. A first guess is stored with the player's local date and
  * the time taken; any later guess by the same player stores nothing. Either way the answer is the stored result, read
  * back from the database after the insert, so it is only ever sent once it is stored.
+ *
+ * `spreadKey` (spreadKey() in spread-count.ts) is given when the guess may count in today's spread: its browser sent
+ * its cookie back. On a daily, the result then takes the key if fewer than SPREAD_PER_ADDRESS results of the puzzle
+ * already hold it, and is stored without it otherwise; it is scored and answered the same either way. The count and
+ * the insert run under a lock for that puzzle and key, so guesses from one address that arrive together still keep to
+ * the cap. Without a key, or on a random puzzle, the result is stored without one.
  */
 export async function guess(
   playerId: string,
@@ -251,16 +258,35 @@ export async function guess(
   tookMs: number,
   localDate: string,
   deps: RoundDeps = {},
+  spreadKey: string | null = null,
 ): Promise<RoundResult> {
   parseGuess({ puzzleId, year, tookMs, localDate }, deps);
   const row = await findPuzzle(puzzleId, deps);
   const entry = await liveEntry(row, deps);
   const distance = distanceOf(year, entry);
   const score = scoreOf(distance, rangeOf(catalogueOf(deps)));
-  await databaseOf(deps)
-    .insert(result)
-    .values({ playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs })
-    .onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+  const values = { playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs };
+  const database = databaseOf(deps);
+  if (spreadKey !== null && row.kind === "daily") {
+    await database.transaction(
+      async (tx) => {
+        // Held until this transaction ends. A lock per puzzle and key: other addresses and other days do not wait.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`spread:${puzzleId}:${spreadKey}`}, 0))`);
+        const [{ taken }] = await tx
+          .select({ taken: sql<number>`count(*)`.mapWith(Number) })
+          .from(result)
+          .where(and(eq(result.puzzleId, puzzleId), eq(result.spreadKey, spreadKey)));
+        await tx
+          .insert(result)
+          .values({ ...values, spreadKey: taken < SPREAD_PER_ADDRESS ? spreadKey : null })
+          .onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+      },
+      // Read committed, as ensureSchedule's: the count after the lock sees what the previous holder committed.
+      { isolationLevel: "read committed" },
+    );
+  } else {
+    await database.insert(result).values(values).onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
+  }
   const stored = await storedResult(playerId, puzzleId, deps);
   if (!stored) throw new Error("the result was not stored");
   return resultOf(stored, entry);

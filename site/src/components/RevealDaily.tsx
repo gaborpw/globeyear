@@ -4,8 +4,8 @@
 // average and a small bar for each number of squares.
 //
 // The spread is asked for here, and this part is only drawn once the guess is stored (the reveal exists only with a
-// result), so it is never asked for before: the API would answer not_found anyway. Under five players it says "Not
-// enough players yet today" and shows no numbers, so no one's score can be read from it.
+// result), so it is never asked for before: the API would answer not_found anyway. Under five counted players it says
+// "Not enough players yet today" and shows no numbers (src/server/spread.ts says what is counted, and why).
 import { useEffect, useState } from "react";
 import { nextPuzzleText, untilNextMinute } from "../game/countdown";
 import { reachedMilestone } from "../game/milestones";
