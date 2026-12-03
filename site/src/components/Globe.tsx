@@ -156,6 +156,20 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
     };
     canvas.dataset.zoom = String(state.view.zoom);
 
+    // A wheel or a pinch takes over from a zoom button's or key's step on its way: the step stops where it is, before
+    // d3-zoom handles the event, and the buttons then follow the zoom itself. d3-zoom (3.0.1) interrupts a transition
+    // only when a wheel gesture or a pinch starts, not at the later events of one under way, so a step pressed in the
+    // middle of a scroll or a pinch went on and overwrote it at each tick (CodeRabbit, pull request 17). With no step
+    // on its way nothing is done. A drag is left alone: it only turns the globe, and a step goes on through it.
+    // Added before d3-zoom's listeners and in the capture phase, so it comes first.
+    const takeOver = (event: Event) => {
+      if (aim === null) return;
+      if (event.type !== "wheel" && (event as TouchEvent).touches.length < 2) return;
+      selection.interrupt();
+    };
+    const takeOverOn = ["wheel", "touchstart", "touchmove"] as const;
+    for (const type of takeOverOn) canvas.addEventListener(type, takeOver, { capture: true, passive: true });
+
     // Zoom: the wheel (ctrl+wheel is a trackpad pinch) and a two-finger pinch, clamped to 1 to 4. Only the scale of
     // d3-zoom's transform is used; the globe stays centred. Its filter leaves the mouse and one finger to the drag.
     // It is attached before the drag, so a second finger reaches it first and the drag never sees the pinch.
@@ -179,9 +193,8 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
     state.resetZoom = () => zoomer.transform(selection, zoomIdentity);
 
     // A zoom button or key: one step on from where the zoom is heading, through d3-zoom, so it shares the wheel's and
-    // the pinch's zoom and their limits. It runs as d3's unnamed transition, the one a wheel, a pinch or a new round
-    // interrupts, as they would any zoom of their own; a player who asks the system for less motion gets the step at
-    // once. Only the scale is used, so like every zoom here it is about the disc's centre.
+    // the pinch's zoom and their limits. It runs as d3's unnamed transition, the one a wheel, a pinch (takeOver above,
+    // at every event) or a new round interrupts; a player who asks the system for less motion gets the step at once. Only the scale is used, so like every zoom here it is about the disc's centre.
     const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     state.zoomBy = (direction) => {
       const from = aim ?? state.view.zoom, to = stepZoom(from, direction);
@@ -230,6 +243,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       observer.disconnect();
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("wheel", stopWheel);
+      for (const type of takeOverOn) canvas.removeEventListener(type, takeOver, { capture: true });
       // a step on its way stops; then the behaviours' DOM listeners, then their own, so a wheel timer that ends after
       // unmount calls nothing
       selection.interrupt();

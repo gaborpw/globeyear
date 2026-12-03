@@ -334,6 +334,42 @@ test.describe("the zoom buttons on the development page, on a phone", () => {
     expect(atTwo).not.toBe(atOne);
     expect(back).toBe(atOne);
   });
+
+  // CodeRabbit's review of pull request 17: d3-zoom interrupts a transition when a pinch starts, but not on its later
+  // moves, so a + pressed during a pinch went on to its target and overwrote the pinch at each tick. The fingers are
+  // the page's own touch events, as Chrome's input pipeline cannot press a button in the middle of a pinch.
+  test("a pinch that goes on after a press of + is not overridden by the button's step", async ({ page }) => {
+    await openDevGlobe(page);
+    const { pinched, stepped } = await page.evaluate(async () => {
+      const canvas = document.querySelector("canvas")!;
+      const plus = document.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
+      const r = canvas.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      const zoom = () => Number(canvas.dataset.zoom);
+      // two fingers `gap` pixels either side of the middle
+      const fingers = (gap: number) => [1, -1].map((side, i) => new Touch({ identifier: i + 1, target: canvas, clientX: x + side * gap, clientY: y }));
+      const send = (type: string, gap: number) => {
+        const list = fingers(gap), down = type === "touchend" ? [] : list;
+        canvas.dispatchEvent(new TouchEvent(type, { touches: down, targetTouches: down, changedTouches: list, bubbles: true, cancelable: true }));
+      };
+      send("touchstart", 50);
+      send("touchmove", 100);   // fingers twice as far apart: 2x
+      const pinched = zoom();
+      plus.click();             // a step towards 2.83x
+      // the step's first tick, then the pinch goes on, closing the fingers well past where it began
+      while (zoom() === pinched) await new Promise(requestAnimationFrame);
+      const stepped = zoom();
+      send("touchmove", 50);
+      send("touchmove", 25);
+      send("touchend", 25);
+      return { pinched, stepped };
+    });
+    expect(pinched).toBeCloseTo(2, 9);
+    expect(stepped).toBeGreaterThan(2);
+    expect(stepped).toBeLessThan(2 * Math.SQRT2);
+    expect(await settledZoom(page)).toBe(1);
+    await expect(zoomOut(page)).toBeDisabled();
+    await expect(zoomIn(page)).toBeEnabled();
+  });
 });
 
 test.describe("the zoom buttons on the development page, on a desktop", () => {
@@ -361,5 +397,46 @@ test.describe("the zoom buttons on the development page, on a desktop", () => {
     await expect.poll(() => zoomOf(page)).toBe(1);
     await expect(zoomOut(page)).toBeDisabled();
     expect(await pageState(page)).toEqual({ scrollY: 0, scale: 1 });
+  });
+
+  // CodeRabbit's review of pull request 17: d3-zoom interrupts a transition only at the first event of a wheel gesture
+  // (one with no wheel event in the last 150 ms), so a + pressed in the middle of a scroll went on to its target and
+  // overwrote the scroll at each tick. The events are sent from the page, to keep them all within those 150 ms.
+  test("a wheel that goes on after a press of + is not overridden by the button's step", async ({ page }) => {
+    await openDevGlobe(page);
+    // A scroll in by 2^0.2, a press of + (a step towards 2^0.7), and the scroll going on out by 2^-0.5 at each event,
+    // back to 1x however far the step got. First with the scroll going on before the step's first tick, all in one go;
+    // then with it going on once the step is under way. The page's timers can run late (a 30 ms wait took 85 ms here),
+    // so nothing waits on one between the first wheel event and the last.
+    const scroll = (underWay: boolean) => page.evaluate(async (underWay) => {
+      const canvas = document.querySelector("canvas")!;
+      const plus = document.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
+      const r = canvas.getBoundingClientRect();
+      const wheel = (deltaY: number) => canvas.dispatchEvent(new WheelEvent("wheel", { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, deltaY, bubbles: true, cancelable: true }));
+      const zoom = () => Number(canvas.dataset.zoom);
+      const start = performance.now();
+      wheel(-100);
+      const scrolled = zoom();
+      plus.click();
+      // the step's first tick: the zoom moves on from where the scroll left it
+      while (underWay && zoom() === scrolled) await new Promise(requestAnimationFrame);
+      const stepped = zoom();
+      for (let i = 0; i < 4; i++) wheel(250);
+      return { scrolled, stepped, ms: performance.now() - start };
+    }, underWay);
+
+    const before = await scroll(false);
+    expect(before.scrolled).toBeCloseTo(2 ** 0.2, 9);
+    expect(await settledZoom(page)).toBe(1);
+    await expect(zoomOut(page)).toBeDisabled();
+    await expect(zoomIn(page)).toBeEnabled();
+
+    const during = await scroll(true);
+    test.info().annotations.push({ type: "step under way", description: `at ${during.stepped} when the scroll went on, ${Math.round(during.ms)} ms after it began (d3-zoom's wheel gesture lasts 150 ms)` });
+    expect(during.stepped).toBeGreaterThan(during.scrolled);
+    expect(during.stepped).toBeLessThan(2 ** 0.7);
+    expect(await settledZoom(page)).toBe(1);
+    await expect(zoomOut(page)).toBeDisabled();
+    await expect(zoomIn(page)).toBeEnabled();
   });
 });
