@@ -1,0 +1,50 @@
+// The browser tests' settings (playwright.config.ts) refuse a database that is not on this machine: the server they
+// start applies the migrations to DATABASE_URL and the tests write players, puzzles and results there, so a production
+// address left in the shell must stop the run before anything is started.
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+/** playwright.config.ts loaded afresh with DATABASE_URL (and CI) as given; the empty string stands for unset. */
+async function loadConfig(env: { DATABASE_URL: string; CI?: string }) {
+  vi.stubEnv("DATABASE_URL", env.DATABASE_URL);
+  vi.stubEnv("CI", env.CI ?? "");
+  vi.resetModules();
+  return (await import("../playwright.config")).default;
+}
+
+/** The DATABASE_URL the config hands the server it starts. */
+function serverDatabase(config: Awaited<ReturnType<typeof loadConfig>>): string | undefined {
+  const server = Array.isArray(config.webServer) ? config.webServer[0] : config.webServer;
+  return server?.env?.DATABASE_URL;
+}
+
+describe("playwright.config.ts and DATABASE_URL", () => {
+  // Made-up addresses: example.com and 192.0.2.0/24 (TEST-NET-1) are reserved for documentation.
+  const remote = [
+    "postgres://user:s3cret-pw@db.example.com:5432/globeyear",
+    "postgres://user:s3cret-pw@192.0.2.10:5432/globeyear",
+    "postgres://user:s3cret-pw@127.0.0.1:5433/globeyear?host=db.example.com",
+  ];
+
+  for (const url of remote) {
+    test(`refuses to load with a database that is not on this machine (${new URL(url).host}${new URL(url).search})`, async () => {
+      const load = loadConfig({ DATABASE_URL: url });
+      await expect(load).rejects.toThrow(/browser tests/);
+      await expect(load).rejects.not.toThrow(/s3cret-pw/);
+    });
+  }
+
+  test("refuses to load in CI without DATABASE_URL, rather than fall back to the local default", async () => {
+    await expect(loadConfig({ DATABASE_URL: "", CI: "true" })).rejects.toThrow(/DATABASE_URL is not set/);
+  });
+
+  test("hands the server a local DATABASE_URL as it is, and the local database from docker-compose.yml when unset", async () => {
+    const local = "postgres://globeyear:globeyear@localhost:5432/globeyear";
+    expect(serverDatabase(await loadConfig({ DATABASE_URL: local }))).toBe(local);
+    expect(serverDatabase(await loadConfig({ DATABASE_URL: "" }))).toBe("postgres://globeyear:globeyear@127.0.0.1:5433/globeyear");
+  });
+});
