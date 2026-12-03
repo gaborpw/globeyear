@@ -8,6 +8,8 @@
 // the era's range and the starting view, then the map and its names (both fetched together, so the names are on the
 // globe from its first frame). The year, the span and the clues arrive only in the guess's answer, once the guess is
 // stored. A daily already played comes back with its result and opens on the reveal.
+//
+// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,6 +23,7 @@ import type { PlayFile } from "./globe/draw";
 import type { Names } from "./globe/labels";
 import { HowToPlay, useSeenHowToPlay } from "./HowToPlay";
 import { Reveal } from "./Reveal";
+import { Stats } from "./Stats";
 import { usePalette } from "./usePalette";
 import { YearPicker } from "./YearPicker";
 import styles from "./Round.module.css";
@@ -75,6 +78,9 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
   const [palette, setPalette] = usePalette();
   const [seen, markSeen] = useSeenHowToPlay();
   const [helpAsked, setHelpAsked] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  // goes up after each guess made here, so the Stats sheet asks for fresh numbers
+  const [guesses, setGuesses] = useState(0);
 
   const [status, setStatus] = useState<Status>("loading");
   const [round, setRound] = useState<Loaded | null>(null);
@@ -174,6 +180,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
       const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: localDate() });
       setResult(scored);
       setJustGuessed(true);
+      setGuesses((n) => n + 1);
     } catch (e) {
       if (retiredOrNot(e) === "retired") {
         setRound(null);
@@ -190,6 +197,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     markSeen();
     setHelpAsked(false);
   }, [markSeen]);
+  const closeStats = useCallback(() => setStatsOpen(false), []);
 
   const tapped = round && picked !== null ? round.names[picked] : null;
   const label = round ? (round.puzzle.number === null ? "Random year" : `Daily #${round.puzzle.number}`) : null;
@@ -221,6 +229,12 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
                 <option key={name} value={name}>{title}</option>
               ))}
             </select>
+            <button type="button" className={styles.stats} aria-label="Stats" onClick={() => setStatsOpen(true)}>
+              {/* three bars of a chart */}
+              <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+                <path d="M3 17h3v-6H3zm5.5 0h3V4h-3zm5.5 0h3V8.5h-3z" fill="currentColor" />
+              </svg>
+            </button>
             <button type="button" className={styles.help} aria-label="How to play" onClick={() => setHelpAsked(true)}>
               ?
             </button>
@@ -269,6 +283,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
       {status === "ready" && round && result ? <Reveal result={result} number={round.puzzle.number} onRandom={playRandom} focus={justGuessed} /> : null}
 
       <HowToPlay open={!seen || helpAsked} onClose={closeHelp} />
+      <Stats open={statsOpen} onClose={closeStats} refresh={guesses} />
     </main>
   );
 }

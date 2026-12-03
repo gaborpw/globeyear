@@ -3,14 +3,15 @@
 // the server could not be reached or did not answer in the API's shape, so the page only has to tell a retired puzzle
 // from everything else.
 //
-// What goes out: a date in the daily's address, the puzzle's random id in the map's and names' addresses, and the
-// guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as the API requires,
-// with a body even when it has nothing to say (`{}`).
+// What goes out: a date in the daily's and the stats' addresses, the puzzle's random id in the map's and names'
+// addresses, and the guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as
+// the API requires, with a body even when it has nothing to say (`{}`).
 import type { PlayFile } from "../components/globe/draw";
 import type { Names } from "../components/globe/labels";
 import type { PuzzleView, RoundResult } from "../server/rounds";
+import type { Stats } from "../server/stats";
 
-export type { PuzzleView, RoundResult };
+export type { PuzzleView, RoundResult, Stats };
 
 /** A call that failed: `code` is the API's error code (`puzzle_retired`, `too_many`, ...), or null for no answer. */
 export class ApiFailure extends Error {
@@ -74,6 +75,17 @@ export async function getPuzzleMap(puzzleId: string): Promise<{ map: PlayFile; n
 /** POST /api/guess: the stored result. A second guess at the same puzzle answers the first one's result. */
 export function sendGuess(guess: { puzzleId: string; year: number; tookMs: number; localDate: string }): Promise<RoundResult> {
   return call<RoundResult>("/api/guess", post(guess));
+}
+
+/** GET /api/stats: this browser's player's stats, counted up to the player's local date. */
+export async function getStats(date: string): Promise<Stats> {
+  const stats = await call<Stats>(`/api/stats?date=${encodeURIComponent(date)}`);
+  // the sheet draws a bar per bucket, so an answer in any other shape is no answer
+  if (typeof stats.daily !== "object" || stats.daily === null || typeof stats.random !== "object" || stats.random === null) {
+    throw new ApiFailure(null);
+  }
+  if (!Array.isArray(stats.daily.buckets) || stats.daily.buckets.length !== 11) throw new ApiFailure(null);
+  return stats;
 }
 
 /**
