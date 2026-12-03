@@ -54,7 +54,7 @@ From 31 December 1880 to 31 December 1944 the map shows the de facto holder: who
 - **Who holds the land.** The authority that ran it on the day: its own state, a colonial power, an occupying power's military or civil administration, a puppet or client state, or a breakaway government that held it. Recognition does not matter.
 - **Only 31 December counts** (Peter: "Only on 31 Dec"). A holding that began and ended inside one calendar year gets no row. Every row before 1945 covers at least one 31 December.
 - **Control, not a raid.** Land changes holder when the new authority holds it and runs it: an administration is set up, the forces holding it surrender, or a dated source says the area was occupied or under that side's control. A raid, a siege, a passing advance or a claim on paper is not a change.
-- **Fronts.** Land in active fighting on 31 December goes to the side that held it that day, by a dated front-line map or account (dated within a month of 31 December; `note` gives the map's date). The front is drawn as a cut through the atoms. Below 3,000 km2 a change is not drawn, as with any change.
+- **Fronts.** Land in active fighting on 31 December goes to the side that held it that day. The evidence must be for that day: a map or account dated 31 December, or dated within 7 days of it with a source showing no movement between that date and 31 December, or a later dated source that gives the line on 31 December. `note` gives the evidence's date. Weaker evidence (an older map, a front known only to have been near a place) still gives a row, but its `note` begins `uncertain;` with the evidence's date, so it is never read as a confirmed 31 December holding. The front is drawn as a cut through the atoms. Below 3,000 km2 a change is not drawn, as with any change.
 - **Occupied land** keeps its own polity slug and its own `name`, with the occupier as `ruler`, and `note` begins `occupied;`. On the globe it takes the occupier's lighter tint ("Norway (Ger.)").
 - **Annexed land** (declared part of the occupier and run as such: Austria from 1938) joins the occupier's polity, and `note` says `annexed;` and by what act.
 - **Puppet and client states** (Manchukuo, Slovakia, the Independent State of Croatia) are their own polity with no ruler, as for puppet states after 1945.
@@ -136,5 +136,5 @@ No test checks these, so a person must:
 - the choice of `source_kind`;
 - the `disputed; follows Natural Earth's unit` note, the `inferred;` and `approximate:` forms, and the rule that a colony shares its successor's slug;
 - the choice of slug for a new polity, and when a name is a dated rename;
-- before 1945: whether land was held or only raided, which side held a front on 31 December, and the `occupied;`, `annexed;` and `year-end only;` forms;
+- before 1945: whether land was held or only raided, which side held a front on 31 December and whether the evidence is for that day, and the `occupied;`, `annexed;`, `year-end only;` and `uncertain;` forms;
 - that a cut line follows its source and that the source's licence allows it.
