@@ -3,7 +3,7 @@
 // from `start` to `end` (both days included): on those days they are unclaimed and drawn as neutral land, and on no other day.
 // The rules are in docs/conventions.md ("Before 1945: who actually held the land").
 import { z } from "zod";
-import { PROVINCE_ATOM_ID, WHOLE_ATOM_ID } from "./atoms.ts";
+import { isAtomId } from "./atoms.ts";
 import { isRealDate } from "./periods.ts";
 import { EARLIEST_YEAR, SEAM_YEAR } from "./years.ts";
 
@@ -13,7 +13,6 @@ export type Unclaimed = { atoms: string[]; noState: NoState[] };
 
 const FIRST_DAY = `${EARLIEST_YEAR}-01-01`;
 const LAST_DAY = `${SEAM_YEAR - 1}-12-31`;
-const isAtomId = (s: string) => WHOLE_ATOM_ID.test(s) || PROVINCE_ATOM_ID.test(s);
 
 const noStateSchema = z
   .object({
