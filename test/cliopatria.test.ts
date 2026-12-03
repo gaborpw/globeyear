@@ -120,7 +120,7 @@ describe("who holds what in a year", () => {
   });
   test("a 'subject to' relation sets no ruler in a year its ruler holds no land", () => {
     // Alpha's second row now starts in 50 BC, so from 100 to 51 BC Alpha holds nothing and cannot rule Beta (as the Holy Roman Empire, drawn by
-    // Cliopatria only to 1313, cannot rule Bohemia after it).
+    // Cliopatria only to 1259, cannot rule Bohemia after it).
     const gap = loadCliopatria(changed(1, f => (f.properties.FromYear = -50)));
     expect(holdingsIn(gap, -80).map(h => [h.name, h.ruler])).toEqual([["Beta", null], ["Gamma", null]]);
     expect(holdingsIn(gap, -40).map(h => [h.name, h.ruler])).toEqual([["Beta", "Alpha"], ["Alpha", null], ["Gamma", null]]);
@@ -254,6 +254,12 @@ describe.skipIf(!real)("the pinned Cliopatria file", () => {
     expect(at(-200, "Roman Republic")).toMatchObject({ ruler: null });
     expect(at(-1, "Roman Empire")).toBeDefined();
     expect(at(1700, "Spanish Empire")).toMatchObject({ ruler: null });
+    // Cliopatria's Holy Roman Empire holds land as a polity until 1259 (and again 1619 to 1621): it rules Bohemia until then, and nobody does after.
+    expect(at(1250, "Kingdom of Bohemia")).toMatchObject({ ruler: "Holy Roman Empire" });
+    expect(at(1259, "Kingdom of Bohemia")).toMatchObject({ ruler: "Holy Roman Empire" });
+    expect(at(1260, "Kingdom of Bohemia")).toMatchObject({ ruler: null });
+    expect(at(1400, "Kingdom of Bohemia")).toMatchObject({ ruler: null });
+    expect(at(1440, "Electorate of Brandenburg")).toMatchObject({ ruler: null });
     expect(holdingsIn(rows, 1300).some(h => h.name.startsWith("("))).toBe(false);
   });
 });

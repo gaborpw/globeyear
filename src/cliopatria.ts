@@ -149,8 +149,8 @@ export function holdingsIn(rows: ClioRow[], year: number, realms: Realm[] = []):
 
 /**
  * Subject to ruler from Cliopatria's live `(X subject to Y)` relations in `year`, only while Y itself holds land that year. A ruler with no land would tint
- * its subject in the colour of an owner the map does not draw: Cliopatria draws the Holy Roman Empire as a polity only until 1313, yet keeps Bohemia
- * (to 1452) and Brandenburg (1422 to 1458) subject to it. From 1314 they read as themselves, as every other member of the Empire does (the empires table
+ * its subject in the colour of an owner the map does not draw: Cliopatria draws the Holy Roman Empire as a polity only until 1259 (and 1619 to 1621),
+ * yet keeps Bohemia (to 1452) and Brandenburg (1422 to 1458) subject to it. From 1260 they read as themselves, as every other member of the Empire does (the empires table
  * treats the Empire's members as keeping their own lords).
  */
 function relationRulers(rows: ClioRow[], year: number): Map<string, string> {

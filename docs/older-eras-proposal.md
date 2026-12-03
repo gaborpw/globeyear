@@ -122,13 +122,13 @@ never quoting the content.
   and Brandenburg under the Holy Roman Empire (1422 to 1458). None of the
   three sample years has a dependent.
 - A relation rules only while its ruler holds land. Cliopatria draws the
-  Holy Roman Empire as a polity only until 1313, so Bohemia is tinted in
-  its colour from 1202 to 1313 and reads as itself from 1314, as do
-  Brandenburg and every other member of the Empire (the empires table
-  treats them as keeping their own lords). Naming the Empire as ruler
-  after 1313 would need a polity that holds land in its name, and
-  Cliopatria has none; before this, about 20 medieval maps tinted Bohemia
-  and Brandenburg in the colour of an owner they did not draw.
+  Holy Roman Empire as a polity only until 1259 (and 1619 to 1621), so
+  Bohemia is tinted in its colour from 1202 to 1259 and reads as itself
+  from 1260, as do Brandenburg and every other member of the Empire (the
+  empires table treats them as keeping their own lords). Naming the
+  Empire as ruler later would need a polity that holds land in its name,
+  and Cliopatria has none; before this, medieval maps tinted Bohemia and
+  Brandenburg in the colour of an owner they did not draw.
 
 ### Why composites give no ruler
 
