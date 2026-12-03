@@ -403,8 +403,23 @@ Yes, once a Cliopatria mode is approved.
 2. 1000 BC. 151 maps, fewer near-empty globes.
 
 **Peter's answers, 2 December 2026:** A1, Cliopatria only (historical-basemaps
-is dropped when the mode ships); B1, the score pace from map density. C, D and
-E are still open, and so is the go-ahead for the work list below.
+is dropped when the mode ships); B1, the score pace from map density.
+
+**Peter's answers, 3 December 2026:**
+
+- C, in his words: "the years thing we should base on how many maps we
+  have ... base it off the map difference". Read as: every map stays in the
+  pool, and the gap between two consecutive days is counted in maps (places
+  in the era's ordered list of spans), not in years. The schedule itself is
+  site work (item 8); section 6 proposes the default number of maps.
+- D1: the reviewed empires table (`data/cliopatria-realms.json`), so
+  colonies take their empire's colour, with the "ruled by X" reveal and
+  the lighter tint.
+- E2: the ancient era starts at 1000 BC, not 3000 BC. `data/eras.json` and
+  every count, pace and table here follow.
+- The go-ahead for items 1 to 6 of the work list (the data build). Items 7
+  and 8 (site) and 9 (dropping historical-basemaps) are separate pull
+  requests.
 
 ## 11. Work list for the game mode (for approval)
 
