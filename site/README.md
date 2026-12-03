@@ -2,7 +2,8 @@
 
 The website for Globeyear, a daily game: you see a world map on a globe and guess its year. It is a Next.js app with
 its own `package.json`, kept apart from the data build at the root of the repository. `/` plays the day's puzzle and
-`/random` a random year (see "The round" below).
+`/random` a random year (see "The round" below). When the map data holds the older eras, `/era/<era>` and
+`/era/<era>/random` play each of them (see "The older eras").
 
 ## Running it
 
@@ -53,14 +54,17 @@ The browser plays through seven routes in `src/app/api/`, each a few lines that 
 today's spread in `src/server/spread.ts`.
 
 - `GET /api/daily?date=YYYY-MM-DD`: the day's puzzle for the player's own date (one day either side of the server's
-  UTC date is taken).
-- `POST /api/random`: a new random puzzle. No body, or `{}`.
+  UTC date is taken). `&era=classical-ancient`, `medieval` or `early-modern` asks for an older era's (not_found when
+  the data has no such era; any other value, or the key twice, is bad_request). A puzzle names its `era`, the era's
+  `range`, and in `eras` every era the data holds with its first and last years, for the era picker.
+- `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }` for an older era's.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
   it is the daily of (an older or newer daily is `bad_date`); the page sends the date it asked the daily for, so a
   round that runs past the player's midnight still counts.
-- `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats, with the date taken as the daily's is:
+- `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats (of one era: the modern one, or the `&era=` named,
+  as for the daily), with the date taken as the daily's is:
   `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `current`
   and `best` are streaks; `bestScore` is the best daily score; `buckets[i]` counts the daily scores that fill `i` of
   the share text's ten squares; `days` is `[{ date, score, distance }]`, one per daily played, by the result's stored
@@ -127,6 +131,35 @@ today's spread (`RevealDaily.tsx`), the average and bars folded behind "Show how
 height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
 device's share sheet where there is one, and copies them where there is not or it fails (`src/lib/share.ts`).
 
+## The older eras
+
+Three older eras are built from Cliopatria by the data build at the root of the repository (its README, and
+`docs/older-eras-proposal.md`): `classical-ancient` (1000 BC to AD 499), `medieval` (500 to 1491) and `early-modern`
+(1492 to 1879), named in `src/game/eras.ts`. They play as the modern era does, each on its own:
+
+- **Pages.** `/era/<era>` is its daily and `/era/<era>/random` its random rounds (`src/app/era/[era]/`), one page per
+  era built ahead; the proxy answers 404 for a name that is no era. The modern daily stays the home page. When the data
+  holds an older era, the line under the title ("Modern · Daily #12") is a button that opens the era picker
+  (`Eras.tsx`), a sheet listing each era with its years and two links, Daily and Random. Without one it is the plain
+  line it always was, and an era's page says the era is not here.
+- **Years.** A year before AD 1 is negative and there is no year 0 (`src/game/years.ts`). The page writes "200 BC",
+  and "AD 14" where BC years are about; the number box takes "200 BC", "AD 14" or "-200" in the ancient era, whose
+  slider has no place for year 0. `distance()` counts 1 BC to AD 1 as one year.
+- **Score.** The curve is the modern one, at a pace of each era's own from the density of its maps (Peter's
+  decision B1): 228, 151 and 77 years (`ERA_PACE` in `src/game/score.ts`). The modern era's score is unchanged.
+- **Daily.** Each era has a schedule of its own (`era_daily`, `ensureEraSchedule` in `src/server/schedule.ts`): every
+  map of the era once a cycle, and two days running at least 5 maps apart in the era's list of spans in time order,
+  across the joins of cycles too (decision C). Its days are numbered as the modern ones, from `DAILY_EPOCH`, and its
+  schedule starts at the first day anyone asks for, less two.
+- **Stats and sharing.** The stats count each era's rounds apart; the Stats sheet and its share text name an older era
+  ("Globeyear Medieval stats"), and so does the result's ("Globeyear Medieval #12"), with the era's own address. The
+  modern era's texts are as before.
+- **Database.** Migration `0002_older-eras` adds `era` (default `modern`) and `era_day` to `puzzle`, and the table
+  `era_daily`. An older era's daily names its day in `era_day`, never in `daily_number`, so the modern daily's index
+  and every statement of the previous version work as before (`test/db/schema.db.test.ts` migrates a database of the
+  previous version and checks); `puzzle_daily_shape_check` is the one rule replaced, by one that also takes an older
+  era's daily.
+
 ## Security headers and the fixed pages
 
 Every answer, pages, API and files alike, carries the security headers of `src/server/security-headers.ts`:
@@ -150,7 +183,8 @@ shell is React's, always the same text, so the policy allows it by its SHA-256 (
 checks the hash against the React that Next.js bundles). The cost: each page view runs a small render on the server,
 and pages are sent `private, no-store`, so a shared cache will not keep them.
 
-`/credits` names the sources of the borders and their licences, says borders are approximate, and gives the rules the
+`/credits` names the sources of the borders and their licences (Cliopatria's credit line word for word, as its CC BY
+4.0 licence asks), says borders are approximate, and gives the rules the
 border data follows. `src/app/not-found.tsx` answers an unknown address with status 404, and `src/app/error.tsx` (with
 `global-error.tsx` for a failure in the root layout) shows a plain sentence, never the error itself. The foot line of
 every page links to Credits.
@@ -158,11 +192,13 @@ every page links to Credits.
 ## Map data
 
 The site serves the maps the data build at the root of the repository compiles. `npm run data` puts them in
-`data/` (git-ignored): `index.json` and `maps/<id>.play.json` and `<id>.reveal.json`, nothing else. `npm run dev`
-and `npm run build` run it first.
+`data/` (git-ignored): `index.json` and `maps/<id>.play.json` and `<id>.reveal.json`, and, for each older era the data
+has, `eras/<era>/index.json` and `eras/<era>/maps/`; nothing else. Data without `eras/` (a release made before the
+older eras) gives the modern era alone, and the site hides the others. `npm run dev` and `npm run build` run it first.
 
 - By default it copies them from the repository's `dist/`. Run `npm ci && npm run fetch && npm run build` at the
-  root first; without `dist/index.json` it stops and says so.
+  root first; without `dist/index.json` it stops and says so. The files are cloned where the disk allows (APFS), so the
+  older eras' 116 MB take no extra room.
 - With `DATA_RELEASE` set (like `v0.1.0`) it downloads `globeyear-data-<DATA_RELEASE>.tgz` from that release instead,
   and refuses it unless its SHA-256 is `DATA_SHA256` (from the release notes). While the repository is private the
   download needs `DATA_RELEASE_TOKEN`, a GitHub token that can read the repository's contents.
@@ -196,7 +232,8 @@ and only once the new files are checked, so a failed run leaves the old data in 
   production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
   404 there. Each test sends a client address of its own in `X-Forwarded-For` (`e2e/fixtures.ts`, which every spec
   takes `test` and `expect` from), so the per-address rate limits count each test on its own, as they would each
-  player.
+  player. `e2e/eras.spec.ts` plays the older eras when `data/` has them, and otherwise checks that the site hides
+  them.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 
