@@ -153,6 +153,10 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   map of the era once a cycle, and two days running at least 5 maps apart in the era's list of spans in time order,
   across the joins of cycles too (decision C). Its days are numbered as the modern ones, from `DAILY_EPOCH`, and its
   schedule starts at the first day anyone asks for, less two.
+- **Starting view.** A modern puzzle opens on a random view. An older era's land is mostly blank, so its puzzles open
+  facing the largest polity on the map, moved by up to 20 degrees of longitude and 10 of latitude, drawn per puzzle
+  and stored with it (`src/server/era-view.ts`). The centre is worked out from the play file alone, which the browser
+  gets anyway, and each map's once per process.
 - **Stats and sharing.** The stats count each era's rounds apart. Every share text names its era (Peter, 3 December
   2026): "Globeyear Modern #8" and "Globeyear Modern stats", and an older era with its years, "Globeyear Medieval
   (500–1491) #12", with the era's own address. The modern era's years are left out, as its last year moves each

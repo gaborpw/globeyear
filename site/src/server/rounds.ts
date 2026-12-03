@@ -34,6 +34,7 @@ import type { Db } from "./db/client";
 import { daily, eraDaily, puzzle, result } from "./db/schema";
 import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
+import { eraCentre, viewNear } from "./era-view";
 import { ensureEraSchedule, ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
 import { SPREAD_PER_ADDRESS } from "./spread-count";
 
@@ -230,7 +231,7 @@ export async function getDaily(playerId: string, localDate: string, deps: RoundD
         .values({ kind: "daily", mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, dailyNumber: n })
         .onConflictDoNothing({ target: puzzle.dailyNumber, where: sql`kind = 'daily'` });
     } else {
-      await ensureEraSchedule(era, n, { db: database, catalogue: c, rng: deps.rng });
+      await ensureEraSchedule(era, n, { db: database, catalogue: c, rng: deps.rng, dataDir: dirOf(deps) });
       const [day] = await database
         .select()
         .from(eraDaily)
@@ -253,8 +254,9 @@ export async function getDaily(playerId: string, localDate: string, deps: RoundD
 
 /**
  * A new random puzzle of `era` (the modern one unless named) for the player: a map id picked evenly from the era's
- * distinct ids, a year picked from its spans (pickYear), a starting view (pickView). It records the player it was made
- * for; its id is the key to it. not_found for an older era the data does not hold.
+ * distinct ids, a year picked from its spans (pickYear), a starting view (pickView; for an older era, near the largest
+ * polity of its map, src/server/era-view.ts). It records the player it was made for; its id is the key to it.
+ * not_found for an older era the data does not hold.
  */
 export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era = "modern"): Promise<PuzzleView> {
   const c = askedFor(era, deps);
@@ -265,7 +267,8 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era
     c.maps.filter((m) => m.id === mapId),
     rng,
   );
-  const view = pickView(rng);
+  const centre = era === "modern" ? null : await eraCentre(mapId, era, dirOf(deps));
+  const view = centre ? viewNear(centre, rng) : pickView(rng);
   const [row] = await databaseOf(deps)
     .insert(puzzle)
     .values({ kind: "random", era, mapId, year, viewLon: view.lon, viewLat: view.lat, playerId })

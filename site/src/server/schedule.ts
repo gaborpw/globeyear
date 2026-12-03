@@ -25,6 +25,7 @@ import type { Catalogue, MapEntry } from "./catalogue";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
 import { daily, eraDaily } from "./db/schema";
+import { eraCentre, viewNear } from "./era-view";
 
 /**
  * Numbers in [0, 1) from node:crypto: 48 random bits over 2^48. A double holds 48 bits exactly, so the number is never
@@ -255,8 +256,11 @@ export async function ensureSchedule(upTo: number, deps: ScheduleDeps = {}): Pro
   );
 }
 
-/** What ensureEraSchedule works with: the era's catalogue (loaded by the caller), the database and the random numbers. */
-export type EraScheduleDeps = { db?: Db; catalogue: Catalogue; rng?: () => number };
+/**
+ * What ensureEraSchedule works with: the era's catalogue (loaded by the caller), the database, the random numbers and
+ * the data folder its play files are in (for the starting views).
+ */
+export type EraScheduleDeps = { db?: Db; catalogue: Catalogue; rng?: () => number; dataDir?: string };
 
 /** The era's last stored day, its map and year, or undefined when its schedule is empty. */
 async function lastEraDay(database: Pick<Db, "select">, era: OlderEra) {
@@ -279,7 +283,8 @@ export const eraStart = (upTo: number): number => Math.max(1, upTo - 2);
 /**
  * ensureSchedule for an older era: makes sure its schedule (era_daily) has a row for `upTo`, appending whole cycles
  * after its last stored day. Each cycle is spacedCycle over the era's spans in time order, with gapFor's gap, its first
- * day far enough from the last stored one. An empty schedule starts at eraStart(upTo). Stored rows are never changed.
+ * day far enough from the last stored one. Each day opens facing the largest polity of its map, give or take a small
+ * offset (src/server/era-view.ts). An empty schedule starts at eraStart(upTo). Stored rows are never changed.
  * The same refusals and the same safety as ensureSchedule: schedule_too_far past MAX_SCHEDULE_GAP, one transaction,
  * and an advisory lock per era, so two requests at once append one after the other.
  */
@@ -299,6 +304,10 @@ export async function ensureEraSchedule(era: OlderEra, upTo: number, deps: EraSc
     });
   }
 
+  // Each map's centre for its starting view, read before the lock is taken (each play file once per process).
+  const centres = new Map<string, { lon: number; lat: number } | null>();
+  for (const span of spans) if (!centres.has(span.id)) centres.set(span.id, await eraCentre(span.id, era, deps.dataDir));
+
   const gap = gapFor(spans.length);
   const sameMap = (a: number, b: number) => spans[a].id === spans[b].id;
   await database.transaction(
@@ -312,9 +321,11 @@ export async function ensureEraSchedule(era: OlderEra, upTo: number, deps: EraSc
       while (number < upTo) {
         const places = spacedCycle(spans.length, rng, gap, previous === -1 ? undefined : previous, sameMap);
         const rows = places.map((place) => {
-          const view = pickView(rng);
-          number += 1;
           const span = spans[place];
+          const centre = centres.get(span.id);
+          // a map with no held land (none in the real eras) opens anywhere, as a modern one does
+          const view = centre ? viewNear(centre, rng) : pickView(rng);
+          number += 1;
           return { era, number, mapId: span.id, year: pickYear([span], rng), viewLon: view.lon, viewLat: view.lat };
         });
         await tx.insert(eraDaily).values(rows);

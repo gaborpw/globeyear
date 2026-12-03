@@ -19,6 +19,7 @@ import { createLimiter } from "../../src/server/ratelimit";
 import { getDaily, getMap, getNames, guess, newRandom } from "../../src/server/rounds";
 import type { PuzzleView, RoundDeps } from "../../src/server/rounds";
 import { getStats } from "../../src/server/stats";
+import { ERA_VIEW_OFFSET, heldCentre } from "../../src/server/era-view";
 import { cookieJar } from "../cookie-jar";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE } from "../leaks";
 import { seeded } from "../seeded";
@@ -134,6 +135,37 @@ describe("an older era's daily", () => {
       // A guess is checked first against the ranges of the eras the data holds, before any puzzle is read, so a year
       // of the era that went is refused as no year of the game.
       expect(await codeOf(() => guess(me, view.puzzleId, 505, 1000, TODAY, gone))).toBe("bad_request");
+    });
+  });
+});
+
+describe("an older era's starting view", () => {
+  /** True when `view` is within the offset of the middle of the largest polity on the puzzle's map. */
+  async function facesItsLargestPolity(db: Db, view: PuzzleView): Promise<boolean> {
+    const play = JSON.parse((await getMap(view.puzzleId, deps(db))).toString("utf8"));
+    const centre = heldCentre(play)!;
+    const dLon = Math.abs(((view.view.lon - centre.lon + 540) % 360) - 180);
+    const lat = Math.min(60, Math.max(-50, centre.lat));
+    return dLon <= ERA_VIEW_OFFSET.lon + 0.01 && Math.abs(view.view.lat - lat) <= ERA_VIEW_OFFSET.lat + 0.01;
+  }
+
+  test("every scheduled day and every random puzzle faces the largest polity of its map", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const daily = await getDaily(me, TODAY, deps(db), "classical-ancient");
+      expect(await facesItsLargestPolity(db, daily)).toBe(true);
+      for (let i = 0; i < 8; i++) {
+        const random = await newRandom(me, deps(db, { rng: seeded(100 + i) }), i % 2 ? "medieval" : "classical-ancient");
+        expect(await facesItsLargestPolity(db, random), `random ${i}`).toBe(true);
+      }
+      // every stored day of the ancient schedule, not only today's
+      const days = await db.select().from(eraDaily).where(eq(eraDaily.era, "classical-ancient"));
+      expect(days.length).toBeGreaterThan(1);
+      for (const day of days) {
+        const play = JSON.parse(readFileSync(join(FIXTURE, "eras", "classical-ancient", "maps", `${day.mapId}.play.json`), "utf8"));
+        const centre = heldCentre(play)!;
+        expect(Math.abs(((day.viewLon - centre.lon + 540) % 360) - 180), `day ${day.number}`).toBeLessThanOrEqual(ERA_VIEW_OFFSET.lon + 0.01);
+      }
     });
   });
 });

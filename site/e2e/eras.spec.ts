@@ -7,6 +7,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, Response } from "@playwright/test";
+import { geoCentroid, geoDistance } from "d3-geo";
+import type { Feature, Geometry } from "geojson";
+import { feature } from "topojson-client";
+import type { GeometryCollection, Topology } from "topojson-specification";
 import { expect, test } from "./fixtures";
 import { shareText } from "../src/game/share";
 
@@ -14,7 +18,15 @@ const DATA = join(process.cwd(), "data");
 const ERAS = ["classical-ancient", "medieval", "early-modern"] as const;
 const hasEras = ERAS.every((era) => existsSync(join(DATA, "eras", era, "index.json")));
 
-type PuzzleView = { puzzleId: string; kind: string; era: string; number: number | null; range: { min: number; max: number }; eras: Array<{ era: string; min: number; max: number }> };
+type PuzzleView = {
+  puzzleId: string;
+  kind: string;
+  era: string;
+  number: number | null;
+  range: { min: number; max: number };
+  eras: Array<{ era: string; min: number; max: number }>;
+  view: { lon: number; lat: number };
+};
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number }; clues: string[] };
 
 const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
@@ -135,6 +147,27 @@ test.describe("with the older eras in the data", () => {
     // the era's line fits on the screen beside the button
     const line = (await page.getByTestId("era-line").boundingBox())!;
     expect(line.x + line.width).toBeLessThanOrEqual(375);
+  });
+
+  test("an older era's puzzle opens facing a recorded state: some held shape lies well inside the near side of the globe", async ({ page, request }) => {
+    const paths = ["/era/classical-ancient", "/era/classical-ancient/random", "/era/medieval/random", "/era/early-modern/random"];
+    for (const [i, path] of paths.entries()) {
+      // How to play opens on the first visit only
+      let view: PuzzleView;
+      if (i === 0) view = await open(page, path);
+      else {
+        const puzzle = page.waitForResponse(isPuzzle);
+        await page.goto(path);
+        view = await (await puzzle).json();
+      }
+      const play = (await (await request.get(`/api/puzzle/${view.puzzleId}/map`)).json()) as Topology<{ w: GeometryCollection<{ c: number }> }>;
+      const shapes = (feature(play, play.objects.w) as unknown as { features: Array<Feature<Geometry, { c: number }>> }).features;
+      const held = shapes.filter((s) => s.properties.c !== 8);
+      expect(held.length, path).toBeGreaterThan(0);
+      // the nearest held shape's middle, in degrees from the middle of the view (90 is the globe's edge)
+      const nearest = Math.min(...held.map((s) => (geoDistance(geoCentroid(s), [view.view.lon, view.view.lat]) * 180) / Math.PI));
+      expect(nearest, path).toBeLessThan(45);
+    }
   });
 
   test("the credits page carries the credit the eras' data carries, word for word", async ({ page }) => {
