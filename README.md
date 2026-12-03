@@ -52,6 +52,10 @@ Every border comes from one table, `data/periods.csv`: a row says which polity h
 5. Run `npm run build`. It prints how many distinct maps, answer spans and snapshots it wrote (today 46 maps, 39 snapshots, and 151, 151 and 116 maps in the three older eras), and the states it left out for being too small. A border change usually changes some map ids and the clues of the years it touches. If a play file goes over its size limit, the build stops and says so.
 6. To publish, open a pull request. When CI is green and it is merged, push a new tag as the Releases section below says. The game's site then pins the new tag and checksum.
 
+## Drafting cuts from OpenHistoricalMap
+
+`node scripts/ohm-borders.ts <year> <out.geojson> [west,south,east,north]` writes the land borders between OpenHistoricalMap's country boundaries live on 31 December of a year (1880 to 1944) as GeoJSON lines, for drafting cuts. It is not part of the build and needs the network (behind a proxy, `NODE_USE_ENV_PROXY=1`) and the sources. OpenHistoricalMap's data is CC0 unless an element says otherwise; the reader drops anything with another licence, drops coastlines (imported from OpenStreetMap under CC BY-SA), and keeps only the stretches of a border over Natural Earth land, judged on a 0.1-degree grid. Each line names the countries on both sides and is flagged (`check`) when it or its countries cite Wikipedia or Wikimedia or name no source, and `uncertain` when a side's dates are only a year or month in that year. A line is only a draft: it goes into `data/cuts.geojson` after it has been checked against a dated source. The logic is in `src/ohm.ts`.
+
 ## What the build writes
 
 `npm run build` writes four kinds of file under `dist/` (git-ignored). Each distinct map (a run of years that looks the same on a globe) gets two:
