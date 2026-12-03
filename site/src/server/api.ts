@@ -15,6 +15,8 @@
 //   does, and so does a stats request.
 // The map and names of a puzzle make nothing and need no player, so they are not limited here.
 import "server-only";
+import { z } from "zod";
+import { isLocalDate } from "../game/dates";
 import type { CookieJar } from "./player";
 import { getOrCreatePlayer } from "./player";
 import { ApiError, NO_STORE, answerError } from "./errors";
@@ -45,14 +47,21 @@ async function player(deps: ApiDeps, bucket: Bucket): Promise<string> {
 }
 
 /**
- * The one `date` of a GET's address, checked as the daily's (dayNumber): missing, given twice, or not a date the daily
- * takes is bad_date. Reads no database, so it runs before a player is made.
+ * The query of a GET that takes the player's local date (the daily's and the stats'): exactly one `date`, a real
+ * YYYY-MM-DD. Any other key is left alone, as before: nothing else in the address is read.
+ */
+const DATE_QUERY = z.object({ date: z.array(z.string().refine(isLocalDate)).length(1) });
+
+/**
+ * The one `date` of a GET's address, parsed with DATE_QUERY and then checked as the daily's (dayNumber): missing,
+ * given twice, or not a date the daily takes is bad_date. Reads no database, so it runs before a player is made.
  */
 function localDateOf(request: Request, deps: ApiDeps): string {
-  const dates = new URL(request.url).searchParams.getAll("date");
-  if (dates.length !== 1) throw new ApiError("bad_date");
-  dayNumber(dates[0], deps);
-  return dates[0];
+  const query = DATE_QUERY.safeParse({ date: new URL(request.url).searchParams.getAll("date") });
+  if (!query.success) throw new ApiError("bad_date");
+  const [date] = query.data.date;
+  dayNumber(date, deps);
+  return date;
 }
 
 /** GET /api/daily?date=YYYY-MM-DD: the daily puzzle for the player's local date, as a PuzzleView. */
