@@ -34,6 +34,8 @@ the SHA-256 in `sources.manifest.json`; a file already present and matching is s
 In a sandbox whose network goes through a proxy, Node's `fetch` ignores the proxy
 unless told to: run `NODE_USE_ENV_PROXY=1 npm run fetch`.
 
+`GLOBEYEAR_BUILD=modern npm run build` builds the modern maps only (no snapshots, no older eras). The site's workflow sets it, since the site reads only `index.json` and `maps/` for now; the release and `ci.yml` build everything.
+
 Borders are approximate and drawn for world scale.
 
 ## Changing a border
