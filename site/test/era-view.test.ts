@@ -2,6 +2,9 @@
 // take a small offset drawn per puzzle, so the first view always shows a recorded state. Its centre comes from the play
 // file alone, which the browser is sent anyway. The modern era keeps its random views (pickView).
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { geoDistance } from "d3-geo";
 import { describe, expect, test } from "vitest";
@@ -73,12 +76,43 @@ describe("viewNear", () => {
     }
   });
 
+  test("within the latitudes every view keeps, a centre with no offset is the view itself", () => {
+    expect(viewNear({ lon: 40, lat: 55 }, () => 0.5)).toEqual({ lon: 40, lat: 55 });
+  });
+
+  test("the latitude cap comes first: a centre past 60 N or 50 S gives a view at the cap, which may be more than the offset away", () => {
+    // Russia's middle is near 66 N in 1492: the view stops at 60, 6 degrees short, still well inside the near side
+    expect(viewNear({ lon: 92, lat: 75 }, () => 0.5)).toEqual({ lon: 92, lat: 60 });
+    expect(viewNear({ lon: 0, lat: -70 }, () => 0.5)).toEqual({ lon: 0, lat: -50 });
+  });
+
   test("refuses a generator that gives a number outside [0, 1)", () => {
     expect(() => viewNear(centre, () => 1)).toThrow();
   });
 });
 
 describe("eraCentre", () => {
+  test("two requests at once for a map not read yet share one read", async () => {
+    const [a, b] = await Promise.all([eraCentre("mb00000000002", "medieval", FIXTURE), eraCentre("mb00000000002", "medieval", FIXTURE)]);
+    expect(a).not.toBeNull();
+    expect(b).toBe(a);
+  });
+
+  test("a read that fails is not kept: the next request reads again", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "globeyear-era-view-"));
+    try {
+      const maps = join(dir, "eras", "medieval", "maps");
+      await mkdir(maps, { recursive: true });
+      const file = join(maps, "mb00000000009.play.json");
+      await writeFile(file, "not json");
+      await expect(eraCentre("mb00000000009", "medieval", dir)).rejects.toThrow(/not valid JSON/);
+      await writeFile(file, JSON.stringify(playOf([[35, 25, 10, 1]])));
+      expect(degrees((await eraCentre("mb00000000009", "medieval", dir))!, { lon: 40, lat: 30 })).toBeLessThan(0.5);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("reads the map's play file from its era's folder once, and is null for a map with none", async () => {
     const first = await eraCentre("mb00000000001", "medieval", FIXTURE);
     expect(first).not.toBeNull();

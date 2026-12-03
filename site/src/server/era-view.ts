@@ -13,7 +13,11 @@ import type { OlderEra } from "../game/eras";
 import { parseJson } from "./catalogue-schema";
 import { dataDir, playFile } from "./catalogue";
 
-/** The most a view is moved from the centre, in degrees: well inside the 90 degrees a globe shows of its middle. */
+/**
+ * The most a view is moved from the centre, in degrees: well inside the 90 degrees a globe shows of its middle. The
+ * latitude cap below comes first: a centre past 60 N or 50 S gives a view at the cap, which can be more than the offset
+ * away (Russia's middle, near 66 N in 1492, gives at most 60) and is still well inside the near side.
+ */
 export const ERA_VIEW_OFFSET = { lon: 20, lat: 10 };
 /** The latitudes every starting view keeps to, as pickView's: never deep in the polar seas. */
 const LAT_MIN = -50;
@@ -52,7 +56,7 @@ function signed(rng: () => number): number {
 /**
  * A starting view near `centre`: up to ERA_VIEW_OFFSET away in each direction, drawn with `rng`, in whole hundredths of
  * a degree (as pickView's, so the database's `real` keeps it exactly). The longitude wraps to -180 up to 180, and the
- * latitude keeps to -50 to 60.
+ * latitude keeps to -50 to 60, which comes before the offset (ERA_VIEW_OFFSET).
  */
 export function viewNear(centre: Point, rng: () => number): Point {
   const lon = Math.round((centre.lon + signed(rng) * ERA_VIEW_OFFSET.lon) * 100) / 100;
@@ -61,15 +65,22 @@ export function viewNear(centre: Point, rng: () => number): Point {
   return { lon: Math.round(wrapped * 100) / 100, lat: Math.min(LAT_MAX, Math.max(LAT_MIN, lat)) };
 }
 
-/** The centres already worked out, by folder, era and map: each play file is read once per process. */
-const centres = new Map<string, Point | null>();
+/**
+ * The centres worked out or being worked out, by folder, era and map: each play file is read once per process, and
+ * requests at once for a map not read yet share one read. A read that fails is dropped, so a later request tries again.
+ */
+const centres = new Map<string, Promise<Point | null>>();
 
 /** The centre of an older era's map (heldCentre of its play file), or null when it has no play file or no held land. */
-export async function eraCentre(mapId: string, era: OlderEra, dir: string = dataDir()): Promise<Point | null> {
+export function eraCentre(mapId: string, era: OlderEra, dir: string = dataDir()): Promise<Point | null> {
   const key = `${dir}\u0000${era}\u0000${mapId}`;
-  if (centres.has(key)) return centres.get(key) ?? null;
-  const bytes = await playFile(mapId, dir, era);
-  const centre = bytes === null ? null : heldCentre(parseJson(bytes.toString("utf8"), `the play file of ${mapId}`));
-  centres.set(key, centre);
-  return centre;
+  const known = centres.get(key);
+  if (known) return known;
+  const read = (async () => {
+    const bytes = await playFile(mapId, dir, era);
+    return bytes === null ? null : heldCentre(parseJson(bytes.toString("utf8"), `the play file of ${mapId}`));
+  })();
+  centres.set(key, read);
+  read.catch(() => centres.delete(key));
+  return read;
 }
