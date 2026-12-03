@@ -97,6 +97,44 @@ export class Painter {
   }
 }
 
+/** An overlap between two plain polities: the land both hold in `year`, and their names, larger source area first ("" when none overlap). */
+export type Overlap = { km2: number; year: number; pair: string };
+
+/**
+ * The largest overlap between any two plain polities in any of `years`: one pair's own shared land, not the sum over every pair in the year.
+ * Land three polities hold counts for each of their three pairs.
+ */
+export function largestOverlap(rows: ClioRow[], years: number[], painter = new Painter(rows)): Overlap {
+  let largest: Overlap = { km2: 0, year: years[0], pair: "" };
+  for (const year of years) {
+    const hs = holdingsIn(rows, year);
+    const first = new Int32Array(GRID_W * GRID_H).fill(-1);
+    const more = new Map<number, number[]>(); // cell to every holding on it, for cells more than one holds
+    const pairs = new Map<string, number>();
+    hs.forEach((h, n) => {
+      const runs = painter.runsOf(h);
+      for (let k = 0; k < runs.length; k += 3) {
+        for (let c = runs[k] * GRID_W + runs[k + 1], end = runs[k] * GRID_W + runs[k + 2]; c < end; c++) {
+          if (first[c] < 0) {
+            first[c] = n;
+            continue;
+          }
+          const on = more.get(c) ?? [first[c]];
+          if (on.includes(n)) continue; // a holding's own parts may give overlapping runs
+          for (const m of on) {
+            const key = `${hs[m].name} / ${h.name}`;
+            pairs.set(key, (pairs.get(key) ?? 0) + CELL_KM2[Math.floor(c / GRID_W)]);
+          }
+          on.push(n);
+          more.set(c, on);
+        }
+      }
+    });
+    for (const [pair, km2] of pairs) if (km2 > largest.km2) largest = { km2, year, pair };
+  }
+  return largest;
+}
+
 /** Runs of years from `from` to `to` (inclusive, no year 0) whose world looks the same: a new one starts when a piece of at least `minKm2` changed holder since the run began. */
 export function clioSpans(rows: ClioRow[], from: number, to: number, minKm2 = MIN_VISIBLE_KM2, painter = new Painter(rows)): ClioSpan[] {
   if (from > to) throw new Error(`from ${from} is after to ${to}`);

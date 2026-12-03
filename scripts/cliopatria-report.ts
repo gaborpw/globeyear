@@ -1,6 +1,6 @@
 // `node scripts/cliopatria-report.ts <outDir> [previewDir]`: the numbers behind docs/older-eras-proposal.md, from the pinned Cliopatria file.
 // Prints, per era: how many distinct maps (src/cliopatria-spans.ts) at MIN_VISIBLE_KM2 and at larger limits, the shortest and longest spans, how much
-// land is held, which land stays blank, and the largest overlap between polities. Then compiles three sample years into <outDir>/maps/ with the
+// land is held, which land stays blank, and the largest overlap between two polities. Then compiles three sample years into <outDir>/maps/ with the
 // snapshot compiler (same play and reveal format as the modern maps), checks them, and draws each as two orthographic globes in an SVG in previewDir.
 // Writes everything it prints to <outDir>/report.json too. Nothing here is part of `npm run build`: no game mode uses Cliopatria yet.
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,9 +13,9 @@ import type { Topology } from "topojson-client";
 import { PALETTE_SIZE } from "../src/colours.ts";
 import { MAX_PLAY_BYTES } from "../src/compile.ts";
 import { buildSnapshot } from "../src/compile-snapshots.ts";
-import { holdingsIn, toSnapshot, withLandBase } from "../src/cliopatria.ts";
+import { toSnapshot, withLandBase } from "../src/cliopatria.ts";
 import type { ClioRow } from "../src/cliopatria.ts";
-import { Painter, clioSpans, frameYears, yearsIn } from "../src/cliopatria-spans.ts";
+import { Painter, clioSpans, frameYears, largestOverlap, yearsIn } from "../src/cliopatria-spans.ts";
 import type { ClioSpan } from "../src/cliopatria-spans.ts";
 import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
 import { CELL_KM2, GRID_H, GRID_W, rasterise } from "../src/raster.ts";
@@ -96,7 +96,6 @@ for (const era of ERAS) {
   let heldYearsKm2 = 0;
   const blankRegion = new Map<string, number>();
   const everHeld = new Uint8Array(GRID_W * GRID_H);
-  let maxOverlap = { km2: 0, year: era.from, pair: "" };
   const heldAt = new Map<number, number>();
   for (const [i, span] of spans.entries()) {
     const world = painter.world(span.startYear);
@@ -113,26 +112,8 @@ for (const era of ERAS) {
     heldYearsKm2 += held * lengths[i];
     heldAt.set(span.startYear, held);
   }
-  // Overlap between plain polities, checked in every frame year (not only span starts).
-  for (const year of frames) {
-    const hs = holdingsIn(rows, year);
-    const owner = new Int32Array(GRID_W * GRID_H).fill(-1);
-    const pairs = new Map<string, number>();
-    hs.forEach((h, n) => {
-      const runs = painter.runsOf(h);
-      for (let k = 0; k < runs.length; k += 3) {
-        for (let c = runs[k] * GRID_W + runs[k + 1], end = runs[k] * GRID_W + runs[k + 2]; c < end; c++) {
-          if (owner[c] >= 0 && owner[c] !== n) {
-            const key = `${hs[owner[c]].name} / ${h.name}`;
-            pairs.set(key, (pairs.get(key) ?? 0) + km2Of(c));
-          }
-          owner[c] = n;
-        }
-      }
-    });
-    const total = [...pairs.values()].reduce((s, a) => s + a, 0);
-    if (total > maxOverlap.km2) maxOverlap = { km2: total, year, pair: [...pairs].sort((a, b) => b[1] - a[1])[0][0] };
-  }
+  // Overlap between two plain polities, checked in every frame year (not only span starts): the largest pair's own shared land.
+  const overlap = largestOverlap(rows, frames, painter);
   const years = lengths.reduce((s, a) => s + a, 0);
   const neverHeld = new Map<number, number>();
   for (const c of landCells) if (!everHeld[c]) neverHeld.set(country[c], (neverHeld.get(country[c]) ?? 0) + km2Of(c));
@@ -152,7 +133,7 @@ for (const era of ERAS) {
     landHeldPercent: { atStart: pct(heldAt.get(spans[0].startYear)! / landKm2), atLastSpan: pct(heldAt.get(spans.at(-1)!.startYear)! / landKm2), yearWeighted: pct(heldYearsKm2 / (landKm2 * years)) },
     blankPercentByRegion: regions,
     neverHeldCountries: blankCountries,
-    largestOverlap: { km2: round(maxOverlap.km2), year: maxOverlap.year, mostOf: maxOverlap.pair },
+    largestOverlap: { km2: round(overlap.km2), year: overlap.year, pair: overlap.pair },
     // Puzzle pool: span starts taken from the earliest, skipping any closer than the gap to the last one taken.
     puzzlePool: Object.fromEntries(GAPS.map(gap => {
       let last: number | undefined;

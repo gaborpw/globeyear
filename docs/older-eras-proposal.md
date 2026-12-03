@@ -136,13 +136,13 @@ needs a reviewed table (work item 3).
 
 ### Overlaps
 
-- Plain polities rarely overlap. The largest overlap found in any year of
-  each era:
+- Plain polities rarely overlap. The largest overlap between two
+  polities found in any year of each era:
   - classical-ancient: 79,136 km2 in 443 (Western Roman Empire and the
     Burgundian Kingdom);
-  - medieval: 31,317 km2 in 1363 (Holy Roman Empire Minor States and the
+  - medieval: 11,218 km2 in 1363 (Holy Roman Empire Minor States and the
     Swiss Confederation);
-  - early modern: 65,160 km2 in 1556 (Kingdom of France and House of
+  - early modern: 61,730 km2 in 1556 (Kingdom of France and House of
     Bourbon).
 - Each is a smaller polity lying inside a larger one, so "the smaller
   keeps the land", the rule the snapshot compiler already uses, gives the

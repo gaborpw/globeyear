@@ -4,7 +4,8 @@
 import type { MultiPolygon } from "geojson";
 import { expect, test } from "vitest";
 import type { ClioRow } from "../src/cliopatria.ts";
-import { clioSpans, frameYears, yearsIn } from "../src/cliopatria-spans.ts";
+import { clioSpans, frameYears, largestOverlap, yearsIn } from "../src/cliopatria-spans.ts";
+import { rasterise, runsKm2 } from "../src/raster.ts";
 import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
 
 const box = (x: number, y: number, w: number, h: number) => [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]];
@@ -75,4 +76,38 @@ test("spans are contiguous, cover from..to, and skip year 0", () => {
   expect(yearsIn({ startYear: -2, endYear: 2 })).toBe(4);
   expect(() => clioSpans(rows, 5, -5)).toThrow(/after/);
   expect(() => clioSpans(rows, 0, 5)).toThrow(/year 0/);
+});
+
+test("the largest overlap is the largest single pair's own area, with that pair's names", () => {
+  // Year 5 has two pairs: Small inside Big (2.2 by 2.2 degrees, about 60,000 km2) and Tiny inside Other (1.8 by 1.8, about 40,000 km2).
+  // Their sum, about 100,000 km2, is no one pair's overlap. Year 1 has one pair of about 50,000 km2, the largest in no year.
+  const small = shape(box(1, 1, 2.2, 2.2)), tiny = shape(box(31, 1, 1.8, 1.8));
+  const rows = [
+    P("Big", 1, 9, shape(box(0, 0, 10, 10)), 1e6),
+    P("Small", 5, 9, small, 1e4),
+    P("Other", 1, 9, shape(box(30, 0, 10, 10)), 1e6),
+    P("Tiny", 5, 9, tiny, 1e4),
+    P("Middle", 1, 4, shape(box(1, 1, 2, 2)), 1e4),
+  ];
+  const pair60 = runsKm2(rasterise(small)), pair40 = runsKm2(rasterise(tiny));
+  expect(pair60).toBeGreaterThan(59_000);
+  expect(pair60).toBeLessThan(61_000);
+  expect(pair40).toBeGreaterThan(39_000);
+  expect(pair40).toBeLessThan(41_000);
+  const found = largestOverlap(rows, [1, 5]);
+  expect([found.year, found.pair]).toEqual([5, "Big / Small"]);
+  expect(found.km2).toBeCloseTo(pair60, 3); // cell by cell, not run by run, so the sum can differ in the last bits
+});
+
+test("a pair's overlap counts the land both hold even where a third polity lies over it", () => {
+  // A holds 10 by 10 degrees; B its western 4 degrees, C its southern 5. A and C share 50 square degrees, 20 of them under B as well,
+  // and A and B share 40: the largest pair is A and C.
+  const rows = [
+    P("A", 1, 9, shape(box(0, 0, 10, 10)), 1e6),
+    P("B", 1, 9, shape(box(0, 0, 4, 10)), 5e5),
+    P("C", 1, 9, shape(box(0, 0, 10, 5)), 4e5),
+  ];
+  const found = largestOverlap(rows, [1]);
+  expect([found.year, found.pair]).toEqual([1, "A / C"]);
+  expect(found.km2).toBeCloseTo(runsKm2(rasterise(shape(box(0, 0, 10, 5)))), 3);
 });
