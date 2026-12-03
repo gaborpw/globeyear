@@ -7,6 +7,11 @@
 // scrolling and page zoom get their chance to act on it.
 import { devices, expect, test } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
+import { prepare } from "../src/components/globe/draw";
+import type { PlayFile } from "../src/components/globe/draw";
+import type { Names } from "../src/components/globe/labels";
+import { pick } from "../src/components/globe/pick";
+import type { View } from "../src/components/globe/view";
 import { shareText } from "../src/game/share";
 
 const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
@@ -98,6 +103,47 @@ const noScroll = (page: Page) => page.evaluate(() => ({
   scrollY: window.scrollY,
   scale: window.visualViewport?.scale ?? 1,
 }));
+
+/** A point of the canvas, in CSS pixels from its top left, over one of the map's shapes, and what a tap there shows. */
+type LandSpot = { x: number; y: number; shows: string };
+
+/**
+ * Points of the globe that are land, worked out with the globe's own code (prepare and pick, src/components/globe)
+ * from the round's map, names and starting view, at zoom 1 on a canvas `size` CSS pixels wide: the globe as the round
+ * opens. A grid over the whole disc, keeping only points whose shape is also under the points 3 px away on each side,
+ * so a tap a pixel off still lands on it. Shapes with a ruler come first, so "ruled by" is checked whenever one is in
+ * view, then named shapes, then unclaimed land.
+ */
+function landSpots(play: PlayFile, names: Names, start: { lon: number; lat: number }, size: number): LandSpot[] {
+  const map = prepare(play), view: View = { lon: start.lon, lat: start.lat, zoom: 1, size };
+  const found: Array<LandSpot & { rank: number }> = [];
+  for (let x = 6; x < size; x += 12) {
+    for (let y = 6; y < size; y += 12) {
+      const i = pick(map, view, x, y);
+      if (i === null || ![[-3, 0], [3, 0], [0, -3], [0, 3]].every(([dx, dy]) => pick(map, view, x + dx, y + dy) === i)) continue;
+      const { name, ruler } = names[i];
+      found.push({ x, y, shows: `${name ?? "Unclaimed land"}${ruler ? ` ruled by ${ruler}` : ""}`, rank: ruler ? 0 : name ? 1 : 2 });
+    }
+  }
+  return found.sort((a, b) => a.rank - b.rank).map(({ x, y, shows }) => ({ x, y, shows }));
+}
+
+/**
+ * Taps the first of the spots that nothing on the page covers, and checks that the name shown is that spot's shape's
+ * (with its ruler, when it has one). Returns the text shown.
+ */
+async function tapLand(page: Page, spots: LandSpot[]): Promise<string> {
+  const canvas = (await page.locator("canvas").boundingBox())!;
+  const free = await page.evaluate(({ spots, left, top }) => {
+    const globe = document.querySelector("canvas");
+    return spots.findIndex(({ x, y }) => document.elementFromPoint(left + x, top + y) === globe);
+  }, { spots, left: canvas.x, top: canvas.y });
+  expect(free, `land the page leaves uncovered, among ${spots.length} spots of land`).toBeGreaterThanOrEqual(0);
+  const spot = spots[free];
+  await page.mouse.click(canvas.x + spot.x, canvas.y + spot.y);
+  await expect(page.getByTestId("tapped")).toHaveText(spot.shows);
+  return spot.shows;
+}
 
 test.describe("a round on a phone", () => {
   test.use(pixel7);
@@ -282,24 +328,28 @@ test.describe("a round on a phone", () => {
     expect(sent).toEqual(["POST"]);
   });
 
+  // The round starts wherever the day's schedule or a random pick turned the globe, often over open sea (CI's run once
+  // started over the Pacific, with no land under any fixed point), so where to tap is worked out from the round's own
+  // map and starting view with the globe's own code, and the name shown must be that shape's.
   test("tapping a country names it, before the guess and after", async ({ page }) => {
-    await openRound(page, "/");
+    const mapAnswer = page.waitForResponse((r) => /^\/api\/puzzle\/[^/]+\/map$/.test(new URL(r.url()).pathname));
+    const namesAnswer = page.waitForResponse((r) => /^\/api\/puzzle\/[^/]+\/names$/.test(new URL(r.url()).pathname));
+    const { view } = await openRound(page, "/");
+    const play: PlayFile = await (await mapAnswer).json();
+    const { names }: { names: Names } = await (await namesAnswer).json();
     const canvas = (await page.locator("canvas").boundingBox())!;
+    const spots = landSpots(play, names, view.view, canvas.width);
     const tapped = page.getByTestId("tapped");
-    // tap points across the disc until one is on land
-    const tapLand = async () => {
-      for (const [fx, fy] of [[0.5, 0.5], [0.4, 0.4], [0.6, 0.4], [0.4, 0.6], [0.6, 0.6], [0.5, 0.3], [0.5, 0.7], [0.3, 0.5], [0.7, 0.5], [0.35, 0.3], [0.65, 0.7]]) {
-        await page.mouse.click(canvas.x + fx * canvas.width, canvas.y + fy * canvas.height);
-        if (await tapped.isVisible() && (await tapped.innerText()).trim() !== "") return (await tapped.innerText()).trim();
-      }
-      throw new Error("no land under any of the points tried");
-    };
-    expect(await tapLand()).not.toBe("");
+
+    const first = await tapLand(page, spots);
+    test.info().annotations.push({ type: "tapped", description: `"${first}", from the starting view ${view.view.lon}, ${view.view.lat}` });
     // a tap off the globe takes the name away
     await page.mouse.click(canvas.x + 3, canvas.y + 3);
     await expect(tapped).toBeHidden();
     await guess(page, "2000");
-    expect(await tapLand()).not.toBe("");
+    await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+    // after the guess, on land the reveal leaves uncovered
+    await tapLand(page, spots);
   });
 
   test("a retired puzzle says so and offers a random year", async ({ page }) => {
