@@ -1,15 +1,19 @@
 "use client";
-// The globe: a map drawn on a canvas, turned by dragging, zoomed by the wheel or a pinch, and a tap names a country.
+// The globe: a map drawn on a canvas, turned by dragging, zoomed by the wheel, a pinch, its + and − buttons or the
+// + and − keys, and a tap names a country.
 // It fills the box its page gives it, however big (Peter, 2 December 2026): the page decides the globe's size.
 // The prototype's globe (~/Globeyear/prototype/index.html) as a React component. Drawing, picking and the names live
 // in ./globe/; this file only wires the canvas to the page.
 //
 // Nothing about a frame is React state: the view, the map and the labels sit in one object the effects share, and
-// every change asks for one redraw in the next animation frame, so a drag never re-renders the component.
-import { useEffect, useRef } from "react";
+// every change asks for one redraw in the next animation frame, so a drag never re-renders the component. The one
+// exception is which zoom buttons are enabled, and that changes only when the zoom reaches or leaves a limit.
+import { useEffect, useRef, useState } from "react";
 import { drag } from "d3-drag";
 import type { D3DragEvent } from "d3-drag";
 import { pointer, select } from "d3-selection";
+// gives selections their transition(), which a zoom button's step runs on
+import "d3-transition";
 import { zoom, zoomIdentity } from "d3-zoom";
 import type { D3ZoomEvent } from "d3-zoom";
 import { PALETTES } from "../game/palette";
@@ -21,6 +25,7 @@ import type { Label, Names } from "./globe/labels";
 import { pick } from "./globe/pick";
 import { ZOOM_EXTENT, startTurn, turnTo } from "./globe/view";
 import type { Turn, View } from "./globe/view";
+import { stepZoom, zoomKey, zoomRoom } from "./globe/zoom";
 import styles from "./Globe.module.css";
 
 /** Where a round starts: the point at the middle of the globe, in degrees (the API's view). */
@@ -41,6 +46,11 @@ type Props = {
   onPick?: (index: number | null) => void;
   /** Called after each frame is drawn, for the development page and the browser tests. */
   onFrame?: (frame: Frame) => void;
+  /**
+   * The + and − buttons over the globe and the + and − keys (Peter's request, 2 December 2026). On unless false. The
+   * page places the buttons with the CSS variable --globe-zoom-inset (Globe.module.css).
+   */
+  controls?: boolean;
 };
 
 /** A tap is a press that moves less than this many pixels in all (the prototype's). */
@@ -49,9 +59,15 @@ const TAP = 5;
 /** The smallest the canvas is drawn, in CSS pixels (the prototype's). */
 const MIN_SIZE = 240;
 
-export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
+/** How long one zoom button's step takes, in milliseconds. */
+const STEP_MS = 200;
+
+export function Globe({ map, names, view, palette, onPick, onFrame, controls = true }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  // Which zoom buttons have room to act: the one React state of the globe's, changed only at the limits.
+  const [room, setRoom] = useState(() => zoomRoom(ZOOM_EXTENT[0]));
   // What every frame reads. Filled by the effects below, never during render.
   const live = useRef<{
     map: GlobeMap | null;
@@ -62,6 +78,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
     onFrame?: Props["onFrame"];
     redraw: () => void;
     resetZoom: () => void;
+    zoomBy: (direction: 1 | -1) => void;
   } | null>(null);
 
   // The canvas, its size, and its input. Set up once; everything is taken down on unmount.
@@ -79,6 +96,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
       onFrame: undefined as Props["onFrame"],
       redraw: () => {},
       resetZoom: () => {},
+      zoomBy: (() => {}) as (direction: 1 | -1) => void,
     };
     live.current = state;
 
@@ -120,6 +138,38 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
 
     const selection = select(canvas);
     let pinchTurn: { id: number; turn: Turn } | null = null;
+
+    // Where the zoom buttons' and keys' steps are heading while one is on its way, so quick presses add up to whole
+    // steps; null when none is. The number tells the latest step from the ones it took over from.
+    let aim: number | null = null, aimNumber = 0;
+    let shownRoom = zoomRoom(ZOOM_EXTENT[0]);
+    // The buttons follow where the zoom is heading; React renders them again only when one reaches or leaves a limit.
+    const showRoom = () => {
+      const next = zoomRoom(aim ?? state.view.zoom);
+      if (next.zoomIn !== shownRoom.zoomIn || next.zoomOut !== shownRoom.zoomOut) setRoom((shownRoom = next));
+    };
+    // every new zoom, whatever made it: the view takes it, the canvas reports it (data-zoom, for the browser tests)
+    const zoomed = (k: number) => {
+      state.view = { ...state.view, zoom: k };
+      canvas.dataset.zoom = String(k);
+      showRoom();
+    };
+    canvas.dataset.zoom = String(state.view.zoom);
+
+    // A wheel or a pinch takes over from a zoom button's or key's step on its way: the step stops where it is, before
+    // d3-zoom handles the event, and the buttons then follow the zoom itself. d3-zoom (3.0.1) interrupts a transition
+    // only when a wheel gesture or a pinch starts, not at the later events of one under way, so a step pressed in the
+    // middle of a scroll or a pinch went on and overwrote it at each tick (CodeRabbit, pull request 17). With no step
+    // on its way nothing is done. A drag is left alone: it only turns the globe, and a step goes on through it.
+    // Added before d3-zoom's listeners and in the capture phase, so it comes first.
+    const takeOver = (event: Event) => {
+      if (aim === null) return;
+      if (event.type !== "wheel" && (event as TouchEvent).touches.length < 2) return;
+      selection.interrupt();
+    };
+    const takeOverOn = ["wheel", "touchstart", "touchmove"] as const;
+    for (const type of takeOverOn) canvas.addEventListener(type, takeOver, { capture: true, passive: true });
+
     // Zoom: the wheel (ctrl+wheel is a trackpad pinch) and a two-finger pinch, clamped to 1 to 4. Only the scale of
     // d3-zoom's transform is used; the globe stays centred. Its filter leaves the mouse and one finger to the drag.
     // It is attached before the drag, so a second finger reaches it first and the drag never sees the pinch.
@@ -127,7 +177,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
       .scaleExtent([ZOOM_EXTENT[0], ZOOM_EXTENT[1]])
       .filter((event: Event) => event.type === "wheel" || (event.type === "touchstart" && (event as TouchEvent).touches.length >= 2))
       .on("zoom", (event: D3ZoomEvent<HTMLCanvasElement, unknown>) => {
-        state.view = { ...state.view, zoom: event.transform.k };
+        zoomed(event.transform.k);
         // After a pinch, the finger still down turns the globe, as a drag would (d3-zoom keeps the gesture until the
         // last finger lifts, so the drag behaviour does not see it).
         const source = event.sourceEvent as TouchEvent | null;
@@ -142,6 +192,25 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
     selection.call(zoomer).on("dblclick.zoom", null);
     state.resetZoom = () => zoomer.transform(selection, zoomIdentity);
 
+    // A zoom button or key: one step on from where the zoom is heading, through d3-zoom, so it shares the wheel's and
+    // the pinch's zoom and their limits. It runs as d3's unnamed transition, the one a wheel, a pinch (takeOver above,
+    // at every event) or a new round interrupts; a player who asks the system for less motion gets the step at once. Only the scale is used, so like every zoom here it is about the disc's centre.
+    const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    state.zoomBy = (direction) => {
+      const from = aim ?? state.view.zoom, to = stepZoom(from, direction);
+      if (to === from) return;
+      const number = ++aimNumber;
+      aim = to;
+      showRoom();
+      const step = selection.transition().duration(lessMotion.matches ? 0 : STEP_MS);
+      zoomer.scaleTo(step, to);
+      step.on("end.step interrupt.step cancel.step", () => {
+        if (number !== aimNumber) return;
+        aim = null;
+        showRoom();
+      });
+    };
+
     // Drag to turn, with the mouse or one finger; a press that hardly moves is a tap.
     let turn: Turn | null = null, moved = 0;
     const dragger = drag<HTMLCanvasElement, unknown>()
@@ -155,7 +224,8 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
       .on("drag", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {
         if (!turn) return;
         moved += Math.abs(event.dx) + Math.abs(event.dy);
-        // the view as it is now: a wheel zoom during the drag has changed its radius
+        // the view as it is now: a zoom during the drag (the wheel, or a + or − key's step, which reaches the view
+        // through the zoomer's "zoom" event above at each tick) has changed its radius
         state.view = { ...state.view, ...turnTo(turn, [event.x, event.y], state.view) };
         state.redraw();
       })
@@ -173,14 +243,46 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
       observer.disconnect();
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("wheel", stopWheel);
-      // the behaviours' DOM listeners, then their own, so a wheel timer that ends after unmount calls nothing
+      for (const type of takeOverOn) canvas.removeEventListener(type, takeOver, { capture: true });
+      // a step on its way stops; then the behaviours' DOM listeners, then their own, so a wheel timer that ends after
+      // unmount calls nothing
+      selection.interrupt();
       selection.on(".zoom", null).on(".drag", null);
       zoomer.on("start zoom end", null);
       dragger.on("start drag end", null);
       state.redraw = () => {};
+      state.zoomBy = () => {};
       live.current = null;
     };
   }, []);
+
+  // The + and − keys zoom as the buttons do, wherever the focus is on the page, except in a field that takes them (the
+  // year box, the slider, a menu) or in a dialog over the globe. With Ctrl, Cmd or Alt they are left to the browser.
+  useEffect(() => {
+    if (!controls) return;
+    const onKey = (event: KeyboardEvent) => {
+      const direction = zoomKey(event.key);
+      if (!direction || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target && (target.isContentEditable || target.closest("input, select, textarea, dialog"))) return;
+      event.preventDefault();
+      live.current?.zoomBy(direction);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [controls]);
+
+  // A wheel or trackpad pinch over the buttons zooms the globe, as it would just beside them, and never the page.
+  useEffect(() => {
+    const group = controlsRef.current, canvas = canvasRef.current;
+    if (!group || !canvas) return;
+    const pass = (event: WheelEvent) => {
+      event.preventDefault();
+      canvas.dispatchEvent(new WheelEvent(event.type, event));
+    };
+    group.addEventListener("wheel", pass, { passive: false });
+    return () => group.removeEventListener("wheel", pass);
+  }, [controls]);
 
   // A new map: made ready to draw, and its names worked out, once.
   useEffect(() => {
@@ -217,6 +319,17 @@ export function Globe({ map, names, view, palette, onPick, onFrame }: Props) {
   return (
     <div ref={boxRef} className={styles.box}>
       <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="A globe with borders from an unknown year. Drag to turn it." />
+      {/* beside the canvas, not on it, so a press here never reaches the drag or the tap on the globe */}
+      {controls ? (
+        <div ref={controlsRef} className={styles.zoom}>
+          <button type="button" className={styles.zoomButton} aria-label="Zoom in" disabled={!room.zoomIn} onClick={() => live.current?.zoomBy(1)}>
+            +
+          </button>
+          <button type="button" className={styles.zoomButton} aria-label="Zoom out" disabled={!room.zoomOut} onClick={() => live.current?.zoomBy(-1)}>
+            {"\u2212"}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

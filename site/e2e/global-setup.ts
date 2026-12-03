@@ -1,8 +1,8 @@
 // Runs once before the browser tests, after Playwright has started the web server or found one already running
 // (playwright.config.ts). Outside CI a server already on the port is reused, and Playwright cannot give a reused server
-// GLOBEYEAR_DEV_PAGES=1: a server started by hand without it shows the not-found page at /dev/globe, still with status
-// 200 (the page streams), so every globe test would wait out its 30 second timeout. This stops the run at once instead,
-// and says what to do.
+// GLOBEYEAR_DEV_PAGES=1: a server started by hand without it answers /dev/globe with the not-found page (404, from the
+// proxy, src/proxy.ts), so every globe test would wait out its 30 second timeout for a canvas that never comes. This
+// stops the run at once instead, and says what to do.
 import type { FullConfig } from "@playwright/test";
 
 export default async function globalSetup(config: FullConfig): Promise<void> {

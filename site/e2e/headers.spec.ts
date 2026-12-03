@@ -1,0 +1,285 @@
+// Hardening and the fixed pages (Task 11 of the site plan), against `next start` on the production build
+// (playwright.config.ts): the security headers on every page and every API answer, the game playing under the Content
+// Security Policy with no violation, the Credits page, the not-found page, and the development page's 404 in a
+// production server started without GLOBEYEAR_DEV_PAGES.
+//
+// The server Playwright starts always has the development pages on (the globe's tests need /dev/globe), so the last
+// test starts a second production server of its own, on a free port, without the flag, and stops it when done.
+import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { createServer } from "node:net";
+import path from "node:path";
+import type { APIResponse, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const FOOT = "Borders are approximate, drawn for world scale";
+const PAGES = ["/", "/random", "/credits", "/no-such-page"];
+
+/** Today's date in UTC as YYYY-MM-DD: the server takes it whatever the test machine's zone. */
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** The policy's directives, by name, each with its list of sources. */
+function directives(policy: string): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const part of policy.split(";")) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name) map.set(name.toLowerCase(), sources);
+  }
+  return map;
+}
+
+/** Checks the headers every answer must carry, pages and API alike, and returns the policy's directives. */
+function expectSecurityHeaders(headers: Record<string, string>, what: string): Map<string, string[]> {
+  const policy = headers["content-security-policy"];
+  expect(policy, `${what}: Content-Security-Policy`).toBeTruthy();
+  const d = directives(policy);
+  expect(d.get("default-src"), `${what}: default-src`).toEqual(["'self'"]);
+  expect(d.get("frame-ancestors"), `${what}: frame-ancestors`).toEqual(["'none'"]);
+  expect(d.get("object-src"), `${what}: object-src`).toEqual(["'none'"]);
+  expect(d.get("base-uri"), `${what}: base-uri`).toEqual(["'self'"]);
+  expect(d.get("form-action"), `${what}: form-action`).toEqual(["'self'"]);
+  expect(d.get("connect-src"), `${what}: connect-src`).toEqual(["'self'"]);
+  // Scripts: the site's own files and, on a page, that answer's nonce and the hashes of fixed inline scripts. No
+  // 'unsafe-inline', no eval, no other host.
+  const scripts = d.get("script-src") ?? d.get("default-src")!;
+  expect(scripts, `${what}: script-src`).not.toContain("'unsafe-inline'");
+  expect(scripts, `${what}: script-src`).not.toContain("'unsafe-eval'");
+  for (const source of scripts) expect(source, `${what}: script-src source`).toMatch(/^('self'|'nonce-[A-Za-z0-9+/_-]+=*'|'sha256-[A-Za-z0-9+/]+=*')$/);
+  expect(headers["x-content-type-options"], `${what}: X-Content-Type-Options`).toBe("nosniff");
+  expect(headers["referrer-policy"], `${what}: Referrer-Policy`).toBe("strict-origin-when-cross-origin");
+  expect(headers["x-frame-options"], `${what}: X-Frame-Options`).toBe("DENY");
+  const permissions = headers["permissions-policy"];
+  expect(permissions, `${what}: Permissions-Policy`).toBeTruthy();
+  for (const feature of ["camera", "microphone", "geolocation", "payment", "usb"]) expect(permissions, `${what}: ${feature}`).toContain(`${feature}=()`);
+  // Share writes to the clipboard: that must stay allowed.
+  expect(permissions, `${what}: clipboard-write`).not.toContain("clipboard-write=()");
+  expect(headers["x-powered-by"], `${what}: X-Powered-By`).toBeUndefined();
+  // The server under test is `next start`, so production: HSTS is on, without preload (the domain is not settled).
+  expect(headers["strict-transport-security"], `${what}: Strict-Transport-Security`).toBe("max-age=63072000; includeSubDomains");
+  return d;
+}
+
+/** Every inline script in an HTML page: the nonce attribute it carries (or null), and the SHA-256 of its text. */
+function inlineScripts(html: string): Array<{ nonce: string | null; sha256: string }> {
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+    .filter((m) => !/\bsrc=/.test(m[1]))
+    .map((m) => ({ nonce: /\bnonce="([^"]*)"/.exec(m[1])?.[1] ?? null, sha256: createHash("sha256").update(m[2]).digest("base64") }));
+}
+
+test.describe("security headers", () => {
+  for (const pagePath of PAGES) {
+    test(`${pagePath} answers with the security headers, and each inline script carries the policy's nonce or has its hash in it`, async ({ request }) => {
+      const first = await request.get(pagePath);
+      expect(first.status()).toBe(pagePath === "/no-such-page" ? 404 : 200);
+      const d = expectSecurityHeaders(first.headers(), pagePath);
+      const scriptSources = d.get("script-src") ?? [];
+      const nonce = /^'nonce-(.+)'$/.exec(scriptSources.find((s) => s.startsWith("'nonce-")) ?? "")?.[1];
+      expect(nonce, `${pagePath}: a nonce in script-src`).toBeTruthy();
+      const scripts = inlineScripts(await first.text());
+      expect(scripts.filter((s) => s.nonce === nonce).length, `${pagePath}: Next.js's inline scripts, with the nonce`).toBeGreaterThan(0);
+      for (const script of scripts) {
+        if (script.nonce !== nonce) expect(scriptSources, `${pagePath}: an inline script without the nonce`).toContain(`'sha256-${script.sha256}'`);
+      }
+      // a nonce is good for one answer only
+      const second = await request.get(pagePath);
+      const again = directives(second.headers()["content-security-policy"]).get("script-src") ?? [];
+      expect(again).not.toContain(`'nonce-${nonce}'`);
+    });
+  }
+
+  test("every API route answers with the security headers, on success and on error", async ({ request }) => {
+    const answers: Array<[string, APIResponse]> = [];
+    answers.push(["GET /api/daily", await request.get(`/api/daily?date=${today()}`)]);
+    const random = await request.post("/api/random", { data: {} });
+    answers.push(["POST /api/random", random]);
+    expect(random.status()).toBe(200);
+    const { puzzleId } = await random.json();
+    answers.push(["GET /api/puzzle/{id}/map", await request.get(`/api/puzzle/${puzzleId}/map`)]);
+    answers.push(["GET /api/puzzle/{id}/names", await request.get(`/api/puzzle/${puzzleId}/names`)]);
+    answers.push(["GET /api/puzzle/{unknown}/names", await request.get("/api/puzzle/00000000-0000-4000-8000-000000000000/names")]);
+    answers.push(["POST /api/guess (bad body)", await request.post("/api/guess", { data: { puzzleId, year: 19.5 } })]);
+    answers.push(["GET /api/stats", await request.get(`/api/stats?date=${today()}`)]);
+    expect(answers.map(([, r]) => r.status())).toEqual([200, 200, 200, 200, 404, 400, 200]);
+    for (const [what, response] of answers) expectSecurityHeaders(response.headers(), what);
+  });
+
+  test("the site's own script, style and data files are served with nosniff", async ({ page }) => {
+    const files: Array<{ url: string; nosniff: string | undefined }> = [];
+    page.on("response", (r) => {
+      if (r.url().includes("/_next/static/")) files.push({ url: r.url(), nosniff: r.headers()["x-content-type-options"] });
+    });
+    await page.goto("/credits");
+    await page.waitForLoadState("networkidle");
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) expect(file.nosniff, file.url).toBe("nosniff");
+  });
+});
+
+/** Collects what the Content Security Policy refuses, and any error the page logs, until the test reads it. */
+async function watchForTrouble(page: Page): Promise<() => Promise<string[]>> {
+  const trouble: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") trouble.push(`console: ${m.text()}`); });
+  page.on("pageerror", (e) => trouble.push(`page error: ${e.message}`));
+  // runs in every page before its own scripts, so a refusal during loading is seen too
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      console.error(`CSP violation: ${e.violatedDirective} blocked ${e.blockedURI || "(inline)"} at ${e.sourceFile}:${e.lineNumber}`);
+    });
+  });
+  return async () => trouble.slice();
+}
+
+test.describe("the game under the policy", () => {
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("a full round, Share, Stats, How to play, a random year and Credits run with no policy violation and no error", async ({ page }) => {
+    const troubles = await watchForTrouble(page);
+
+    await page.goto("/");
+    const help = page.getByRole("dialog", { name: "How to play" });
+    await expect(help).toBeVisible();
+    await help.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    // the globe is drawn: the canvas has a picture
+    await expect.poll(() => page.evaluate(() => {
+      const c = document.querySelector("canvas");
+      if (!c || !c.width) return 0;
+      const data = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < data.length; i += 4 * 13) if (data[i] === 255) n++;
+      return n;
+    }), { timeout: 15_000 }).toBeGreaterThan(0);
+
+    await page.getByRole("textbox", { name: "Year" }).fill("1975");
+    const answer = page.waitForResponse((r) => r.url().endsWith("/api/guess"));
+    await page.getByRole("button", { name: "Guess" }).click();
+    expect((await answer).status()).toBe(200);
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await expect(reveal).toBeVisible();
+
+    // Share writes to the clipboard from a tap: the Permissions-Policy must leave that allowed
+    await reveal.getByRole("button", { name: "Share" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Globeyear #");
+
+    await page.getByRole("button", { name: "Stats" }).click();
+    const stats = page.getByRole("dialog", { name: "Your stats" });
+    await expect(stats).toBeVisible();
+    await expect(stats.getByText("Played", { exact: true })).toBeVisible();
+    await stats.getByRole("button", { name: "Close" }).click();
+    await expect(stats).toBeHidden();
+
+    await page.getByRole("button", { name: "How to play" }).click();
+    await expect(help).toBeVisible();
+    await help.getByRole("button", { name: "Close" }).click();
+    await expect(help).toBeHidden();
+
+    await page.getByRole("button", { name: "Play a random year" }).click();
+    await expect(page).toHaveURL(/\/random$/);
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+
+    await page.getByRole("link", { name: "Credits" }).click();
+    await expect(page).toHaveURL(/\/credits$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
+    await page.getByRole("main").getByRole("link", { name: "Play today's puzzle" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+
+    expect(await troubles()).toEqual([]);
+  });
+});
+
+test.describe("the fixed pages", () => {
+  test("Credits names the sources and their licences, says borders are approximate, gives the rules, and links back to the game", async ({ page }) => {
+    const response = await page.goto("/credits");
+    expect(response?.status()).toBe(200);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
+    await expect(main).toContainText(FOOT);
+    await expect(main.getByRole("link", { name: "Natural Earth", exact: true })).toHaveAttribute("href", "https://www.naturalearthdata.com/");
+    await expect(main.getByRole("link", { name: "terms of use" })).toHaveAttribute("href", "https://www.naturalearthdata.com/about/terms-of-use/");
+    await expect(main).toContainText("public domain");
+    await expect(main.getByRole("link", { name: "historical-basemaps" })).toHaveAttribute("href", "https://github.com/aourednik/historical-basemaps");
+    await expect(main).toContainText("GPL-3.0");
+    await expect(main).toContainText("A. Ourednik");
+    await expect(main).toContainText("The border data and the code that builds it will be published under GPL-3.0.");
+    for (const rule of ["front lines", "occupations", "takes no position", "lighter tint", "own colour", "too small"]) await expect(main).toContainText(rule);
+    // no link to the repository: it is private until Peter makes it public
+    expect(await main.locator('a[href*="gaborpw"], a[href*="globeyear"]').count()).toBe(0);
+    await expect(main.getByRole("link", { name: "Play today's puzzle" })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("contentinfo")).toContainText(FOOT);
+  });
+
+  test("an unknown address answers 404 with the not-found page, a link home and the foot line", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Play today's puzzle" })).toHaveAttribute("href", "/");
+    const foot = page.getByRole("contentinfo");
+    await expect(foot).toContainText(FOOT);
+    await expect(foot.getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/credits");
+  });
+
+  // Read from the HTML, not a browser: a round's page in a browser asks the API for a puzzle, and each puzzle counts
+  // against the per-address rate limit (60 a minute). Each test now has an address of its own (e2e/fixtures.ts), but
+  // the HTML is all this test needs.
+  test("the foot line and its Credits link are in every page's HTML, the round's pages included", async ({ request }) => {
+    for (const pagePath of ["/", "/random", "/credits", "/no-such-page"]) {
+      const html = await (await request.get(pagePath)).text();
+      expect(html, pagePath).toMatch(new RegExp(`<footer class="foot">${FOOT} · <a href="/credits">Credits</a></footer>`));
+    }
+  });
+});
+
+/** A TCP port nothing is listening on right now. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => (typeof address === "object" && address ? resolve(address.port) : reject(new Error("no port"))));
+    });
+  });
+}
+
+test.describe("the development page in production", () => {
+  test("/dev/globe answers 404, with the not-found page and no map, when the server runs without GLOBEYEAR_DEV_PAGES", async () => {
+    test.setTimeout(90_000);
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      NODE_ENV: "production",
+      PLAYER_COOKIE_SECRET: randomBytes(32).toString("base64url"),
+      DAILY_EPOCH: process.env.DAILY_EPOCH || new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10),
+    };
+    delete env.GLOBEYEAR_DEV_PAGES;
+    const next = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
+    const server = spawn(process.execPath, [next, "start", "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: "ignore" });
+    try {
+      await expect.poll(async () => {
+        try {
+          return (await fetch(`${base}/credits`)).status;
+        } catch {
+          return 0;
+        }
+      }, { timeout: 60_000, intervals: [250] }).toBe(200);
+
+      for (const devPath of ["/dev/globe", "/dev/globe?lon=0&lat=0"]) {
+        const response = await fetch(`${base}${devPath}`);
+        expect(response.status, devPath).toBe(404);
+        const html = await response.text();
+        expect(html).toContain("Page not found");
+        expect(html).not.toContain("Topology");
+        const headers = Object.fromEntries(response.headers.entries());
+        expectSecurityHeaders(headers, devPath);
+      }
+    } finally {
+      server.kill();
+    }
+  });
+});

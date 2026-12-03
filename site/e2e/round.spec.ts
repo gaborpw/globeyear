@@ -5,8 +5,9 @@
 // Phone tests use a Pixel 7 (412 by 839 CSS pixels, touch); the layout tests also use a 1920 by 1080 desktop window.
 // Touch goes through Chrome's own input pipeline (the DevTools protocol), as a finger's would, so the browser's
 // scrolling and page zoom get their chance to act on it.
-import { devices, expect, test } from "@playwright/test";
+import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { prepare } from "../src/components/globe/draw";
 import type { PlayFile } from "../src/components/globe/draw";
 import type { Names } from "../src/components/globe/labels";

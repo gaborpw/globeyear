@@ -4,10 +4,11 @@
 // and Set-Cookie header, the headers Next.js adds, the params of a dynamic segment, and bodies read from a socket.
 //
 // Requests go through Node's fetch, which keeps no cookies: a test that wants the player kept sends the cookie itself,
-// and every other request is a new player, as with cookies blocked. The one exception is a body the server refuses
-// without reading it all (postOnItsOwnConnection, below).
+// and every other request is a new player, as with cookies blocked. They carry the test's own client address in
+// X-Forwarded-For (e2e/fixtures.ts). The one exception is a body the server refuses without reading it all
+// (postOnItsOwnConnection, below), which goes over node:http and so from 127.0.0.1.
 import { request } from "node:http";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 const MAP_ID_ANYWHERE = /m[0-9a-f]{12}/;
 const ANSWER_WORDS = /year|span|map_?id|clue/i;
