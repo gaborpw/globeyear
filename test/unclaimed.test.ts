@@ -30,6 +30,11 @@ test.each([
   expect(() => loadUnclaimed(file([entry(over)]))).toThrow(msg);
 });
 
+test("refuses a permanent atom with no reason, or a blank one", () => {
+  expect(() => loadUnclaimed({ atoms: ["A0:AAA"], why: {} })).toThrow(/why: A0:AAA has no reason/);
+  expect(() => loadUnclaimed({ atoms: ["A0:AAA"], why: { "A0:AAA": " " } })).toThrow(/why: A0:AAA has no reason/);
+});
+
 test("refuses two entries that list one atom on overlapping days", () => {
   expect(() => loadUnclaimed(file([entry(), entry({ start: "1885-03-22", end: "1890-01-01" })]))).toThrow(/noState\[0\] and noState\[1\].*A0:BWA/);
   expect(loadUnclaimed(file([entry(), entry({ start: "1885-03-23", end: "1890-01-01" })])).noState).toHaveLength(2);

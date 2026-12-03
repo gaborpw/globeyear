@@ -204,6 +204,9 @@ describe.skipIf(!hasSources())("the release's map ids", () => {
 
   test("every pinned atom is still drawn, whole or in pieces that name it", () => {
     const pins = realPins();
+    // An empty or truncated inventory would pass the checks below, so its size is pinned first.
+    expect(pins.visible).toHaveLength(464);
+    expect(pins.hidden).toHaveLength(125);
     const units = new Set(realAtoms().map(a => unitOf(a.id, pins)));
     expect([...pins.visible, ...pins.hidden].filter(id => !units.has(id))).toEqual([]);
     expect(new Set([...pins.visible, ...pins.hidden]).size).toBe(pins.visible.length + pins.hidden.length);

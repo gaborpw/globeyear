@@ -43,7 +43,10 @@ export function loadUnclaimed(json: unknown): Unclaimed {
     const where = (path: PropertyKey[]) => path.map((p, i) => (typeof p === "number" ? `[${p}]` : i === 0 ? String(p) : `.${String(p)}`)).join("");
     throw new Error(parsed.error.issues.slice(0, 5).map(i => `unclaimed.json: ${where(i.path)}: ${i.message}`).join("\n"));
   }
-  const { atoms } = parsed.data;
+  const { atoms, why } = parsed.data;
+  // Every permanent atom says why it is never given to anyone.
+  const silent = atoms.find(a => (why[a] ?? "").trim() === "");
+  if (silent !== undefined) throw new Error(`unclaimed.json: why: ${silent} has no reason`);
   const noState = parsed.data.noState ?? [];
   const permanent = new Set(atoms);
   noState.forEach((e, i) => {
