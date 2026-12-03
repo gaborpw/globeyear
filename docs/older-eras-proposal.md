@@ -1,26 +1,31 @@
 # Older eras from Cliopatria: a proposal
 
-Status: proposal for Peter, 2 December 2026. Nothing here is built into a
-game mode. The loader, the counts and three sample maps exist; the game
-mode waits for Peter's yes on the decisions in section 10.
+Status: proposal for Peter, 2 December 2026; his decisions are in section
+10 (A and B on 2 December, C, D and E on 3 December). The data build is
+done (work items 1 to 6, section 11): `npm run build` writes the three
+eras into `dist/eras/` and the release carries them. The site's half
+(era picker, BC years, pace, schedule) and dropping historical-basemaps
+are separate pull requests. Numbers here are for the eras as decided:
+1000 BC to 499, 500 to 1491, 1492 to 1879, with the empires table.
 
 ## 1. In short
 
-- Cliopatria gives far more maps than historical-basemaps: 172
-  classical-ancient, 151 medieval and 116 early-modern distinct maps,
-  against 16, 11 and 15 snapshots.
+- Cliopatria gives far more maps than historical-basemaps: 151
+  classical-ancient (from 1000 BC), 151 medieval and 116 early-modern
+  distinct maps, against 13, 11 and 15 snapshots.
 - It is CC BY 4.0: credit and a link, no share-alike. Using it instead of
   historical-basemaps takes third-party GPL data out of every file the
   site would serve.
-- It leaves much more land blank. Before 1000 BC under 2% of the land
-  holds a polity; in 1700 it is 44%. historical-basemaps names 26% to 96%
-  of the land (over 60% from 2000 BC on), because it also names peoples
-  and cultural regions.
-- Spans are short (median 8, 6 and 3 years). With the score scaled to the
+- It leaves much more land blank. In 1000 BC 1.2% of the land holds a
+  polity; in 1700 it is 44%. historical-basemaps names 62% to 96% of the
+  land, because it also names peoples and cultural regions.
+- Spans are short (median 6, 6 and 3 years). With the score scaled to the
   era's width, a guess 100 years off in the classical-ancient era still
-  scores 94. Section 5 proposes a pace based on how dense the maps are.
-- Three sample maps compile in the modern format, under 350 KB, on the
-  lattice, with every ring simple.
+  scores 88. The pace from map density (decision B1) is 228, 151 and 77
+  years.
+- All 418 maps compile in the modern format, under 350,000 bytes, on the
+  lattice, with every ring simple, clipped to Natural Earth's coastline,
+  and with colonies in their empire's colour.
 
 ## 2. Source and licence
 
@@ -206,10 +211,11 @@ in which any row starts or ends: the only years the world can change.
 
 ### Counts
 
+With the empires table, whose ruler changes are frames too:
+
 | Era | Years | Frames | Maps |
 |---|---|---|---|
-| 3000 BC to 499 | 3,499 | 178 | 172 |
-| 2500 BC to 499 | 2,999 | 176 | 170 |
+| 1000 BC to 499 | 1,499 | 157 | 151 |
 | 500 to 1491 | 992 | 151 | 151 |
 | 1492 to 1879 | 388 | 116 | 116 |
 
@@ -217,25 +223,22 @@ With a larger limit:
 
 | Era | 10k km2 | 30k | 100k |
 |---|---|---|---|
-| From 3000 BC | 171 | 167 | 144 |
-| From 2500 BC | 169 | 165 | 144 |
+| Ancient | 150 | 146 | 131 |
 | Medieval | 151 | 151 | 144 |
 | Early modern | 116 | 116 | 115 |
 
-Other ancient starts (maps to 499, and polities in the first year): 2000
-BC 165 (5 polities), 1500 BC 159 (10), 1000 BC 151 (11), 500 BC 138 (44).
-3000 BC has 4 polities, 2500 BC has 3.
+Before decision E2 the ancient era ran from 3000 BC: 172 maps, 21 more,
+the earliest with 4 polities on an almost empty globe.
 
 ### Span lengths
 
 | Era | Shortest | Longest | Median |
 |---|---|---|---|
-| From 3000 BC | 284 BC, 1 yr | 3000 to 2701 BC | 8 yrs |
-| From 2500 BC | 284 BC, 1 yr | 2500 to 2301 BC | 7 yrs |
+| Ancient | 284 BC, 1 yr | 1000 to 901 BC | 6 yrs |
 | Medieval | 626, 1 yr | 1152 to 1168 | 6 yrs |
 | Early modern | 1762, 1 yr | 1556 to 1563 | 3 yrs |
 
-One-year spans: 12, 12, 13 and 21.
+One-year spans: 12, 13 and 21.
 
 ### Does 3,000 km2 suit ancient data?
 
@@ -245,18 +248,15 @@ polities appearing. In two changes I checked by hand (1000 to 1010 and
 1206 to 1216), holder changes under 3,000 km2 added up to 27,000 and
 50,000 km2, against 2.0 and 5.7 million km2 of change in all, so the
 frames are not retrace noise. Even at 100,000 km2 the counts fall only to
-144, 144 and 115. The paper says that, with rare exceptions, polities
+131, 144 and 115. The paper says that, with rare exceptions, polities
 occupy at least 5,000 km2 and last at least 50 years, which matches.
 
-### Recommended cut-offs
+### Cut-offs (decision E2)
 
-Keep `data/eras.json`'s bounds: 3000 BC, 500, 1492, 1880.
-
-- Starting at 2500 BC gains nothing measurable: the world is as empty
-  (0.2% of land held against 0.1%, 3 polities against 4) and it loses two
-  maps.
-- If the earliest maps feel too empty in play, 1000 BC is the next real
-  step (151 maps, 11 polities in the first year).
+`data/eras.json` holds the bounds: 1000 BC to 499, 500 to 1491, 1492 to
+1879. The ancient era starts at 1000 BC (Peter, 3 December 2026), when 11
+polities hold land, instead of 3000 BC, when 4 did. The three
+historical-basemaps snapshots before 1000 BC left the manifest with it.
 
 ## 5. Scoring
 
@@ -265,55 +265,73 @@ The existing curve: 100 inside the span, else
 
 | Years off | Ancient | Medieval | Early mod. |
 |---|---|---|---|
-| 5 | 100 | 99 | 97 |
-| 25 | 99 | 95 | 88 |
-| 50 | 97 | 90 | 77 |
-| 100 | 94 | 82 | 60 |
-| 250 | 87 | 60 | 28 |
+| 5 | 99 | 99 | 97 |
+| 25 | 97 | 95 | 88 |
+| 50 | 94 | 90 | 77 |
+| 100 | 88 | 82 | 60 |
+| 250 | 72 | 60 | 28 |
 
-Widths: 3,500, 992 and 388 years. The modern era (1945 to 2025, 46 maps by the README's count)
+Widths: 1,500, 992 and 388 years (the next era's first year minus this
+one's, as the site counts). The modern era (1945 to 2025, 46 maps by the README's count)
 for comparison: 5 off scores 88, 25 off 54.
 
 The problem: the curve was set when older eras had a snapshot each
 century. Cliopatria's maps are dense, so a player can be many maps away
 and still score in the 90s. In the modern era the score falls to 37 at
-about 23 maps away; under the width rule that happens about 86 maps away
-in the ancient era, 75 in the medieval and 58 in the early modern.
+about 23 maps away; under the width rule that happens about 76 maps away
+in the ancient and medieval eras and 58 in the early modern.
 
-A pace from map density (37 points at about 23 maps away, as in the
-modern era) would give:
+The pace from map density (decision B1: 37 points at about 23 maps away,
+as in the modern era; pace = width x 23 / maps) gives:
 
 | Years off | Ancient | Medieval | Early mod. |
 |---|---|---|---|
-| 5 | 99 | 97 | 94 |
-| 25 | 95 | 85 | 72 |
-| 50 | 90 | 72 | 52 |
-| 100 | 81 | 52 | 27 |
-| 250 | 59 | 19 | 4 |
+| 5 | 98 | 97 | 94 |
+| 25 | 90 | 85 | 72 |
+| 50 | 80 | 72 | 52 |
+| 100 | 64 | 52 | 27 |
+| 250 | 33 | 19 | 4 |
 
-Paces: 468, 151 and 77 years (0.13, 0.15 and 0.20 of the width). The
+Paces: 228, 151 and 77 years (0.15, 0.15 and 0.20 of the width; the
+ancient pace was 468 when the era began in 3000 BC). The
 curve's shape stays the same; only the one constant per era changes, as
 section 7 of the design allowed.
 
 ## 6. Puzzle picking
 
-- The pool is the span starts: years where the map changed.
-- Two maps a few years apart can look nearly the same. A minimum gap
-  between puzzle years removes that, at a cost (maps kept, taking the
-  earliest first):
+- The pool is every map of the era: each span's first year (decision C
+  keeps every map).
+- Two maps one or two places apart in the era's list can look nearly the
+  same: they differ by one or two changes of 3,000 km2 or more.
+- Decision C counts the gap between two consecutive days in maps (places
+  in the era's ordered list of spans), not in years. The table gives, for
+  a gap of N maps, the median years between two maps N apart and what a
+  guess of yesterday's answer would score today at that distance (pace
+  above):
 
-| Gap (yrs) | Ancient | Medieval | Early mod. |
+| Gap (maps) | Ancient | Medieval | Early mod. |
 |---|---|---|---|
-| 0 | 172 | 151 | 116 |
-| 5 | 128 | 117 | 58 |
-| 10 | 101 | 76 | 33 |
-| 25 | 61 | 37 | 15 |
-| 50 | 45 | 19 | 8 |
+| 1 | 6 yrs, 97 | 6 yrs, 96 | 3 yrs, 96 |
+| 2 | 14, 94 | 13, 92 | 7, 91 |
+| 3 | 21, 91 | 20, 88 | 10, 88 |
+| 5 | 33, 87 | 34, 80 | 17, 80 |
+| 8 | 50, 80 | 54, 70 | 29, 69 |
+| 10 | 64, 76 | 68, 64 | 36, 63 |
+| 15 | 100, 64 | 100, 52 | 58, 47 |
+| 23 | 169, 48 | 140, 40 | 82, 34 |
 
-- The design already orders the daily puzzles as a shuffle through every
-  map. Applying the gap only between consecutive days (never two days in a
-  row closer than N years) keeps every map in the pool and still avoids
-  near-repeats. That is my recommendation (section 10, decision C).
+- Proposed default: 5 maps. No two days in a row are fewer than 5 maps
+  apart, so at least five visible changes lie between them (a median of
+  17 to 34 years), and the near-twins one to three maps apart never meet.
+  It costs little: a shuffle of 116 to 151 maps meets it with a few
+  swaps, and it rules out only the 9 maps around yesterday's (6 to 8% of
+  the pool), so yesterday's answer tells a player little about today's.
+  A larger gap tells more: at 10 maps it rules out 19 maps (13 to 16%), at
+  23 maps 45 (30 to 39%).
+- The schedule itself is site work (work item 8).
+- For the record, the old rule in years (maps kept with a hard minimum
+  gap, taking the earliest first): 5 years keeps 107, 117 and 58; 10
+  years 80, 76 and 33; 25 years 42, 37 and 15.
 
 ## 7. Blank regions and estimated borders
 
@@ -321,7 +339,7 @@ Land holding a polity, as a share of land outside Antarctica:
 
 | Era | First year | Last span | Over the era |
 |---|---|---|---|
-| From 3000 BC | 0.1% | 17.0% | 4.3% |
+| Ancient | 1.2% | 17.0% | 9.1% |
 | Medieval | 17.3% | 30.7% | 23.8% |
 | Early modern | 30.8% | 71.5% | 44.5% |
 
@@ -329,10 +347,10 @@ Blank share by region, over the era's years:
 
 | Region | Ancient | Medieval | Early mod. |
 |---|---|---|---|
-| Americas, Oceania | 99.9% | 99.4% | 76.8% |
-| Africa | 97.8% | 92.2% | 85.5% |
-| Europe, ex-USSR | 96.3% | 61.4% | 19.8% |
-| Asia, Middle East | 85.1% | 30.2% | 18.2% |
+| Americas, Oceania | 99.7% | 99.4% | 76.8% |
+| Africa | 96.1% | 92.2% | 85.5% |
+| Europe, ex-USSR | 91.3% | 61.4% | 19.8% |
+| Asia, Middle East | 68.4% | 30.2% | 18.2% |
 
 Countries of 100,000 km2 or more that are at least 99% blank for the whole
 era:
@@ -347,45 +365,50 @@ era:
   Papua New Guinea, Zimbabwe, Congo and Malawi.
 
 For comparison, historical-basemaps' named land in the same years
-(historical-basemaps first, then Cliopatria): 2000 BC 83.6% and 0.8%;
+(historical-basemaps first, then Cliopatria): 1000 BC 95.7% and 1.2%;
 500 BC 79.8% and 6.0%; 1000 73.2% and 21.7%; 1492 85.1% and 30.8%; 1700
 70.8% and 44.4%; 1879 84.7% and 71.5%. Much of historical-basemaps' named
 land is peoples and cultural areas, not states.
 
 How to draw blank land:
 
-- The samples draw Natural Earth's land (public domain, already pinned)
-  as neutral land under the polities (`withLandBase`). The site already
-  says borders are approximate; the reveal for blank land can say "no
-  state recorded here".
+- The build draws Natural Earth's land (public domain, already pinned) as
+  neutral land under the polities. The site already says borders are
+  approximate; the reveal for blank land can say "no state recorded here".
 - Coastlines disagree: Cliopatria's shapes were smoothed to about 0.07
-  degrees from a different base map. Polity land lying on Natural Earth's
-  sea: 116,613 km2 in 200 BC, 385,894 km2 in 1000, 1,052,594 km2 in
-  1700. Clipping the polities to Natural Earth's land would give one
-  coastline (work item 4).
+  degrees from a different base map. Its polity land lying on Natural
+  Earth's sea: 116,613 km2 in 200 BC, 385,894 km2 in 1000, 1,052,594 km2
+  in 1700. The build clips every polity to Natural Earth's land, so the
+  maps have one coastline (work item 4, section 11).
 - Estimated borders for blank regions (peoples, chiefdoms) are not in
   Cliopatria. Filling them would mean either historical-basemaps (GPL) or
   our own researched shapes; neither is proposed now.
 
-## 8. The sample maps
+## 8. The built maps
 
-`node scripts/cliopatria-report.ts <outDir> <previewDir>` compiled three
-years with the snapshot compiler, in the same play and reveal format as
-the modern maps:
+`npm run build` compiles all 418 maps (about 3 minutes on a laptop for the
+whole build, modern maps and snapshots included). Largest play files:
+248,496, 325,213 and 349,886 bytes; every one under 350,000. Each map is
+simplified by the first of 60, 50, 40, 30, 20, 15 and 10 percent that
+fits; none needed less than 50%. Nothing of 3,000 km2 or more is left
+out (the build stops if it is), and no group at all was left out.
+`dist/eras/` is 116 MB; the release archive grows from about 5 MB to
+37 MB.
 
-| Year | Polities | Shapes | Kept | Bytes |
+`node scripts/cliopatria-report.ts <outDir> <previewDir> [distDir]`
+draws three of the built play files as two orthographic globes each (SVG
+and PNG, d3-geo), as `era-ancient`, `era-medieval` and `era-early-modern`:
+
+| Year | Map's years | Shapes | Ruled | Bytes |
 |---|---|---|---|---|
-| 200 BC | 39 | 40 | 10% | 264,697 |
-| 1000 | 126 | 127 | 10% | 289,204 |
-| 1700 | 104 | 105 | 10% | 315,653 |
+| 200 BC | 202 to 198 BC | 40 | 0 | 241,258 |
+| 1000 | 1000 to 1002 | 127 | 0 | 305,547 |
+| 1700 | 1700 to 1701 | 105 | 10 | 344,650 |
 
-Shapes are the polities plus one neutral land shape. Every file is under
-350,000 bytes, nothing was left out or covered, no part was dropped, and
-the arcs are the lattice's integers. `test/cliopatria-maps.test.ts`
-checks each ring is simple and runs the horizon probes the snapshot files
-get. Previews (d3-geo orthographic, two globes each, as SVG and PNG) are
-written to the preview folder as `era-ancient`, `era-medieval` and
-`era-early-modern`.
+Shapes are the polities plus one neutral land shape. `test/eras.test.ts`
+checks every file: the format, the lattice, every ring simple, the
+horizon probes on the first, a middle and the last map of each era, the
+coastline clip, colours of touching owners, the index and the clues.
 
 ## 9. Can historical-basemaps be dropped?
 
@@ -394,8 +417,8 @@ Yes, once a Cliopatria mode is approved.
 | | historical-basemaps | Cliopatria |
 |---|---|---|
 | Licence | GPL-3.0 | CC BY 4.0 |
-| Maps, 3000 BC to 1879 | 42 | 439 |
-| Land named | 26% to 96% | 0.1% to 72% |
+| Maps, 1000 BC to 1879 | 39 | 418 |
+| Land named | 62% to 96% | 1.2% to 72% |
 | Border grade | 1 to 3 | none |
 | Review | one author | Seshat review |
 
@@ -404,14 +427,17 @@ Yes, once a Cliopatria mode is approved.
   served files. The repository's own code stays GPL-3.0 by choice.
 - What it costs: the named peoples and cultural regions that fill
   historical-basemaps' blank land, and its precision grades.
-- Until a mode ships, nothing changes: no game mode uses
-  `dist/snapshots/`, and it is not in the release archive.
+- Today: no game mode uses `dist/snapshots/`, and it is not in the
+  release archive. Nothing in the archive or on the site is built from
+  historical-basemaps; the site's Credits page still names it (text and a
+  link, no data), which the site pull request should change.
 
 ## 10. Decisions for Peter
 
 **A. Data source for the older eras**
 1. (Recommended) Cliopatria only; drop historical-basemaps when the mode
-   ships. Gets 439 maps and no third-party GPL; costs blank land.
+   ships. Gets 439 maps (418 from 1000 BC) and no third-party GPL; costs
+   blank land.
 2. Cliopatria for states, historical-basemaps for blank land. Gets fuller
    globes; keeps GPL in served files and two coastlines to reconcile.
 3. Keep historical-basemaps only. No new work; 42 maps, GPL stays.
@@ -458,6 +484,8 @@ is dropped when the mode ships); B1, the score pace from map density.
 - The go-ahead for items 1 to 6 of the work list (the data build). Items 7
   and 8 (site) and 9 (dropping historical-basemaps) are separate pull
   requests.
+
+With E2, B1's paces become 228, 151 and 77 years (section 5).
 
 ## 11. Work list for the game mode
 
@@ -522,5 +550,26 @@ Items 1 to 6 are done on the `data/cliopatria` branch (pull request 14).
   automated read; full text read through the Europe PMC API, PMC11822181;
   the page https://europepmc.org/article/PMC/PMC11822181 itself not
   opened)
-- Numbers: `node scripts/cliopatria-report.ts`, run 2 December 2026 on
-  the pinned file.
+- Cliopatria's LICENSE.md, read again at the pinned commit through the
+  GitHub API on 3 December 2026: unchanged (same SHA-256 as the manifest).
+- Empires table (section 3), Britannica pages read in a browser on 3
+  December 2026 (automated reads are refused): Viceroyalty of New Spain
+  (https://www.britannica.com/place/Viceroyalty-of-New-Spain); history of
+  Portugal, Union of Spain and Portugal 1580-1640
+  (https://www.britannica.com/topic/history-of-Portugal/Union-of-Spain-and-Portugal-1580-1640);
+  American colonies (https://www.britannica.com/topic/American-colonies);
+  East India Company (https://www.britannica.com/topic/East-India-Company);
+  history of Bahrain (https://www.britannica.com/topic/history-of-Bahrain);
+  Dutch East India Company
+  (https://www.britannica.com/topic/Dutch-East-India-Company); Ghana,
+  contact with Europe
+  (https://www.britannica.com/place/Ghana/Contact-with-Europe-and-its-effects);
+  New France (https://www.britannica.com/place/New-France); Puducherry
+  (https://www.britannica.com/place/Puducherry-union-territory-India);
+  Lebanon, Phoenicia as a colonial and commercial power
+  (https://www.britannica.com/place/Lebanon/Phoenicia-as-a-colonial-and-commercial-power).
+  Natal (annexed 1843, a separate colony from 1856) and the Gulf truces
+  (1820, 1853, exclusive agreement 1892) from Britannica's Natal and
+  United Arab Emirates history pages.
+- Numbers: `node scripts/cliopatria-report.ts`, run 3 December 2026 on
+  the pinned file with the empires table and the built maps.
