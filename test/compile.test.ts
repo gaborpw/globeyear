@@ -13,7 +13,7 @@ import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
 import { buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
 import type { Compiled, Layer } from "../src/compile.ts";
 import type { Period } from "../src/periods.ts";
-import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "../src/real.ts";
+import { hasSources, realAtoms, realGeo, realPeriods, realPins, unclaimedIds } from "../src/real.ts";
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import { worldAt } from "../src/world.ts";
@@ -95,6 +95,19 @@ test("an atom with no holder that is not unclaimed is an error", async () => {
   expect(() => compileMap("m0123456789ab", 1950, layer)).toThrow(/A0:UUU.*1950/);
 });
 
+test("land with no recorded state is drawn as neutral land on the days it is listed, and is an error after", async () => {
+  const noState = [{ atoms: ["A0:UUU"], start: "1880-01-01", end: "1899-12-31", why: "no state recorded" }];
+  const early = smallPeriods.map(p => ({ ...p, start: "1880-01-01" }));
+  const layer = await prepare(smallGeo, smallAtoms, early, [], 1880, 1900, undefined, noState);
+  const out = compileMap("m0123456789ab", 1899, layer);
+  const neutral = out.groups.find(g => g.atoms.includes("A0:UUU"))!;
+  expect(neutral).toEqual({ polity: null, name: null, ruler: null, atoms: ["A0:UUU"] });
+  const i = out.groups.indexOf(neutral);
+  expect(out.reveal.names[i]).toEqual({ name: null, ruler: null });
+  expect((out.play as { objects: { w: { geometries: Array<{ properties: { c: number; d: number } }> } } }).objects.w.geometries[i].properties).toEqual({ c: PALETTE_SIZE, d: 0 });
+  expect(() => compileMap("m0123456789ab", 1900, layer)).toThrow(/A0:UUU.*1900/);
+});
+
 test("an atom of 50 km2 or more with no shape after simplification stops the build", async () => {
   // A ring of three collinear points has no area, so mapshaper drops it; the atom list says it is 5000 km2, so it must not vanish silently.
   const flat: Feature = { type: "Feature", properties: { id: "A0:TIN", name: "TIN", parent: "TIN" }, geometry: { type: "Polygon", coordinates: [[[40, 0], [41, 0], [42, 0], [40, 0]]] } };
@@ -129,7 +142,7 @@ describe.skipIf(!hasSources())("the real build", () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "gy-build-"));
     summary = await buildAll(dir);
-    spans = distinctMaps(realPeriods(), realAtoms(), FIRST_YEAR, lastFullYear());
+    spans = distinctMaps(realPeriods(), realAtoms(), FIRST_YEAR, lastFullYear(), realPins());
     ids = [...new Set(spans.map(s => s.id))];
   }, 180_000);
   afterAll(async () => {

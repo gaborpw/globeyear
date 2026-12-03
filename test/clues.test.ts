@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
 import { cluesFor } from "../src/clues.ts";
 import type { Period } from "../src/periods.ts";
-import { hasSources, realAtoms, realPeriods } from "../src/real.ts";
+import { hasSources, realAtoms, realPeriods, realPins } from "../src/real.ts";
 import type { MapSpan } from "../src/spans.ts";
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
@@ -133,7 +133,7 @@ describe.skipIf(!hasSources())("the real clues", () => {
   beforeAll(() => {
     const atoms = realAtoms();
     const periods = realPeriods();
-    spans = distinctMaps(periods, atoms, FIRST_YEAR, lastFullYear());
+    spans = distinctMaps(periods, atoms, FIRST_YEAR, lastFullYear(), realPins());
     clues = spans.map(s => cluesFor(s, periods, atoms));
   }, 120_000);
 

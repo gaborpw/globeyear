@@ -1,5 +1,5 @@
 // Tests for worldAt and checkCoverage: who holds each atom on a date, and the every-atom-held-once check at each year end.
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { Period } from "../src/periods.ts";
 import type { Problem } from "../src/world.ts";
 import { worldAt, checkCoverage, describeProblems } from "../src/world.ts";
@@ -72,4 +72,24 @@ test("describeProblems prints one line per problem, no trailing space, and count
 test("describeProblems has no 'more' line when everything fits the limit", () => {
   expect(describeProblems(SAMPLE, 20)).toBe("1950 A0:X unclaimed\n1950 A0:Y claimed-twice a,b\n1951 A0:X unclaimed");
   expect(describeProblems(SAMPLE)).not.toContain("more");
+});
+
+describe("land with no recorded state", () => {
+  const ns = (atoms: string[], start: string, end: string) => ({ atoms, start, end, why: "no state recorded" });
+  test("is not a gap on the 31 Decembers it is listed for, and is one after", () => {
+    const ps = [P("b", "1886-01-01", null, ["A0:X"])];
+    const got = checkCoverage(ps, A("A0:X"), [], 1880, 1886, [ns(["A0:X"], "1880-01-01", "1884-12-31")]);
+    expect(got).toEqual([{ year: 1885, atom: "A0:X", kind: "unclaimed", polities: [] }]);
+  });
+  test("may not be held while it is listed", () => {
+    const ps = [P("b", "1883-06-01", null, ["A0:X"])];
+    const got = checkCoverage(ps, A("A0:X"), [], 1882, 1884, [ns(["A0:X"], "1880-01-01", "1884-12-31")]);
+    expect(got).toEqual([
+      { year: 1883, atom: "A0:X", kind: "claimed-while-no-state", polities: ["b"] },
+      { year: 1884, atom: "A0:X", kind: "claimed-while-no-state", polities: ["b"] },
+    ]);
+  });
+  test("must name a known atom", () => {
+    expect(() => checkCoverage([], A("A0:X"), [], 1880, 1880, [ns(["A0:NOPE"], "1880-01-01", "1880-12-31")])).toThrow("unknown atom A0:NOPE");
+  });
 });

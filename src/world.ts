@@ -2,9 +2,11 @@
 // Dates are ISO strings and compare as strings; start and end are both inclusive, and a null end means still held.
 import type { Atom } from "./atoms.ts";
 import type { Period } from "./periods.ts";
+import type { NoState } from "./unclaimed.ts";
+import { noStateOn } from "./unclaimed.ts";
 
 export type Holder = { polity: string; name: string; ruler: string | null };
-export type Problem = { year: number; atom: string; kind: "unclaimed" | "claimed-twice"; polities: string[] };
+export type Problem = { year: number; atom: string; kind: "unclaimed" | "claimed-twice" | "claimed-while-no-state"; polities: string[] };
 
 /** Every holder of every atom on a date; the one place that decides who holds what. */
 function claimsAt(periods: Period[], date: string): Map<string, Period[]> {
@@ -31,10 +33,13 @@ export function worldAt(periods: Period[], date: string): Map<string, Holder> {
   return world;
 }
 
-/** Problems at each year's 31 December, from `from` to `to`: atoms nobody holds (outside `unclaimed`) and atoms held twice. */
-export function checkCoverage(periods: Period[], atoms: Atom[], unclaimed: string[], from: number, to: number): Problem[] {
+/**
+ * Problems at each year's 31 December, from `from` to `to`: atoms nobody holds (outside `unclaimed`, and outside a `noState` entry that covers
+ * that day), atoms held twice, and atoms held while a `noState` entry says no state held them.
+ */
+export function checkCoverage(periods: Period[], atoms: Atom[], unclaimed: string[], from: number, to: number, noState: NoState[] = []): Problem[] {
   const known = new Set(atoms.map(a => a.id));
-  const unknown = [...periods.flatMap(p => p.atoms), ...unclaimed].filter(id => !known.has(id)).sort();
+  const unknown = [...periods.flatMap(p => p.atoms), ...unclaimed, ...noState.flatMap(e => e.atoms)].filter(id => !known.has(id)).sort();
   if (unknown.length > 0) throw new Error(`unknown atom ${unknown[0]}`);
   const left = new Set(unclaimed);
   for (const p of periods) {
@@ -44,10 +49,14 @@ export function checkCoverage(periods: Period[], atoms: Atom[], unclaimed: strin
   const ids = atoms.map(a => a.id).filter(id => !left.has(id)).sort();
   const problems: Problem[] = [];
   for (let year = from; year <= to; year++) {
-    const claims = claimsAt(periods, `${year}-12-31`);
+    const date = `${year}-12-31`;
+    const claims = claimsAt(periods, date);
+    const none = noStateOn(noState, date);
     for (const atom of ids) {
       const ps = claims.get(atom) ?? [];
-      if (ps.length === 0) problems.push({ year, atom, kind: "unclaimed", polities: [] });
+      if (none.has(atom)) {
+        if (ps.length > 0) problems.push({ year, atom, kind: "claimed-while-no-state", polities: politiesOf(ps) });
+      } else if (ps.length === 0) problems.push({ year, atom, kind: "unclaimed", polities: [] });
       else if (ps.length > 1) problems.push({ year, atom, kind: "claimed-twice", polities: politiesOf(ps) });
     }
   }

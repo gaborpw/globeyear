@@ -2,6 +2,8 @@
 
 This file says how to change `data/periods.csv`, the table of who held which land and when. Every map the build writes comes from that table, so every row follows these rules. They cover where a date may come from, which date counts, who the ruler is, how disputed land is handled, and how polities and names are written. The tests check some of the rules and a person has to check the rest. The last section says which is which.
 
+The table is being extended back to 1880 (`docs/1880-1944-plan.md`, pull request 22, approved by Peter on 3 December 2026). The rules for 1880 to 1944 are in "Before 1945: who actually held the land" below; the rest of this file applies to every year unless that section says otherwise. Until a region's 1880 to 1944 rows are written, its 1945 floor rows stay as they are.
+
 ## What a row is
 
 One row says: polity X held these atoms from `start` to `end` (both days included), under `ruler` if there is one.
@@ -10,7 +12,7 @@ An atom is a fixed piece of land: a whole country as Natural Earth draws it, or 
 
 The columns are `polity,name,start,end,ruler,atoms,source,source_kind,note`. `loadPeriods` in `src/periods.ts` checks every row and names the line of any problem. Read the header comment of that file once.
 
-The map for a year is the world on 31 December of that year. The first map is 31 December 1945. The last is 31 December of the last full year.
+The map for a year is the world on 31 December of that year. Nothing between two 31 Decembers is drawn. The first map is 31 December 1945 today, and 31 December 1880 once the earlier rows are in. The last is 31 December of the last full year.
 
 ## Sources
 
@@ -18,6 +20,11 @@ The map for a year is the world on 31 December of that year. The first map is 31
 - Preferred sources, in order: a treaty or UN document (`treaties.un.org`, `un.org`, `digitallibrary.un.org`); a government's own page; the US State Department's Office of the Historian (`history.state.gov`). These are `primary` (a treaty or a UN record) or `official` (a government or the State Department).
 - The CIA World Factbook is no longer live. On 2026-12-01 every `cia.gov/the-world-factbook` address redirected to a farewell story. Do not cite `cia.gov`. A Factbook country page may be cited only as an Internet Archive snapshot (`web.archive.org/web/<timestamp>/https://www.cia.gov/the-world-factbook/...`) that you opened and that shows the date. It counts as `official`, and `note` says `archived Factbook`. The archive limits how fast it answers: prefer the UN and State Department pages, and use the archive only where they do not give the date.
 - Any government page whose live `https://` address cannot be opened may be cited as an Internet Archive snapshot of that page (`https://web.archive.org/web/<timestamp>/<original address>`) that you opened and that shows the date. It keeps the kind the live page would have had, and `note` says `archived` and why the live page was not used.
+- Before 1945 there is no UN record. For older dates:
+  - A treaty's text read in a scanned public-domain compilation (the League of Nations Treaty Series, the British and Foreign State Papers, Hertslet's treaty collections and the like) counts as `primary` (Peter, 3 December 2026). `source` is the page of the scan that shows the text (an Internet Archive or library page with the page number in its address where it has one), and `note` names the compilation, volume and page.
+  - The Office of the Historian's country pages also cover events before 1945, and stay `official`.
+  - A government's official history of a war (for example the US Army's) is `official`. A dated map in it may date a holding or a front.
+- OpenHistoricalMap, Cliopatria, Correlates of War and Historical National Boundaries may be read to find a date or a border, like Wikipedia. They are never the `source` of a date.
 - Britannica, a university page, or a national archive's explainer is `secondary`. It is allowed when nothing above gives the date. Say why in `note`.
 - Never cite Wikipedia, Wikidata or Wikimedia (the loader refuses them). You may read them to find a primary page.
 - The `source` is the exact page that shows the date, not a home page.
@@ -26,7 +33,7 @@ The map for a year is the world on 31 December of that year. The first map is 31
 
 ## The floor (things that already existed)
 
-A polity that already held its land on 31 December 1945, and whose beginning is before the dataset, gets `start` `1945-01-01`, and its `note` begins with `floor;`. The floor is the edge of the dataset, not a founding date. Its `source` is a page showing that the polity existed and held that land in 1945 (a Factbook country page or a UN founding-member record is enough), `official`.
+A polity that already held its land on 31 December 1945, and whose beginning is before the dataset, gets `start` `1945-01-01`, and its `note` begins with `floor;`. When the rows before 1945 are written, the floor moves to 1880: a polity that already held its land on 31 December 1880 gets `start` `1880-01-01`, with the same `floor;` note and a page showing it held that land in 1880. A 1945 floor row then gets its real start (or the 1880 floor), and its `floor;` goes. The floor is the edge of the dataset, not a founding date. Its `source` is a page showing that the polity existed and held that land in the floor's year: 1945 for a 1945 floor (a Factbook country page or a UN founding-member record is enough), 1880 for an 1880 floor. It is `official` unless the page is a treaty (`primary`) or only `secondary` is found, which `note` then says.
 
 If something changed during 1945 with a known date (a transfer, or a surrender that moved a border), use the real date. Make sure the row is true on 1945-12-31.
 
@@ -40,9 +47,26 @@ A `note` on a floor row always begins `floor;`, before anything else (`floor; ar
 - Recognised borders, not front lines. Wartime and post-war occupations are not drawn: an occupied state stays itself (Japan, Austria). The one exception is Germany from 1945 to 1949, which had no state. It is the polity `germany-occupied`, with no ruler.
 - If two rows of one polity hold the same atom, they must not overlap in time. A border change on 1961-12-19 means the old row ends on 1961-12-18 and the new row starts on 1961-12-19.
 
+## Before 1945: who actually held the land
+
+From 31 December 1880 to 31 December 1944 the map shows the de facto holder: whoever actually ran the land on 31 December, occupations included (Peter, 3 December 2026: "we want defacto owners of land"). The rules in "Which date counts" above about recognised borders and occupations apply from the 1945 table on, not before it.
+
+- **Who holds the land.** The authority that ran it on the day: its own state, a colonial power, an occupying power's military or civil administration, a puppet or client state, or a breakaway government that held it. Recognition does not matter.
+- **Only 31 December counts** (Peter: "Only on 31 Dec"). A holding that began and ended inside one calendar year gets no row. Every row before 1945 covers at least one 31 December.
+- **Control, not a raid.** Land changes holder when the new authority holds it and runs it: an administration is set up, the forces holding it surrender, or a dated source says the area was occupied or under that side's control. A raid, a siege, a passing advance or a claim on paper is not a change.
+- **Fronts.** Land in active fighting on 31 December goes to the side that held it that day. The evidence must be for that day: a map or account dated 31 December, or dated within 7 days of it with a source showing no movement between that date and 31 December, or a later dated source that gives the line on 31 December. `note` gives the evidence's date. Weaker evidence (an older map, a front known only to have been near a place) still gives a row, but its `note` begins `uncertain;` with the evidence's date, so it is never read as a confirmed 31 December holding. The front is drawn as a cut through the atoms. Below 3,000 km2 a change is not drawn, as with any change.
+- **Occupied land** keeps its own polity slug and its own `name`, with the occupier as `ruler`, and `note` begins `occupied;`. On the globe it takes the occupier's lighter tint ("Norway (Ger.)").
+- **Annexed land** (declared part of the occupier and run as such: Austria from 1938) joins the occupier's polity, and `note` says `annexed;` and by what act.
+- **Puppet and client states** (Manchukuo, Slovakia, the Independent State of Croatia) are their own polity with no ruler, as for puppet states after 1945.
+- **Dating a row.** Where a page dates the start of the control that lasted to a 31 December, `start` is that day: the day a capitulation or armistice took effect, the date of the decree setting up the administration, or the day the page says the area was taken. `end` is the day before the next holder's `start`.
+- **Markers in `note`.** A note may carry several markers. They come in this order, each followed by `; `: `floor;`, then `occupied;` or `annexed;`, then `year-end only;`, then `uncertain;`, then the rest (`inferred;`, `approximate:`, `archived`). Where a rule here says a note "begins" with a marker, it means it begins with that marker after any marker that comes earlier in this order: an occupation known only from a year-end map is `occupied; year-end only; ...`.
+- **Year-end only.** Where the only page is the holder on 31 December (a dated front map or account), the row starts on 1 January of its first year and ends on 31 December of its last, and `note` begins `year-end only;` with the page's date and words. These dates are placeholders: the row claims only the 31 Decembers it covers.
+- **The seam at 1945.** Every occupation row before 1945 ends no later than the day before the 1945 table's row for that land starts. Land still occupied on 1 January 1945 stays with its occupier until a page dates the end (a liberation, a surrender, a withdrawal), and the later row starts the next day. From then on the rules above this section apply: post-war occupations are not drawn, except Germany from 1945 to 1949 and Korea from 1945 to 1948. The 1945 to today maps do not change.
+- **Land with no recorded state.** An African (or other) state is drawn where a page dates it and it holds at least 3,000 km2 (Zululand, Asante, Sokoto, Merina and the like). Other land that no state held on 31 December is "no state recorded": it is listed by atom and dates in `data/unclaimed.json`, with a reason, and is drawn as neutral land with no name. Each entry under `noState` gives `atoms`, `start`, `end` (both days included, from 1880-01-01 to 1944-12-31) and `why`; `loadUnclaimed` in `src/unclaimed.ts` checks them. Never list land that a dated row could give to a holder.
+
 ## Ruled from elsewhere
 
-`ruler` is set for colonies, protectorates, League of Nations mandates, UN trust territories and dependencies. It is the ruler's polity slug.
+`ruler` is set for colonies, protectorates, League of Nations mandates, UN trust territories and dependencies, and, before 1945, for occupied land (see the section above). It is the ruler's polity slug.
 
 `ruler` is empty for independent states, self-governing dominions (Canada, Australia, New Zealand, South Africa), puppet states and satellite states.
 
@@ -75,12 +99,13 @@ The game takes no position on disputed territory. It follows its source, and the
 ## Atoms
 
 - Run `node scripts/list-atoms.ts` to list every atom id with its name, parent, region and area. It needs the sources (`npm run fetch`). Add a word to keep only the lines that contain it: `node scripts/list-atoms.ts DEU`.
-- Every atom must be held by exactly one polity on every 31 December from 1945. The eleven ids in `data/unclaimed.json` (Antarctica and ten small or contested units) are never claimed.
+- Every atom must be held by exactly one polity on every 31 December from 1945, and from 1880 in a region whose earlier rows are complete (the change that completes them adds the region to `REGIONS_FROM_EARLIEST` in `src/years.ts`). The eleven ids in `data/unclaimed.json` (Antarctica and ten small or contested units) are never claimed. Before 1945, land listed there as "no state recorded" for given dates is unclaimed on those dates only. A row that holds such land on one of those days fails the gate as `claimed-while-no-state`.
 - Tiny islands and dependencies get rows too, because they are atoms. A dependency that never changed hands is one floor row.
 - To split a country into provinces, add its code to `data/split-countries.json` with a one-line reason that states no date and no holder. If a listed split turns out to be unnecessary, leave it.
 - An atom that combines parts with different histories follows its LARGER part by area. The smaller part's different holder and dates go in `note` as an approximation. Check the areas on a page you open, or with the lister, before choosing.
 - An inference is allowed only where no page gives the date. `note` must then say `inferred;` and what it is inferred from.
 - An approximation (provinces that only roughly follow an old border) is allowed and must be named in `note` (`approximate: 17th parallel drawn along province borders`).
+- Where no province line follows a border or a 31 December front before 1945 closely enough to matter (3,000 km2 or more on the wrong side), the atom is cut along a line instead. Each cut line names its own source and licence (public domain, CC0 or CC BY only; never GPL, NC, ND or a page with no licence). A line only says where; its dates always come from the rows.
 
 ## Regions
 
@@ -111,4 +136,6 @@ No test checks these, so a person must:
 - that a date is right, or that the page you cite says what the note says;
 - the choice of `source_kind`;
 - the `disputed; follows Natural Earth's unit` note, the `inferred;` and `approximate:` forms, and the rule that a colony shares its successor's slug;
-- the choice of slug for a new polity, and when a name is a dated rename.
+- the choice of slug for a new polity, and when a name is a dated rename;
+- before 1945: whether land was held or only raided, which side held a front on 31 December and whether the evidence is for that day, and the `occupied;`, `annexed;`, `year-end only;` and `uncertain;` forms;
+- that a cut line follows its source and that the source's licence allows it.

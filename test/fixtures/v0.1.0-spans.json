@@ -1,0 +1,237 @@
+{
+ "why": "The 46 answer spans of data release v0.1.0 (1945 to 2025), copied from its index.json. Map ids are hashed from who holds each atom, and the daily schedule stores them, so they must never change: test/spans.test.ts checks the build still gives exactly these.",
+ "release": "v0.1.0",
+ "sha256": "09f8777db6e205139d679ac48db508302e36421a80e318af0057b1a0cf630bf2",
+ "spans": [
+  {
+   "id": "m215f3157fab6",
+   "startYear": 1945,
+   "endYear": 1945
+  },
+  {
+   "id": "m6b014de973ac",
+   "startYear": 1946,
+   "endYear": 1946
+  },
+  {
+   "id": "mf98b51964af7",
+   "startYear": 1947,
+   "endYear": 1947
+  },
+  {
+   "id": "m271e424183b2",
+   "startYear": 1948,
+   "endYear": 1948
+  },
+  {
+   "id": "m8beb970758df",
+   "startYear": 1949,
+   "endYear": 1949
+  },
+  {
+   "id": "m8f053e4b08a9",
+   "startYear": 1950,
+   "endYear": 1950
+  },
+  {
+   "id": "mbea9b43c0403",
+   "startYear": 1951,
+   "endYear": 1951
+  },
+  {
+   "id": "m112a70c4902f",
+   "startYear": 1952,
+   "endYear": 1952
+  },
+  {
+   "id": "m72ce7ff72537",
+   "startYear": 1953,
+   "endYear": 1953
+  },
+  {
+   "id": "mec1246e7460a",
+   "startYear": 1954,
+   "endYear": 1954
+  },
+  {
+   "id": "m66a9cad1e486",
+   "startYear": 1955,
+   "endYear": 1955
+  },
+  {
+   "id": "ma11aace9294c",
+   "startYear": 1956,
+   "endYear": 1956
+  },
+  {
+   "id": "mddbc7146c822",
+   "startYear": 1957,
+   "endYear": 1957
+  },
+  {
+   "id": "m7632dc462bfd",
+   "startYear": 1958,
+   "endYear": 1959
+  },
+  {
+   "id": "m1c8ae3a23af9",
+   "startYear": 1960,
+   "endYear": 1960
+  },
+  {
+   "id": "mc2d734ed84e0",
+   "startYear": 1961,
+   "endYear": 1961
+  },
+  {
+   "id": "me09b4b46b1a6",
+   "startYear": 1962,
+   "endYear": 1962
+  },
+  {
+   "id": "m5100de26067b",
+   "startYear": 1963,
+   "endYear": 1963
+  },
+  {
+   "id": "m9c0fac793bfc",
+   "startYear": 1964,
+   "endYear": 1964
+  },
+  {
+   "id": "mc3d83564a2f9",
+   "startYear": 1965,
+   "endYear": 1965
+  },
+  {
+   "id": "m263dc4d9d8b8",
+   "startYear": 1966,
+   "endYear": 1966
+  },
+  {
+   "id": "m9b174b69c91e",
+   "startYear": 1967,
+   "endYear": 1967
+  },
+  {
+   "id": "m12aaff9de613",
+   "startYear": 1968,
+   "endYear": 1969
+  },
+  {
+   "id": "m4b17a0040c59",
+   "startYear": 1970,
+   "endYear": 1970
+  },
+  {
+   "id": "m13fb39be206e",
+   "startYear": 1971,
+   "endYear": 1972
+  },
+  {
+   "id": "m7d568e6d5d4f",
+   "startYear": 1973,
+   "endYear": 1973
+  },
+  {
+   "id": "me5bbc83b94be",
+   "startYear": 1974,
+   "endYear": 1974
+  },
+  {
+   "id": "m5224dccbd415",
+   "startYear": 1975,
+   "endYear": 1975
+  },
+  {
+   "id": "md736c3bdb6ac",
+   "startYear": 1976,
+   "endYear": 1976
+  },
+  {
+   "id": "m96c91c3fb1d2",
+   "startYear": 1977,
+   "endYear": 1977
+  },
+  {
+   "id": "m5c2236e9a215",
+   "startYear": 1978,
+   "endYear": 1978
+  },
+  {
+   "id": "me41d78f45efa",
+   "startYear": 1979,
+   "endYear": 1979
+  },
+  {
+   "id": "m3f952441f167",
+   "startYear": 1980,
+   "endYear": 1980
+  },
+  {
+   "id": "m3ee186ff1441",
+   "startYear": 1981,
+   "endYear": 1982
+  },
+  {
+   "id": "m341f7eecdb18",
+   "startYear": 1983,
+   "endYear": 1983
+  },
+  {
+   "id": "m1e8dab94561f",
+   "startYear": 1984,
+   "endYear": 1989
+  },
+  {
+   "id": "m90041452f38c",
+   "startYear": 1990,
+   "endYear": 1990
+  },
+  {
+   "id": "mafc96dfcd847",
+   "startYear": 1991,
+   "endYear": 1991
+  },
+  {
+   "id": "m99b2565a4651",
+   "startYear": 1992,
+   "endYear": 1992
+  },
+  {
+   "id": "m6fbb2f297dc9",
+   "startYear": 1993,
+   "endYear": 1998
+  },
+  {
+   "id": "m3a0c495be4b1",
+   "startYear": 1999,
+   "endYear": 2001
+  },
+  {
+   "id": "m8b254fa7eb08",
+   "startYear": 2002,
+   "endYear": 2005
+  },
+  {
+   "id": "m7c1b711e5957",
+   "startYear": 2006,
+   "endYear": 2007
+  },
+  {
+   "id": "m9187fffbbc3a",
+   "startYear": 2008,
+   "endYear": 2010
+  },
+  {
+   "id": "m0571ad2d752d",
+   "startYear": 2011,
+   "endYear": 2013
+  },
+  {
+   "id": "m3198b418513d",
+   "startYear": 2014,
+   "endYear": 2025
+  }
+ ]
+}

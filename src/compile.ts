@@ -15,9 +15,11 @@ import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts"
 import { encode, repaired, simplified } from "./lattice.ts";
 import { polityNameAt, principalAtoms } from "./names.ts";
 import type { Period } from "./periods.ts";
-import { hasSources, realAtoms, realGeo, realPeriods, unclaimedIds } from "./real.ts";
+import { hasSources, noStateEntries, realAtoms, realGeo, realPeriods, realPins, unclaimedIds } from "./real.ts";
 import { distinctMaps } from "./spans.ts";
 import type { MapSpan } from "./spans.ts";
+import type { NoState } from "./unclaimed.ts";
+import { noStateOn } from "./unclaimed.ts";
 import { FIRST_YEAR, lastFullYear } from "./years.ts";
 import { worldAt } from "./world.ts";
 
@@ -48,6 +50,8 @@ export type Layer = {
   atoms: Atom[];
   periods: Period[];
   unclaimed: Set<string>;
+  /** Land with no recorded state on given dates before 1945: neutral land on those dates only. */
+  noState: NoState[];
   /** The simplified atom layer, one geometry per atom id; an atom that lost its whole shape has none. */
   simplified: Topology;
   geometryOf: Map<string, Shape>;
@@ -109,6 +113,7 @@ export async function prepare(
   from: number,
   to: number,
   tuning: Tuning = { percent: SIMPLIFY_PERCENT },
+  noState: NoState[] = [],
 ): Promise<Layer> {
   const colours = assignColours(periods, ownerPairs(periods, atomNeighbours(geo), from, to));
   const onLattice = await repaired(geo, "", "modern atoms");
@@ -127,7 +132,7 @@ export async function prepare(
       throw new Error(`atom ${a.id} (${Math.round(a.areaKm2)} km2) has no shape after simplification`);
     }
   }
-  return { atoms, periods, unclaimed: new Set(unclaimed), simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms) };
+  return { atoms, periods, unclaimed: new Set(unclaimed), noState, simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms) };
 }
 
 const keyOf = (polity: string | null, name: string | null, ruler: string | null) => JSON.stringify([polity, name, ruler]);
@@ -137,6 +142,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
   const date = `${year}-12-31`;
   const world = worldAt(layer.periods, date);
   const areaOf = new Map(layer.atoms.map(a => [a.id, a.areaKm2]));
+  const noState = noStateOn(layer.noState, date);
   const byKey = new Map<string, Group & { key: string; km2: number; c: number; d: number }>();
   const add = (key: string, make: () => Omit<Group, "atoms"> & { c: number; d: number }, atom: string) => {
     let g = byKey.get(key);
@@ -151,7 +157,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
     const holder = world.get(a.id);
     if (holder) {
       add(keyOf(holder.polity, holder.name, holder.ruler), () => ({ polity: holder.polity, name: holder.name, ruler: holder.ruler, c: colourOf(holder, layer.colours), d: holder.ruler === null ? 0 : 1 }), a.id);
-    } else if (layer.unclaimed.has(a.id)) {
+    } else if (layer.unclaimed.has(a.id) || noState.has(a.id)) {
       add("\u0000unclaimed", () => ({ polity: null, name: null, ruler: null, c: PALETTE_SIZE, d: 0 }), a.id);
     } else {
       throw new Error(`atom ${a.id} has no holder on ${date} and is not unclaimed (map ${id}, year ${year})`);
@@ -202,8 +208,8 @@ export async function buildAll(outDir: string): Promise<{ maps: number; spans: n
   const atoms = realAtoms();
   const periods = realPeriods();
   const last = lastFullYear();
-  const spans = distinctMaps(periods, atoms, FIRST_YEAR, last);
-  const layer = await prepare(realGeo(), atoms, periods, unclaimedIds(), FIRST_YEAR, last);
+  const spans = distinctMaps(periods, atoms, FIRST_YEAR, last, realPins());
+  const layer = await prepare(realGeo(), atoms, periods, unclaimedIds(), FIRST_YEAR, last, undefined, noStateEntries());
 
   await rm(join(outDir, "maps"), { recursive: true, force: true });
   await rm(join(outDir, "index.json"), { force: true });

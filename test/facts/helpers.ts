@@ -4,8 +4,8 @@ import { checkCoverage, worldAt } from "../../src/world.ts";
 import type { Holder } from "../../src/world.ts";
 import { atomsOfRegion } from "../../src/regions.ts";
 import type { Region } from "../../src/regions.ts";
-import { realAtoms, realPeriods, realRegions, unclaimedIds } from "../../src/real.ts";
-import { FIRST_YEAR, lastFullYear } from "../../src/years.ts";
+import { noStateEntries, realAtoms, realPeriods, realRegions, unclaimedIds } from "../../src/real.ts";
+import { coverageFrom, lastFullYear } from "../../src/years.ts";
 
 /** Who held `atom` on 31 December of `year`, or nothing. */
 export function holder(year: number, atom: string): Holder | undefined {
@@ -18,7 +18,7 @@ export function exists(year: number, polity: string): boolean {
   return false;
 }
 
-/** Coverage problems for one region's atoms from the first year to the newest full year. */
+/** Coverage problems for one region's atoms from its first year (1880 once the region is in REGIONS_FROM_EARLIEST, else 1945) to the newest full year. */
 export function regionCoverage(region: Region): Problem[] {
   const atoms = atomsOfRegion(region, realAtoms(), realRegions());
   const ids = new Set(atoms.map((a) => a.id));
@@ -26,5 +26,8 @@ export function regionCoverage(region: Region): Problem[] {
   const periods = realPeriods()
     .map((p) => ({ ...p, atoms: p.atoms.filter((id) => ids.has(id)) }))
     .filter((p) => p.atoms.length > 0);
-  return checkCoverage(periods, atoms, unclaimedIds().filter((id) => ids.has(id)), FIRST_YEAR, lastFullYear());
+  const noState = noStateEntries()
+    .map((e) => ({ ...e, atoms: e.atoms.filter((id) => ids.has(id)) }))
+    .filter((e) => e.atoms.length > 0);
+  return checkCoverage(periods, atoms, unclaimedIds().filter((id) => ids.has(id)), coverageFrom(region), lastFullYear(), noState);
 }

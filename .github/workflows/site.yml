@@ -7,8 +7,11 @@
 # (test/db/, part of npm run check): each test makes a database of its own there, migrates it and drops it.
 # Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
 # Next.js telemetry is off (NEXT_TELEMETRY_DISABLED, as nextjs.org/telemetry documents), so the build sends nothing to Vercel.
-# Cost: about two and a half Actions minutes a run. Measured on pull request 4 (2 December 2026), the first run that also builds
-# the map data: 2 minutes 18 seconds in all. The first run without it took 1 minute 14 seconds.
+# The data build here makes the modern maps only (GLOBEYEAR_BUILD=modern, src/build-plan.ts): the site reads only index.json and maps/ for now.
+# Building the older eras too took the step from 20 seconds to 7 minutes 23 seconds on pull request 14. When the site reads dist/eras/ (pull request 23,
+# site/older-eras), drop GLOBEYEAR_BUILD from the "Build the map data" step so it builds everything, as the release does.
+# Cost: measured on pull request 4 (2 December 2026), the first run that also builds the map data: 2 minutes 18 seconds in all; the first run
+# without it took 1 minute 14 seconds. Later runs, with the browser tests grown, are longer: see the run times on pull request 14.
 name: Site
 on:
   pull_request:
@@ -83,6 +86,9 @@ jobs:
         run: npm run fetch
       - name: Build the map data
         working-directory: .
+        env:
+          # The modern maps only; see the header. Remove when the site reads dist/eras/.
+          GLOBEYEAR_BUILD: modern
         run: npm run build
       # The site. Its npm run build runs npm run data first, which copies dist/ into site/data.
       - run: npm ci --ignore-scripts

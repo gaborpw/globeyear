@@ -2,6 +2,10 @@
 // Parses RFC 4180 CSV with our own small parser and checks every row, so a bad row fails the build with its line number.
 import { z } from "zod";
 import { PROVINCE_ATOM_ID, WHOLE_ATOM_ID } from "./atoms.ts";
+import { EARLIEST_YEAR } from "./years.ts";
+
+/** No row starts before this day: the table reaches back to 1 January of EARLIEST_YEAR at most. */
+const EARLIEST_DAY = `${EARLIEST_YEAR}-01-01`;
 
 export type Period = {
   polity: string;
@@ -86,7 +90,8 @@ function parseCsv(text: string): { records: Rec[]; problems: string[] } {
   return { records, problems };
 }
 
-function isRealDate(s: string): boolean {
+/** True for a real calendar day written YYYY-MM-DD. */
+export function isRealDate(s: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
@@ -126,6 +131,9 @@ const rowSchema = z
     note: z.string(),
   })
   .superRefine((r, ctx) => {
+    if (isRealDate(r.start) && r.start < EARLIEST_DAY) {
+      ctx.addIssue({ code: "custom", path: ["start"], message: `before ${EARLIEST_DAY}, the table's earliest day` });
+    }
     if (isRealDate(r.start) && r.end !== "" && isRealDate(r.end) && r.end < r.start) {
       ctx.addIssue({ code: "custom", path: ["end"], message: "before start" });
     }
