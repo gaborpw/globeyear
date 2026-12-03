@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Db } from "../src/server/db/client";
 import { MIN_SECRET_LENGTH, playerSecret } from "../src/server/env";
 import {
+  LEGACY_PLAYER_COOKIE,
   PLAYER_COOKIE,
   PLAYER_COOKIE_MAX_AGE,
   PLAYER_COOKIE_OPTIONS,
@@ -198,7 +199,9 @@ describe("getOrCreatePlayer, without a database", () => {
     expect(inserts()).toBe(1);
     expect(set).toHaveLength(1);
     const [cookie] = set;
-    expect(cookie.name).toBe("gy_player");
+    // The __Host- prefix: a browser takes the cookie only with Secure, Path=/ and no Domain, from a secure page, so no
+    // other host of the same site and no plain-HTTP answer can plant a cookie of this name.
+    expect(cookie.name).toBe("__Host-gy_player");
     expect(cookie.name).toBe(PLAYER_COOKIE);
     expect(readPlayer(cookie.value, SECRET)).toBe(NEW_ID);
     expect(cookie.options.httpOnly).toBe(true);
@@ -224,7 +227,7 @@ describe("getOrCreatePlayer, without a database", () => {
     });
     const header = response.headers.get("set-cookie") ?? "";
     const [pair, ...attributes] = header.split("; ");
-    expect(pair).toBe(`gy_player=${signPlayer(NEW_ID, SECRET)}`);
+    expect(pair).toBe(`__Host-gy_player=${signPlayer(NEW_ID, SECRET)}`);
     // Next.js adds an Expires date worked out from Max-Age, for browsers that do not know Max-Age (it wins where both
     // are known). It is two years ahead, give or take the second the date is rounded to.
     const expires = attributes.find((a) => a.startsWith("Expires="));
@@ -232,6 +235,28 @@ describe("getOrCreatePlayer, without a database", () => {
     expect(others.sort()).toEqual(["HttpOnly", "Max-Age=63072000", "Path=/", "SameSite=lax", "Secure"]);
     const ahead = Date.parse(expires?.slice("Expires=".length) ?? "") - before;
     expect(Math.abs(ahead - 63_072_000 * 1000)).toBeLessThan(5_000);
+  });
+
+  test("a browser with the cookie under its old name (gy_player) gets it expired in a Set-Cookie header Next.js writes", async () => {
+    const response = new NextResponse(null);
+    const { db } = insertOnlyDb(NEW_ID);
+    // A value that does not read back (another secret), so a new player is made: the old name is expired either way.
+    const { jar } = cookieJar({ [LEGACY_PLAYER_COOKIE]: signPlayer(ID, OTHER) });
+    await getOrCreatePlayer({
+      db,
+      secret: SECRET,
+      cookies: { get: jar.get, set: (name, value, options) => void response.cookies.set(name, value, options) },
+    });
+    const headers = response.headers.getSetCookie();
+    expect(headers).toHaveLength(2);
+    const old = headers.find((h) => h.startsWith(`${LEGACY_PLAYER_COOKIE}=`)) ?? "";
+    const [pair, ...attributes] = old.split("; ");
+    expect(pair).toBe("gy_player=");
+    // The attributes it was set with (a browser matches a cookie by name, host and path), and an age of zero.
+    const expires = attributes.find((a) => a.startsWith("Expires="));
+    expect(attributes.filter((a) => a !== expires).sort()).toEqual(["HttpOnly", "Max-Age=0", "Path=/", "SameSite=lax", "Secure"]);
+    if (expires) expect(Date.parse(expires.slice("Expires=".length))).toBeLessThanOrEqual(Date.now());
+    expect(headers.find((h) => h.startsWith(`${PLAYER_COOKIE}=`))).toMatch(/^__Host-gy_player=[^;]+; /);
   });
 
   test("asks Next.js for the cookie store before it checks the secret, so `next build` stops there without one", async () => {

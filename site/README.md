@@ -26,6 +26,13 @@ secret is unset or under 32 characters, or the epoch is not a real date, both pr
 `npm run build` needs neither, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
 back for their server when they are not set.
 
+The player cookie is `__Host-gy_player`: HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain, which the `__Host-`
+prefix makes the browser enforce. Chrome takes such a cookie from `http://localhost` and `http://127.0.0.1` as well
+as over HTTPS (the browser tests check Chromium on `http://127.0.0.1`), so `npm run dev` keeps its player there; a
+browser that refuses it plays every request as a new player, as with cookies blocked. Until the prefix was added the
+cookie was `gy_player`; a browser that still sends that name keeps its player, moved to the new name on its next
+request (`src/server/player.ts`).
+
 ## Database
 
 The tables are declared in `src/server/db/schema.ts` (Drizzle). `npm run db:generate` writes each change to it as a new
