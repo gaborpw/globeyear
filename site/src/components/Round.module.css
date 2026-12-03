@@ -85,35 +85,63 @@
   text-transform: uppercase;
 }
 
-/* The era's name and the round's line under the title, as a button that opens the era picker (Eras.tsx) when the data
-   holds an older era. It looks like the line it replaces, a little lower, so its target (30 px) starts below the tools.
-   Its line takes no width, so a long one ("EARLY MODERN · DAILY #12") runs on under the tools rather than pushing them
-   and squeezing the palette menu. */
-.title p.eraLine {
-  width: 0;
-  margin-top: -2px;
-  white-space: nowrap;
-}
-
-.era {
-  display: inline-flex;
+/* When the data holds an older era: the Eras button (it opens the era picker, Eras.tsx) and the era's line beside it,
+   in a row of their own under the title. The header's row has no room for a fourth tool on a 375 px phone without
+   squeezing the palette menu, so the row sits under it, out of the header's flow; only the button takes taps. */
+.eraRow {
+  position: absolute;
+  top: calc(max(6px, env(safe-area-inset-top)) + 46px);
+  left: max(12px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 30px;
-  margin: 0 0 0 -6px;
-  padding: 0 6px;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  background: none;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
+  gap: 8px;
+  pointer-events: none;
 }
 
-.era:hover {
+.top > .eraRow {
+  pointer-events: none;
+}
+
+.eraRow p {
+  min-width: 0;
+  margin: 0;
+  color: var(--soft);
+  font: 12px/1.3 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.eras {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
   color: var(--ink);
+  font: 600 14px/1 system-ui, sans-serif;
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* With the Eras row, a tapped name goes under it. On a tall screen it keeps clear of the zoom buttons at the right
+   (--zoom-top is level with it), so it is centred in the room left of them. */
+.withEras .tapped {
+  top: calc(max(6px, env(safe-area-inset-top)) + 100px);
+  left: max(12px, env(safe-area-inset-left));
+  right: calc(max(10px, env(safe-area-inset-right)) + 56px);
+  width: fit-content;
+  max-width: none;
+  margin: 0 auto;
+  transform: none;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .withEras .tapped {
+    right: max(10px, env(safe-area-inset-right));
+  }
 }
 
 /* The tools keep to the room the title leaves. Only the palette menu may give way, and only on the narrowest phones
@@ -178,7 +206,7 @@
 }
 
 .palette:focus-visible,
-.era:focus-visible,
+.eras:focus-visible,
 .stats:focus-visible,
 .help:focus-visible,
 .title h1 a:focus-visible,

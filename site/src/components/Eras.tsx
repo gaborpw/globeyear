@@ -3,13 +3,13 @@
 // Tab kept inside it, closed by Close, Escape or a tap outside). It lists every era the data holds, the modern one
 // first, each with its years and two links: its daily and its random rounds. The modern daily stays the home page;
 // an older era's pages are /era/<era> and /era/<era>/random (src/app/era/). The page it is on is marked as current.
-// The round opens it from the era's name under the title, which shows only when the data holds an older era.
+// The round opens it from its Eras button, which shows only when the data holds an older era.
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";
 import { ERA_NAMES, dailyPath, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
-import { yearText } from "../game/years";
+import { eraTitle } from "../game/years";
 import type { EraRange } from "../lib/api";
 import { keepTabInside } from "./HowToPlay";
 import styles from "./Eras.module.css";
@@ -23,11 +23,6 @@ type Props = {
   era: Era;
   kind: "daily" | "random";
 };
-
-/** "1945 to 2025", "1000 BC to AD 499". */
-function yearsOf({ min, max }: EraRange): string {
-  return `${yearText(min, min < 0)} to ${yearText(max, min < 0)}`;
-}
 
 export function Eras({ open, onClose, eras, era, kind }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -56,9 +51,7 @@ export function Eras({ open, onClose, eras, era, kind }: Props) {
             const here = e.era === era;
             return (
               <li key={e.era} className={styles.era}>
-                <h3 className={styles.name}>
-                  {ERA_NAMES[e.era]} <span className={styles.years}>{yearsOf(e)}</span>
-                </h3>
+                <h3 className={styles.name}>{eraTitle(e.era, e)}</h3>
                 <div className={styles.links}>
                   <Link
                     href={dailyPath(e.era)}

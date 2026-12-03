@@ -20,6 +20,8 @@ type Props = {
   result: RoundResult;
   /** The round's era: the share text names an older one and links to its page. */
   era: Era;
+  /** The era's first and last years: an older era's share text names them. */
+  range: { min: number; max: number };
   /** True in an era with BC years, where an AD year is written "AD 14". */
   bc: boolean;
   /** The daily's number, or null for a random round. */
@@ -34,7 +36,7 @@ type Props = {
   focus: boolean;
 };
 
-export function Reveal({ result, era, bc, number, puzzleId, day, streak, onRandom, focus }: Props) {
+export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, onRandom, focus }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
 
@@ -45,7 +47,7 @@ export function Reveal({ result, era, bc, number, puzzleId, day, streak, onRando
   // an older era's share links to its own page (its daily, or its random rounds), the modern one to the site
   const share = () => {
     const path = era === "modern" ? "" : number === null ? randomPath(era) : dailyPath(era);
-    return shareText({ number, distance: result.distance, score: result.score, era }, window.location.origin + path);
+    return shareText({ number, distance: result.distance, score: result.score, era, range }, window.location.origin + path);
   };
 
   // the daily's main action is sharing it; a random round's is the next one

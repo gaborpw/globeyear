@@ -76,7 +76,7 @@ export function keepTabInside(event: KeyboardEvent<HTMLDialogElement>): void {
   }
 }
 
-/** `olderEras` is true when the data holds an older era, which the line under the title then offers (Eras.tsx). */
+/** `olderEras` is true when the data holds an older era, which the Eras button then offers (Eras.tsx). */
 export function HowToPlay({ open, onClose, olderEras = false }: { open: boolean; onClose: () => void; olderEras?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -102,8 +102,8 @@ export function HowToPlay({ open, onClose, olderEras = false }: { open: boolean;
         <p>A new daily map comes at midnight. Random years are there any time.</p>
         {olderEras ? (
           <p>
-            For older maps, tap the line under the title: each era has its own daily. Years before AD 1 are BC: type
-            200 BC, or use the slider.
+            For older maps, tap Eras: each era has its own daily. Years before AD 1 are BC: type 200 BC, or use the
+            slider.
           </p>
         ) : null}
         <button type="button" className={styles.close} onClick={onClose} autoFocus>

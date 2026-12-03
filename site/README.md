@@ -139,9 +139,11 @@ Three older eras are built from Cliopatria by the data build at the root of the 
 
 - **Pages.** `/era/<era>` is its daily and `/era/<era>/random` its random rounds (`src/app/era/[era]/`), one page per
   era built ahead; the proxy answers 404 for a name that is no era. The modern daily stays the home page. When the data
-  holds an older era, the line under the title ("Modern · Daily #12") is a button that opens the era picker
-  (`Eras.tsx`), a sheet listing each era with its years and two links, Daily and Random. Without one it is the plain
-  line it always was, and an era's page says the era is not here.
+  holds an older era, an Eras button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
+  its years and two links, Daily and Random, and the line beside the button names the page's era with its years
+  ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a
+  fourth tool on a 375 px phone without squeezing the palette menu. Without an older era the line is as it always was,
+  and an era's page says the era is not here.
 - **Years.** A year before AD 1 is negative and there is no year 0 (`src/game/years.ts`). The page writes "200 BC",
   and "AD 14" where BC years are about; the number box takes "200 BC", "AD 14" or "-200" in the ancient era, whose
   slider has no place for year 0. `distance()` counts 1 BC to AD 1 as one year.
@@ -151,9 +153,10 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   map of the era once a cycle, and two days running at least 5 maps apart in the era's list of spans in time order,
   across the joins of cycles too (decision C). Its days are numbered as the modern ones, from `DAILY_EPOCH`, and its
   schedule starts at the first day anyone asks for, less two.
-- **Stats and sharing.** The stats count each era's rounds apart; the Stats sheet and its share text name an older era
-  ("Globeyear Medieval stats"), and so does the result's ("Globeyear Medieval #12"), with the era's own address. The
-  modern era's texts are as before.
+- **Stats and sharing.** The stats count each era's rounds apart. Every share text names its era (Peter, 3 December
+  2026): "Globeyear Modern #8" and "Globeyear Modern stats", and an older era with its years, "Globeyear Medieval
+  (500–1491) #12", with the era's own address. The modern era's years are left out, as its last year moves each
+  January.
 - **Database.** Migration `0002_older-eras` adds `era` (default `modern`) and `era_day` to `puzzle`, and the table
   `era_daily`. An older era's daily names its day in `era_day`, never in `daily_number`, so the modern daily's index
   and every statement of the previous version work as before (`test/db/schema.db.test.ts` migrates a database of the

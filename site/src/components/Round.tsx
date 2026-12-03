@@ -14,18 +14,18 @@
 // reveal, which shows the current streak from them (Task 10b).
 //
 // Each era plays here: `era` is the modern one on / and /random, an older one on /era/<era> (src/app/era/). When the
-// data holds an older era, the line under the title names the page's era and opens the era picker (Eras.tsx); without
-// one it is the plain line it always was. The year control, the reveal, the share text and the stats follow the era:
+// data holds an older era, an Eras button under the title opens the era picker (Eras.tsx), and the line beside it
+// names the page's era with its years ("Medieval (500–1491) · Daily #8"); without one the line is as it always was. The year control, the reveal, the share text and the stats follow the era:
 // BC years in the ancient one, and stats and share text of the era's own.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ERA_NAMES, randomPath } from "../game/eras";
+import { randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
-import { yearText } from "../game/years";
+import { eraTitle, yearText } from "../game/years";
 import { ApiFailure, getDaily, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
 import type { PuzzleView, RoundResult } from "../lib/api";
 import { Eras } from "./Eras";
@@ -250,9 +250,11 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const picker = eras.length > 1;
   // land with no name: nobody's in the modern maps; in an older era's, land where Cliopatria records no state
   const unnamed = era === "modern" ? "Unclaimed land" : "No state recorded here";
+  // the era's name with its years, "Medieval (500–1491)", once the puzzle has said them
+  const eraName = eraTitle(era, round?.puzzle.range);
 
   return (
-    <main className={styles.round} data-one-screen="">
+    <main className={picker ? `${styles.round} ${styles.withEras}` : styles.round} data-one-screen="">
       <div className={styles.stage}>
         {status === "ready" && round ? (
           <div className={styles.globe}>
@@ -265,15 +267,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             <h1>
               <Link href="/" prefetch={false}>Globeyear</Link>
             </h1>
-            {picker ? (
-              <p className={styles.eraLine}>
-                <button type="button" className={styles.era} aria-haspopup="dialog" aria-label={`${ERA_NAMES[era]}, ${label}. Change era`} onClick={() => setErasOpen(true)}>
-                  {ERA_NAMES[era]} · {label} <span aria-hidden="true">▾</span>
-                </button>
-              </p>
-            ) : label ? (
-              <p>{era === "modern" ? label : `${ERA_NAMES[era]} · ${label}`}</p>
-            ) : null}
+            {!picker && label ? <p>{era === "modern" ? label : `${eraName} · ${label}`}</p> : null}
           </div>
           <div className={styles.tools}>
             <select
@@ -296,6 +290,17 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               ?
             </button>
           </div>
+          {picker ? (
+            // Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css).
+            <div className={styles.eraRow}>
+              <button type="button" className={styles.eras} aria-haspopup="dialog" onClick={() => setErasOpen(true)}>
+                Eras
+              </button>
+              <p data-testid="era-line">
+                {eraName} · {label}
+              </p>
+            </div>
+          ) : null}
         </header>
 
         {tapped ? (
@@ -353,6 +358,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         <Reveal
           result={result}
           era={era}
+          range={round.puzzle.range}
           bc={round.puzzle.range.min < 0}
           number={round.puzzle.number}
           puzzleId={round.puzzle.puzzleId}
@@ -364,7 +370,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       ) : null}
 
       <HowToPlay open={!seen || helpAsked} onClose={closeHelp} olderEras={picker} />
-      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} />
+      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} range={round?.puzzle.range} />
       {picker ? <Eras open={erasOpen} onClose={closeEras} eras={eras} era={era} kind={kind} /> : null}
     </main>
   );
