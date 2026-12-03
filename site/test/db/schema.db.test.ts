@@ -1,12 +1,16 @@
 // The database schema (src/server/db/schema.ts and its migration in drizzle/) against a real Postgres, each test in a
 // database of its own (test/db/helpers.ts), and the shared client in src/server/db/client.ts.
 // Needs Postgres: `docker compose up -d --wait` in site/.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Db } from "../../src/server/db/client";
-import { daily, player, puzzle, result } from "../../src/server/db/schema";
-import { requireDatabase, testTarget, withDb } from "./helpers";
+import { daily, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
+import { MIGRATIONS, olderMigrations, requireDatabase, testTarget, withDb } from "./helpers";
 
 beforeAll(requireDatabase);
 
@@ -62,7 +66,7 @@ const CHECK = "23514";
 const FOREIGN_KEY = "23503";
 
 describe("tables", () => {
-  test("have the planned columns, types and nullability: only the two optional puzzle columns and a result's spread key may be null", async () => {
+  test("have the planned columns, types and nullability: only the three optional puzzle columns and a result's spread key may be null", async () => {
     const columns = await withDb(async (db) => {
       const rows = await db.execute<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(
         sql`select table_name, column_name, data_type, is_nullable from information_schema.columns
@@ -76,6 +80,12 @@ describe("tables", () => {
       "daily.year integer",
       "daily.view_lon real",
       "daily.view_lat real",
+      "era_daily.era text",
+      "era_daily.number integer",
+      "era_daily.map_id text",
+      "era_daily.year integer",
+      "era_daily.view_lon real",
+      "era_daily.view_lat real",
       "player.id uuid",
       "player.created_at timestamp with time zone",
       "puzzle.id uuid",
@@ -87,6 +97,8 @@ describe("tables", () => {
       "puzzle.daily_number integer null",
       "puzzle.player_id uuid null",
       "puzzle.created_at timestamp with time zone",
+      "puzzle.era text",
+      "puzzle.era_day integer null",
       "result.id uuid",
       "result.player_id uuid",
       "result.puzzle_id uuid",
@@ -129,7 +141,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["daily", "player", "puzzle", "result"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["daily", "era_daily", "player", "puzzle", "result"]);
         await newPlayer(db);
         return name;
       });
@@ -337,6 +349,109 @@ describe("daily", () => {
         "daily_pkey",
       );
     });
+  });
+});
+
+// The older eras (migration 0002): an era on every puzzle, an older era's schedule in era_daily, and its daily puzzle
+// naming its day in era_day. The modern rows and the previous version's statements must work as before.
+const ERA_MAP = "ma00000000001";
+const eraDay = (number: number, era: "classical-ancient" | "medieval" | "early-modern" = "medieval") =>
+  ({ era, number, mapId: ERA_MAP, year: 1000, viewLon: 1, viewLat: 2 }) as const;
+const eraDailyPuzzle = (day: number, era: "classical-ancient" | "medieval" | "early-modern" = "medieval") =>
+  ({ kind: "daily", era, mapId: ERA_MAP, year: 1000, viewLon: 1, viewLat: 2, eraDay: day }) as const;
+
+describe("the older eras", () => {
+  test("a puzzle is modern unless it says otherwise, and its era is one of the four", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      await newDay(db, 1);
+      const [modern] = await db.insert(puzzle).values(dailyPuzzle(1)).returning();
+      expect([modern.era, modern.eraDay]).toEqual(["modern", null]);
+      const [old] = await db.insert(puzzle).values({ ...randomPuzzle(p), era: "medieval" }).returning();
+      expect(old.era).toBe("medieval");
+      await refused(db.insert(puzzle).values({ ...randomPuzzle(p), era: "renaissance" as "medieval" }), CHECK, "puzzle_era_check");
+    });
+  });
+
+  test("an older era's daily names its day in era_day, which its schedule must hold, and never in daily_number", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      await newDay(db, 1);
+      await db.insert(eraDaily).values(eraDay(1));
+      await refused(db.insert(puzzle).values(eraDailyPuzzle(2)), FOREIGN_KEY, "puzzle_era_day_fk");
+      // the day of another era's schedule is not this era's
+      await refused(db.insert(puzzle).values(eraDailyPuzzle(1, "early-modern")), FOREIGN_KEY, "puzzle_era_day_fk");
+      await refused(db.insert(puzzle).values({ ...eraDailyPuzzle(1), eraDay: null }), CHECK, "puzzle_daily_shape_check");
+      await refused(db.insert(puzzle).values({ ...eraDailyPuzzle(1), dailyNumber: 1 }), CHECK, "puzzle_daily_shape_check");
+      await refused(db.insert(puzzle).values({ ...eraDailyPuzzle(1), playerId: p }), CHECK, "puzzle_daily_shape_check");
+      // a modern daily never has an era_day, and a random puzzle has neither
+      await refused(db.insert(puzzle).values({ ...dailyPuzzle(1), eraDay: 1 }), CHECK, "puzzle_daily_shape_check");
+      await refused(db.insert(puzzle).values({ ...randomPuzzle(p), era: "medieval", eraDay: 1 }), CHECK, "puzzle_era_day_check");
+      await newPuzzle(db, eraDailyPuzzle(1));
+    });
+  });
+
+  test("one daily per era and day: the modern daily and each era's of one day live side by side", async () => {
+    await withDb(async (db) => {
+      await newDay(db, 1);
+      await db.insert(eraDaily).values([eraDay(1), eraDay(1, "classical-ancient")]);
+      await newPuzzle(db, dailyPuzzle(1));
+      await newPuzzle(db, eraDailyPuzzle(1));
+      await newPuzzle(db, eraDailyPuzzle(1, "classical-ancient"));
+      await refused(db.insert(puzzle).values(eraDailyPuzzle(1)), UNIQUE, "puzzle_era_day_unique");
+      expect(await db.select().from(puzzle).where(eq(puzzle.kind, "daily"))).toHaveLength(3);
+    });
+  });
+
+  test("era_daily: an older era only, days from 1, one row per era and day, no year 0, a map id of the catalogue's form", async () => {
+    await withDb(async (db) => {
+      await refused(db.insert(eraDaily).values({ ...eraDay(1), era: "modern" as "medieval" }), CHECK, "era_daily_era_check");
+      await refused(db.insert(eraDaily).values(eraDay(0)), CHECK, "era_daily_number_check");
+      await refused(db.insert(eraDaily).values({ ...eraDay(1, "classical-ancient"), year: 0 }), CHECK, "era_daily_year_check");
+      await refused(db.insert(eraDaily).values({ ...eraDay(1), mapId: "M0" }), CHECK, "era_daily_map_id_check");
+      await db.insert(eraDaily).values([eraDay(1), eraDay(1, "early-modern"), { ...eraDay(2, "classical-ancient"), year: -200 }]);
+      await refused(db.insert(eraDaily).values(eraDay(1)), UNIQUE, "era_daily_pkey");
+    });
+  });
+
+  test("the previous version's rows survive the migration, and its own statements still work after it", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
+    try {
+      // the tables as the previous version had them: migrations 0000 and 0001
+      await withDb(async (db) => {
+        // written as the previous version writes them, with only the columns it knows
+        const [{ id: p }] = await db.execute<{ id: string }>(sql`insert into player default values returning id`);
+        await db.execute(sql`insert into daily (number, map_id, year, view_lon, view_lat) values (1, ${MAP}, 1950, 1, 2)`);
+        await db.execute(sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, daily_number) values ('daily', ${MAP}, 1950, 1, 2, 1)`);
+        await db.execute(sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id) values ('random', ${MAP}, 1950, 1, 2, ${p})`);
+
+        await migrate(db, { migrationsFolder: MIGRATIONS });
+
+        const rows = await db.select({ kind: puzzle.kind, era: puzzle.era, eraDay: puzzle.eraDay }).from(puzzle).orderBy(puzzle.kind);
+        expect(rows).toEqual([
+          { kind: "daily", era: "modern", eraDay: null },
+          { kind: "random", era: "modern", eraDay: null },
+        ]);
+        // the previous version's daily insert: on conflict on the modern daily's index, which still takes it
+        await db.execute(sql`insert into daily (number, map_id, year, view_lon, view_lat) values (2, ${MAP}, 1951, 1, 2)`);
+        const insertDaily = (n: number) =>
+          db.execute(
+            sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, daily_number) values ('daily', ${MAP}, 1951, 1, 2, ${n}) on conflict (daily_number) where kind = 'daily' do nothing`,
+          );
+        await insertDaily(2);
+        await insertDaily(2);
+        await insertDaily(1);
+        // an older era's daily of day 2 is not the previous version's daily of day 2
+        await db.insert(eraDaily).values(eraDay(2));
+        await newPuzzle(db, eraDailyPuzzle(2));
+        const day2 = await db.execute<{ era: string }>(sql`select * from puzzle where kind = 'daily' and daily_number = 2`);
+        expect(day2.map((r) => r.era)).toEqual(["modern"]);
+        await db.execute(sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id) values ('random', ${MAP}, 1951, 1, 2, ${p})`);
+        expect(await db.select().from(puzzle)).toHaveLength(5);
+      }, await olderMigrations(parent, 2));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
   });
 });
 
