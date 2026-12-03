@@ -27,7 +27,7 @@ import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
 import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
-import { PUZZLE_ID, dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import { PUZZLE_ID, dayNumber, erasOf, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
 import { getSpread } from "./spread";
 import { spreadKey } from "./spread-count";
@@ -90,6 +90,12 @@ function eraOf(request: Request): Era {
   return era.data;
 }
 
+/** `era` itself when the data holds it, else not_found. Reads no database, so it runs before a player is made. */
+function held(era: Era, deps: ApiDeps): Era {
+  if (!erasOf(deps).some((e) => e.era === era)) throw new ApiError("not_found");
+  return era;
+}
+
 /**
  * GET /api/daily?date=YYYY-MM-DD[&era=<era>]: the daily puzzle of the era (the modern one unless named) for the
  * player's local date, as a PuzzleView. not_found for an era the data does not hold.
@@ -98,7 +104,7 @@ export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Re
   try {
     count(deps, "puzzle", "ip", clientIp(request.headers));
     const date = localDateOf(request, deps);
-    const era = eraOf(request);
+    const era = held(eraOf(request), deps);
     const { id: me } = await player(deps, "puzzle");
     return json(await getDaily(me, date, deps, era));
   } catch (e) {
@@ -155,8 +161,9 @@ export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<
     const text = await readBody(request);
     const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
     if (!body.success) throw new ApiError("bad_request");
+    const era = held(body.data.era ?? "modern", deps);
     const { id: me } = await player(deps, "puzzle");
-    return json(await newRandom(me, deps, body.data.era ?? "modern"));
+    return json(await newRandom(me, deps, era));
   } catch (e) {
     return answerError(e, "POST /api/random");
   }

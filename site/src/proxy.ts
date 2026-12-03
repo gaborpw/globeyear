@@ -26,10 +26,20 @@ import { contentSecurityPolicy, newNonce } from "./server/security-headers";
 /** Whether an address is the game API's, whose JSON answers hold no HTML and so need no nonce. */
 const isApi = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
 
-/** True for /era/<name> or /era/<name>/random whose name is not an older era's. */
+/**
+ * True for /era/<name> or /era/<name>/random whose name is not an older era's. The name is read decoded, as the route
+ * reads its parameter (so /era/%6dedieval is the medieval era); a malformed escape is no era's name.
+ */
 export function isUnknownEra(pathname: string): boolean {
   const match = /^\/era\/([^/]+)(?:\/random)?\/?$/.exec(pathname);
-  return match !== null && !isOlderEra(match[1]);
+  if (match === null) return false;
+  let name: string;
+  try {
+    name = decodeURIComponent(match[1]);
+  } catch {
+    return true;
+  }
+  return !isOlderEra(name);
 }
 
 export function proxy(request: NextRequest): NextResponse {

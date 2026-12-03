@@ -301,9 +301,12 @@ describe("the API", () => {
         expect(answer.status, request().url).toBe(status);
         expect((await answer.json()).code).toBe(code);
       }
-      expect(await db.select().from(player)).toEqual([]);
       const lacking = await as((d) => dailyGet(get(`/api/daily?date=${TODAY}&era=early-modern`), d));
       expect([lacking.status, (await lacking.json()).code]).toEqual([404, "not_found"]);
+      const lackingRandom = await as((d) => randomPost(post('{"era":"early-modern"}'), d));
+      expect([lackingRandom.status, (await lackingRandom.json()).code]).toEqual([404, "not_found"]);
+      // checked after every refused request: none of them made a player
+      expect(await db.select().from(player)).toEqual([]);
     });
   });
 
