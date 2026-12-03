@@ -72,6 +72,8 @@ today's spread in `src/server/spread.ts`.
   one client address on one daily (`src/server/spread-count.ts`); a cookieless guess is still stored and scored. Under
   five counted results only `players` is given (`average` and `beaten` are `null`, the buckets zero), so one address
   alone cannot supply the four results it would take to read another player's score back.
+- `GET /api/health`: `{ ok: true }` once the server has started and the map data in `data/` loads, for Railway's
+  health check (`src/server/health.ts`). It reads no database, makes no player and is not rate limited.
 
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
@@ -100,7 +102,9 @@ tests.
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
 the browser tests set for the server they start. A deployed site must never set it; without it every address under
 `/dev` answers 404 with the not-found page (the proxy, `src/proxy.ts`) and no map is sent. `/dev/globe?lon=0&lat=0`
-starts it over another point.
+starts it over another point. `/dev/forwarded`, behind the same switch, shows the forwarding headers a request
+arrived with and the client address the rate limits take from them (`src/server/forwarded.ts`), for measuring the
+platform's proxy once deployed (`docs/deploy.md` at the root of the repository).
 
 ## The round
 
@@ -214,6 +218,12 @@ Remove this when typescript-eslint supports TypeScript 7: `typescript` goes back
 Three ESLint plugins that `eslint-config-next` uses (eslint-plugin-react, eslint-plugin-import and
 eslint-plugin-jsx-a11y) declare support for ESLint up to 9, so npm prints peer warnings on install. Their rules were
 checked to run under ESLint 10.
+
+## Deploying
+
+The site runs on Railway, built from `Dockerfile` in this folder. `docs/deploy.md` at the root of the repository
+lists the services, every variable by name, the service settings, the first-deploy checklist, the checks to run after
+it, the domain and how to roll back.
 
 ## Plans
 

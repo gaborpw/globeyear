@@ -1,0 +1,18 @@
+# What the image build (Dockerfile) never sees: installed packages and build output (made inside the image), the map
+# files (downloaded inside the image from the pinned release), secrets, and test output.
+node_modules
+.next
+data
+.data-*
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+blob-report
+playwright
+coverage
+*.pem
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store

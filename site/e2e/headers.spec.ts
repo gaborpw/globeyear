@@ -99,8 +99,24 @@ test.describe("security headers", () => {
     answers.push(["GET /api/puzzle/{unknown}/names", await request.get("/api/puzzle/00000000-0000-4000-8000-000000000000/names")]);
     answers.push(["POST /api/guess (bad body)", await request.post("/api/guess", { data: { puzzleId, year: 19.5 } })]);
     answers.push(["GET /api/stats", await request.get(`/api/stats?date=${today()}`)]);
-    expect(answers.map(([, r]) => r.status())).toEqual([200, 200, 200, 200, 404, 400, 200]);
+    answers.push(["GET /api/health", await request.get("/api/health")]);
+    expect(answers.map(([, r]) => r.status())).toEqual([200, 200, 200, 200, 404, 400, 200, 200]);
     for (const [what, response] of answers) expectSecurityHeaders(response.headers(), what);
+  });
+
+  // Railway asks /api/health before it sends players to a new deployment (docs/deploy.md). It must answer every time:
+  // more checks than the 60 a minute the new-puzzle limit allows, from one address, all answer 200, and none sets a
+  // cookie (it makes no player).
+  test("/api/health answers { ok: true }, no-store and no cookie, and is not rate limited", async ({ request }) => {
+    for (let i = 0; i < 70; i++) {
+      const response = await request.get("/api/health");
+      expect(response.status(), `check ${i + 1}`).toBe(200);
+      if (i === 0) {
+        expect(await response.json()).toEqual({ ok: true });
+        expect(response.headers()["cache-control"]).toBe("private, no-store");
+        expect(response.headers()["set-cookie"]).toBeUndefined();
+      }
+    }
   });
 
   test("the image optimizer is off: /_next/image answers 404 and fetches nothing for the client", async ({ request }) => {
@@ -255,8 +271,26 @@ function freePort(): Promise<number> {
   });
 }
 
+test.describe("the forwarded-headers page", () => {
+  // The server under test has the development pages on, so /dev/forwarded answers: with this test's own client address
+  // (e2e/fixtures.ts) in X-Forwarded-For, the address the rate limits use, and none of the request's other headers.
+  test("/dev/forwarded shows the forwarding headers and the client address the server takes, and nothing else", async ({ request, clientAddress }) => {
+    const response = await request.get("/dev/forwarded", { headers: { "X-Forwarded-Host": "globeyear.example", Cookie: "probe=secret-value" } });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toBe("private, no-store");
+    const report = await response.json();
+    expect(report.headers["x-forwarded-for"]).toBe(clientAddress);
+    expect(report.forwardedForFromRight).toEqual([clientAddress]);
+    expect(report.clientIp).toBe(clientAddress);
+    expect(report.trustedProxyHops).toBe(1);
+    expect(report.siteHost).toBe("globeyear.example");
+    expect(JSON.stringify(report)).not.toContain("secret-value");
+    expectSecurityHeaders(response.headers(), "/dev/forwarded");
+  });
+});
+
 test.describe("the development page in production", () => {
-  test("/dev/globe answers 404, with the not-found page and no map, when the server runs without GLOBEYEAR_DEV_PAGES", async () => {
+  test("/dev/globe and /dev/forwarded answer 404, with the not-found page and no map or headers, when the server runs without GLOBEYEAR_DEV_PAGES", async () => {
     test.setTimeout(90_000);
     const port = await freePort();
     const base = `http://127.0.0.1:${port}`;
@@ -278,12 +312,13 @@ test.describe("the development page in production", () => {
         }
       }, { timeout: 60_000, intervals: [250] }).toBe(200);
 
-      for (const devPath of ["/dev/globe", "/dev/globe?lon=0&lat=0"]) {
+      for (const devPath of ["/dev/globe", "/dev/globe?lon=0&lat=0", "/dev/forwarded"]) {
         const response = await fetch(`${base}${devPath}`);
         expect(response.status, devPath).toBe(404);
         const html = await response.text();
         expect(html).toContain("Page not found");
         expect(html).not.toContain("Topology");
+        expect(html).not.toContain("x-forwarded-for");
         const headers = Object.fromEntries(response.headers.entries());
         expectSecurityHeaders(headers, devPath);
       }
