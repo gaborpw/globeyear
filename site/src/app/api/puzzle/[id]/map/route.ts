@@ -2,9 +2,9 @@
 import { connection } from "next/server";
 import { mapGet } from "@/server/api";
 
-export async function GET(_request: Request, ctx: RouteContext<"/api/puzzle/[id]/map">): Promise<Response> {
+export async function GET(request: Request, ctx: RouteContext<"/api/puzzle/[id]/map">): Promise<Response> {
   // Answered at request time only, never prerendered or cached (see src/app/api/daily/route.ts).
   await connection();
   const { id } = await ctx.params;
-  return mapGet(id);
+  return mapGet(request, id);
 }

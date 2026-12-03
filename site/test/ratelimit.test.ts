@@ -1,6 +1,6 @@
 // The in-memory rate limiter (src/server/ratelimit.ts): a fixed window per key, and at most MAX_KEYS keys kept.
 import { describe, expect, test } from "vitest";
-import { GUESS_LIMIT, MAX_KEYS, PUZZLE_LIMIT, createLimiter, limit } from "../src/server/ratelimit";
+import { GUESS_LIMIT, MAX_KEYS, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, createLimiter, limit } from "../src/server/ratelimit";
 
 const MINUTE = 60_000;
 
@@ -64,9 +64,12 @@ describe("limit", () => {
     expect(limit(`ratelimit-test-${Math.random()}`, 1, MINUTE)).toBe(true);
   });
 
-  test("the site's limits: guesses 30 a minute, new puzzles 60 a minute", () => {
+  test("the site's limits: guesses 30 a minute, new puzzles 60 a minute, a puzzle's map and names 120 a minute", () => {
     expect(GUESS_LIMIT).toEqual({ max: 30, windowMs: MINUTE });
     expect(PUZZLE_LIMIT).toEqual({ max: 60, windowMs: MINUTE });
+    expect(PUZZLE_FILE_LIMIT).toEqual({ max: 120, windowMs: MINUTE });
+    // Each round fetches its map and names once, after a new puzzle, so a player meets the new puzzles' limit first.
+    expect(PUZZLE_FILE_LIMIT.max).toBeGreaterThan(PUZZLE_LIMIT.max);
   });
 
   test("refuses nonsense limits", () => {
