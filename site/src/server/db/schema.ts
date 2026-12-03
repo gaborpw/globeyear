@@ -14,15 +14,11 @@
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { CATALOGUE_ERAS, MAP_ID } from "../catalogue-schema";
+import { MAP_ID } from "../catalogue-schema";
 
 /** A map id has the catalogue's form (MAP_ID, "m" and twelve lower-case hex digits), checked by the database too. */
 const mapIdCheck = (name: string, column: AnyPgColumn) =>
   check(name, sql`${column} ~ ${sql.raw(`'${MAP_ID.source}'`)}`);
-
-/** The eras, as SQL: `'modern', 'classical-ancient', ...`, the older ones alone without the modern one. */
-const ERA_LIST = sql.raw(CATALOGUE_ERAS.map((e) => `'${e}'`).join(", "));
-const OLDER_ERA_LIST = sql.raw(CATALOGUE_ERAS.filter((e) => e !== "modern").map((e) => `'${e}'`).join(", "));
 
 /** The longest a round may take, in milliseconds: one day, as the guess API allows. */
 const MAX_TOOK_MS = 86_400_000;
@@ -62,7 +58,8 @@ export const eraDaily = pgTable(
   },
   (t) => [
     primaryKey({ name: "era_daily_pkey", columns: [t.era, t.number] }),
-    check("era_daily_era_check", sql`${t.era} in (${OLDER_ERA_LIST})`),
+    // the older eras, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
+    check("era_daily_era_check", sql`${t.era} in ('classical-ancient', 'medieval', 'early-modern')`),
     check("era_daily_number_check", sql`${t.number} >= 1`),
     // there is no year 0 (src/game/years.ts)
     check("era_daily_year_check", sql`${t.year} <> 0`),
@@ -93,7 +90,8 @@ export const puzzle = pgTable(
   },
   (t) => [
     check("puzzle_kind_check", sql`${t.kind} in ('daily', 'random')`),
-    check("puzzle_era_check", sql`${t.era} in (${ERA_LIST})`),
+    // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
+    check("puzzle_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern')`),
     // Written as "if this kind, then", so a row of any other kind fails only puzzle_kind_check above. A modern daily
     // names its day in daily_number, an older era's in era_day.
     check(

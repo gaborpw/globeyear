@@ -9,6 +9,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Db } from "../../src/server/db/client";
+import { CATALOGUE_ERAS } from "../../src/server/catalogue-schema";
 import { daily, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
 import { MIGRATIONS, olderMigrations, requireDatabase, testTarget, withDb } from "./helpers";
 
@@ -369,6 +370,8 @@ describe("the older eras", () => {
       expect([modern.era, modern.eraDay]).toEqual(["modern", null]);
       const [old] = await db.insert(puzzle).values({ ...randomPuzzle(p), era: "medieval" }).returning();
       expect(old.era).toBe("medieval");
+      // the check, written out by hand, takes every era the catalogue names
+      for (const era of CATALOGUE_ERAS) await newPuzzle(db, { ...randomPuzzle(p), era });
       await refused(db.insert(puzzle).values({ ...randomPuzzle(p), era: "renaissance" as "medieval" }), CHECK, "puzzle_era_check");
     });
   });
