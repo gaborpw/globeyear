@@ -2,9 +2,9 @@
 import { connection } from "next/server";
 import { namesGet } from "@/server/api";
 
-export async function GET(_request: Request, ctx: RouteContext<"/api/puzzle/[id]/names">): Promise<Response> {
+export async function GET(request: Request, ctx: RouteContext<"/api/puzzle/[id]/names">): Promise<Response> {
   // Answered at request time only, never prerendered or cached (see src/app/api/daily/route.ts).
   await connection();
   const { id } = await ctx.params;
-  return namesGet(id);
+  return namesGet(request, id);
 }

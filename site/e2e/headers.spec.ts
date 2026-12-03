@@ -103,6 +103,15 @@ test.describe("security headers", () => {
     for (const [what, response] of answers) expectSecurityHeaders(response.headers(), what);
   });
 
+  test("the image optimizer is off: /_next/image answers 404 and fetches nothing for the client", async ({ request }) => {
+    const random = await request.post("/api/random", { data: {} });
+    const { puzzleId } = await random.json();
+    for (const target of ["/favicon.ico", `/api/puzzle/${puzzleId}/names`]) {
+      const answer = await request.get(`/_next/image?url=${encodeURIComponent(target)}&w=640&q=75`);
+      expect(answer.status(), target).toBe(404);
+    }
+  });
+
   test("the site's own script, style and data files are served with nosniff", async ({ page }) => {
     const files: Array<{ url: string; nosniff: string | undefined }> = [];
     page.on("response", (r) => {

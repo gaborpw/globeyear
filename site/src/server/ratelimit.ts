@@ -21,6 +21,14 @@ export const GUESS_LIMIT = { max: 30, windowMs: 60_000 };
 /** New puzzles (POST /api/random and GET /api/daily): 60 a minute, per player and per address. */
 export const PUZZLE_LIMIT = { max: 60, windowMs: 60_000 };
 
+/**
+ * A puzzle's map and its names (GET /api/puzzle/{id}/map and /names): 120 a minute each, per address. A round fetches
+ * each once, after the daily or random request that the 60 a minute of PUZZLE_LIMIT already counts, so a client within
+ * that limit asks for at most 60 of each; twice that leaves room for a "Try again" and for players sharing an address,
+ * and is never the limit a player meets first. They need no player, so they are counted by address only.
+ */
+export const PUZZLE_FILE_LIMIT = { max: 120, windowMs: 60_000 };
+
 export type Limiter = {
   /** True when this call is allowed: fewer than `max` calls of `key` so far in its window. Counts the call. */
   limit(key: string, max: number, windowMs: number, now?: number): boolean;

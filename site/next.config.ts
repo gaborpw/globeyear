@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
   },
   // No X-Powered-By header: it only tells a visitor which framework to probe.
   poweredByHeader: false,
+  // The image optimizer off: the site shows no image through next/image, and with it on /_next/image fetches any
+  // address on the site (the API's GET routes among them) for whoever asks. Off, that address answers 404.
+  images: { unoptimized: true },
   // The fixed security headers on every answer, files and the not-found page included. The Content Security Policy
   // holds a nonce made per answer, so src/proxy.ts sends it. Read when the server starts (`next dev`) or when the site
   // is built (`next build`, always production), so Strict-Transport-Security is never sent by `next dev`.
