@@ -4,7 +4,7 @@
 import type { MultiPolygon } from "geojson";
 import { expect, test } from "vitest";
 import type { ClioRow } from "../src/cliopatria.ts";
-import { clioSpans, frameYears, largestOverlap, yearsIn } from "../src/cliopatria-spans.ts";
+import { Painter, clioSpans, frameYears, largestOverlap, yearsIn } from "../src/cliopatria-spans.ts";
 import { rasterise, runsKm2 } from "../src/raster.ts";
 import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
 
@@ -36,6 +36,14 @@ test("a gain smaller than MIN_VISIBLE_KM2 does not", () => {
 test("a 'subject to' relation on a large polity starts a new map, and its end starts another", () => {
   const rows = [P("A", 1, 30, shape(box(0, 0, 10, 10))), P("B", 1, 30, shape(box(20, 0, 10, 10))), SUBJECT("B", "A", 10, 19)];
   expect(brief(clioSpans(rows, 1, 30))).toEqual([[1, 9], [10, 19], [20, 30]]);
+});
+
+test("a ruler from the empires table starts a new map in its first year and after its last, though no row starts or ends then", () => {
+  const rows = [P("A", 1, 30, shape(box(0, 0, 10, 10))), P("B", 1, 30, shape(box(20, 0, 10, 10)))];
+  const realms = [{ composite: "(A Empire)", rulers: [{ polity: "A", from: 12, to: 24 }], ruled: ["B"], note: "n", source: "https://example.org" }];
+  expect(frameYears(rows, 1, 30)).toEqual([1]);
+  expect(frameYears(rows, 1, 30, realms)).toEqual([1, 12, 25]);
+  expect(brief(clioSpans(rows, 1, 30, MIN_VISIBLE_KM2, new Painter(rows, realms)))).toEqual([[1, 11], [12, 24], [25, 30]]);
 });
 
 test("a new name on the same land starts a new map, since names are drawn on the globe", () => {

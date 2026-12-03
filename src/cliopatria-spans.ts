@@ -14,10 +14,15 @@ export type ClioSpan = { startYear: number; endYear: number };
 /** How many years a span holds, in Globeyear's count, which has no year 0. */
 export const yearsIn = (s: ClioSpan): number => s.endYear - s.startYear + 1 - (s.startYear < 0 && s.endYear > 0 ? 1 : 0);
 
-/** The years from `from` to `to` in which any row starts or the year after one ends: the only years the world can change. `from` is always first. */
-export function frameYears(rows: ClioRow[], from: number, to: number): number[] {
+/**
+ * The years from `from` to `to` in which any row starts or the year after one ends, or a ruler period of the empires table starts or the year after it ends:
+ * the only years the world can change. `from` is always first. A period ending in 1 BC changes the world in AD 1.
+ */
+export function frameYears(rows: ClioRow[], from: number, to: number, realms: Realm[] = []): number[] {
   const years = new Set<number>([from]);
+  const after = (y: number) => (y === -1 ? 1 : y + 1);
   for (const r of rows) for (const y of [r.from, r.to + 1]) if (y > from && y <= to && y !== 0) years.add(y);
+  for (const realm of realms) for (const p of realm.rulers) for (const y of [p.from, after(p.to)]) if (y > from && y <= to) years.add(y);
   return [...years].sort((a, b) => a - b);
 }
 
@@ -28,7 +33,7 @@ export class Painter {
   private runs = new Map<ClioRow["geometry"], Int32Array>();
   private keys = new Map<string, number>();
   private rows: ClioRow[];
-  private realms: Realm[];
+  readonly realms: Realm[];
   private byIndex: Map<number, ClioRow>;
   /** `realms` is the empires table: a colony whose ruler changes changes holder, as a renamed polity does. */
   constructor(rows: ClioRow[], realms: Realm[] = []) {
@@ -142,7 +147,7 @@ export function largestOverlap(rows: ClioRow[], years: number[], painter = new P
 export function clioSpans(rows: ClioRow[], from: number, to: number, minKm2 = MIN_VISIBLE_KM2, painter = new Painter(rows)): ClioSpan[] {
   if (from > to) throw new Error(`from ${from} is after to ${to}`);
   if (from === 0 || to === 0) throw new Error("there is no year 0");
-  const frames = frameYears(rows, from, to);
+  const frames = frameYears(rows, from, to, painter.realms);
   const spans: ClioSpan[] = [{ startYear: from, endYear: to }];
   let reference = painter.world(from);
   for (const year of frames.slice(1)) {
