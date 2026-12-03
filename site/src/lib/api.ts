@@ -1,0 +1,89 @@
+// The browser's side of the game API (src/server/api.ts; the README's "The game API"): one function per call the round
+// makes, and the player's local date. Every failure becomes an ApiFailure carrying the API's error code, or null when
+// the server could not be reached or did not answer in the API's shape, so the page only has to tell a retired puzzle
+// from everything else.
+//
+// What goes out: a date in the daily's address, the puzzle's random id in the map's and names' addresses, and the
+// guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as the API requires,
+// with a body even when it has nothing to say (`{}`).
+import type { PlayFile } from "../components/globe/draw";
+import type { Names } from "../components/globe/labels";
+import type { PuzzleView, RoundResult } from "../server/rounds";
+
+export type { PuzzleView, RoundResult };
+
+/** A call that failed: `code` is the API's error code (`puzzle_retired`, `too_many`, ...), or null for no answer. */
+export class ApiFailure extends Error {
+  readonly code: string | null;
+
+  constructor(code: string | null) {
+    super(code ?? "no answer");
+    this.name = "ApiFailure";
+    this.code = code;
+  }
+}
+
+/** The error code of an API error body (`{ error, code, requestId }`), or null for anything else. */
+function codeOf(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    // no-store: every answer is per player and per moment (the API says so too)
+    response = await fetch(path, { ...init, cache: "no-store", credentials: "same-origin" });
+  } catch {
+    throw new ApiFailure(null);
+  }
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // not JSON: a proxy's error page, or a connection cut half-way
+  }
+  if (!response.ok) throw new ApiFailure(codeOf(body));
+  if (typeof body !== "object" || body === null) throw new ApiFailure(null);
+  return body as T;
+}
+
+function post(body: unknown): RequestInit {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+/** GET /api/daily: the day's puzzle for the player's local date, with their result if they have guessed it. */
+export function getDaily(date: string): Promise<PuzzleView> {
+  return call<PuzzleView>(`/api/daily?date=${encodeURIComponent(date)}`);
+}
+
+/** POST /api/random: a new random puzzle. */
+export function newRandom(): Promise<PuzzleView> {
+  return call<PuzzleView>("/api/random", post({}));
+}
+
+/** The puzzle's map and its names, asked for together, so the globe can show both from its first frame. */
+export async function getPuzzleMap(puzzleId: string): Promise<{ map: PlayFile; names: Names }> {
+  const id = encodeURIComponent(puzzleId);
+  const [map, named] = await Promise.all([call<PlayFile>(`/api/puzzle/${id}/map`), call<{ names: Names }>(`/api/puzzle/${id}/names`)]);
+  if (!Array.isArray(named.names)) throw new ApiFailure(null);
+  return { map, names: named.names };
+}
+
+/** POST /api/guess: the stored result. A second guess at the same puzzle answers the first one's result. */
+export function sendGuess(guess: { puzzleId: string; year: number; tookMs: number; localDate: string }): Promise<RoundResult> {
+  return call<RoundResult>("/api/guess", post(guess));
+}
+
+/**
+ * The player's own calendar date, YYYY-MM-DD. Unlike everything in src/game/dates.ts, this reads LOCAL time on purpose
+ * (getFullYear, getMonth, getDate): the daily changes at the player's own midnight, as Wordle's does (design section
+ * 7), and the server takes any date within a day of its own UTC date.
+ */
+export function localDate(now: Date = new Date()): string {
+  const year = String(now.getFullYear()).padStart(4, "0");
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
