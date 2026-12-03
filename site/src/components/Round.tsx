@@ -36,7 +36,8 @@ const RETIRED = "This puzzle was retired.";
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
 
-type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names };
+/** A round once loaded; `day` is the local date a daily was asked for with (the countdown's), null for a random one. */
+type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null };
 type Status = "loading" | "ready" | "retired" | "failed";
 
 const retiredOrNot = (e: unknown): Status => (e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : "failed");
@@ -115,12 +116,15 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     let cancelled = false;
     (async () => {
       try {
-        const puzzle = kind === "daily" ? await getDaily(localDate()) : await newRandom();
+        // the date the daily is picked by: the reveal counts down to the midnight that ends it, even when the map
+        // arrives, or the guess is made, after that midnight
+        const day = kind === "daily" ? localDate() : null;
+        const puzzle = day !== null ? await getDaily(day) : await newRandom();
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
         const middle = Math.round((puzzle.range.min + puzzle.range.max) / 2);
         startedAt.current = performance.now();
-        setRound({ puzzle, map, names });
+        setRound({ puzzle, map, names, day });
         setResult(puzzle.result);
         setJustGuessed(false);
         // a played daily opens on its reveal, which shows the streak
@@ -295,6 +299,7 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
           result={result}
           number={round.puzzle.number}
           puzzleId={round.puzzle.puzzleId}
+          day={round.day}
           streak={stats ? stats.daily.current : null}
           onRandom={playRandom}
           focus={justGuessed}

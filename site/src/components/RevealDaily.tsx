@@ -16,6 +16,8 @@ import styles from "./Reveal.module.css";
 
 type Props = {
   puzzleId: string;
+  /** The player's local date the daily was asked for with (YYYY-MM-DD): the countdown runs to the midnight ending it. */
+  day: string;
   score: number;
   /** The current daily streak, once the stats after this guess are in; null until then. */
   streak: number | null;
@@ -23,10 +25,9 @@ type Props = {
   justGuessed: boolean;
 };
 
-/** "Next puzzle in 5h 12m", counted to the player's own midnight, changing each minute. */
-function NextPuzzle() {
-  const [opened] = useState(() => new Date());
-  const [now, setNow] = useState(opened);
+/** "Next puzzle in 5h 12m", counted to the player's own midnight that ends the daily's date, changing each minute. */
+function NextPuzzle({ day }: { day: string }) {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     let timer = 0;
     // wake at the start of each minute, when the text can change
@@ -38,7 +39,7 @@ function NextPuzzle() {
     timer = window.setTimeout(tick, untilNextMinute(new Date()) + 50);
     return () => window.clearTimeout(timer);
   }, []);
-  return <p className={styles.next}>{nextPuzzleText(now, opened)}</p>;
+  return <p className={styles.next}>{nextPuzzleText(now, day)}</p>;
 }
 
 /** "1 player", "2 players". */
@@ -77,7 +78,7 @@ function TodaySpread({ spread, score }: { spread: Spread; score: number }) {
   );
 }
 
-export function RevealDaily({ puzzleId, score, streak, justGuessed }: Props) {
+export function RevealDaily({ puzzleId, day, score, streak, justGuessed }: Props) {
   const [spread, setSpread] = useState<Spread | null>(null);
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function RevealDaily({ puzzleId, score, streak, justGuessed }: Props) {
   return (
     <>
       {milestone !== null ? <p className={styles.milestone}>New streak: {milestone} days</p> : null}
-      <NextPuzzle />
+      <NextPuzzle day={day} />
       {streak !== null && streak > 0 ? <p className={styles.keep}>Come back tomorrow to keep your {streak}-day streak</p> : null}
       {spread ? <TodaySpread spread={spread} score={score} /> : null}
     </>

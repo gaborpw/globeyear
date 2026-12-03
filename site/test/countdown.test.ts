@@ -19,25 +19,37 @@ describe("untilMidnight", () => {
   });
 });
 
+/** The daily of 2 December 2026, by its local date. */
+const DAY = "2026-12-02";
+
 describe("nextPuzzleText", () => {
-  test("Next puzzle in 5h 12m, counting to the midnight after the round was opened", () => {
-    expect(nextPuzzleText(at(18, 48), at(9, 0))).toBe("Next puzzle in 5h 12m");
-    expect(nextPuzzleText(at(23, 0), at(9, 0))).toBe("Next puzzle in 1h 0m");
+  test("Next puzzle in 5h 12m, counting to the midnight after the daily's own date", () => {
+    expect(nextPuzzleText(at(18, 48), DAY)).toBe("Next puzzle in 5h 12m");
+    expect(nextPuzzleText(at(23, 0), DAY)).toBe("Next puzzle in 1h 0m");
   });
 
   test("under an hour shows the minutes only, and the last minute says so", () => {
-    expect(nextPuzzleText(at(23, 48), at(9, 0))).toBe("Next puzzle in 12m");
-    expect(nextPuzzleText(at(23, 59, 30), at(9, 0))).toBe("Next puzzle in less than a minute");
+    expect(nextPuzzleText(at(23, 48), DAY)).toBe("Next puzzle in 12m");
+    expect(nextPuzzleText(at(23, 59, 30), DAY)).toBe("Next puzzle in less than a minute");
   });
 
   test("once that midnight has passed, the next puzzle is ready", () => {
-    const opened = at(22, 0);
-    expect(nextPuzzleText(new Date(2026, 11, 3, 0, 0, 0), opened)).toBe("The next puzzle is ready. Reload to play it.");
-    expect(nextPuzzleText(new Date(2026, 11, 4, 9, 0), opened)).toBe("The next puzzle is ready. Reload to play it.");
+    expect(nextPuzzleText(new Date(2026, 11, 3, 0, 0, 0), DAY)).toBe("The next puzzle is ready. Reload to play it.");
+    expect(nextPuzzleText(new Date(2026, 11, 4, 9, 0), DAY)).toBe("The next puzzle is ready. Reload to play it.");
+  });
+
+  test("a daily picked on 2 December whose reveal opens after midnight says the next one is ready, not 23h away", () => {
+    // the daily was chosen at 23:59 on the 2nd; the map or the guess finished at 00:01 on the 3rd
+    expect(nextPuzzleText(new Date(2026, 11, 3, 0, 1), DAY)).toBe("The next puzzle is ready. Reload to play it.");
+  });
+
+  test("the month and the year roll over", () => {
+    expect(nextPuzzleText(new Date(2026, 11, 31, 22, 30), "2026-12-31")).toBe("Next puzzle in 1h 30m");
+    expect(nextPuzzleText(new Date(2027, 0, 1, 0, 0), "2026-12-31")).toBe("The next puzzle is ready. Reload to play it.");
   });
 
   test("sentence case and no exclamation marks", () => {
-    for (const text of [nextPuzzleText(at(1, 2), at(1, 0)), nextPuzzleText(at(25, 0), at(1, 0))]) {
+    for (const text of [nextPuzzleText(at(1, 2), DAY), nextPuzzleText(at(25, 0), DAY)]) {
       expect(text).not.toContain("!");
       expect(text[0]).toBe(text[0].toUpperCase());
     }

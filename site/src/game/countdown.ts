@@ -16,13 +16,20 @@ export function untilMidnight(now: Date): { hours: number; minutes: number } {
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
 }
 
+/** The local midnight that ends the local date `day` (YYYY-MM-DD). */
+function midnightEnding(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year, month - 1, date + 1);
+}
+
 /**
- * What the reveal says about the next daily, at `now`, for a round opened at `opened`: "Next puzzle in 5h 12m" up to
- * the midnight after `opened`, and once that has passed, that the next puzzle is ready (the page still shows the old
- * one until it is reloaded).
+ * What the reveal says about the next daily, at `now`, for the daily of the local date `day` (the date the round asked
+ * for it with): "Next puzzle in 5h 12m" up to the midnight that ends `day`, and once that has passed, that the next
+ * puzzle is ready (the page still shows the old one until it is reloaded). Counting from the daily's own date, not
+ * from when the reveal opened, keeps a daily picked before midnight and shown after it from counting to the wrong one.
  */
-export function nextPuzzleText(now: Date, opened: Date): string {
-  if (now.getTime() >= midnightAfter(opened).getTime()) return "The next puzzle is ready. Reload to play it.";
+export function nextPuzzleText(now: Date, day: string): string {
+  if (now.getTime() >= midnightEnding(day).getTime()) return "The next puzzle is ready. Reload to play it.";
   const { hours, minutes } = untilMidnight(now);
   if (hours === 0 && minutes === 0) return "Next puzzle in less than a minute";
   return hours === 0 ? `Next puzzle in ${minutes}m` : `Next puzzle in ${hours}h ${minutes}m`;

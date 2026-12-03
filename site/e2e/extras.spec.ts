@@ -212,6 +212,23 @@ test.describe("Share without a share sheet", () => {
   });
 });
 
+test.describe("the countdown across midnight", () => {
+  test.use(pixel7);
+
+  test("a daily opened just before midnight and guessed just after it says the next puzzle is ready", async ({ page }) => {
+    // the browser's clock, fixed (its timers still run): 23:59:30 on today's date as the daily is picked, then 00:00:30
+    // on the next day as the guess is made and the reveal opens
+    const now = new Date();
+    await page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 30));
+    await openRound(page, "/");
+    await page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 30));
+    await guess(page, "1990");
+    const reveal = page.getByRole("region", { name: "Your result" });
+    await expect(reveal.getByText("The next puzzle is ready. Reload to play it.", { exact: true })).toBeVisible();
+    await expect(reveal.getByText(COUNTDOWN)).toHaveCount(0);
+  });
+});
+
 for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as const) {
   test.describe(`the Stats sheet on ${name}`, () => {
     test.use(device);

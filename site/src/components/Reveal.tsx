@@ -18,6 +18,8 @@ type Props = {
   /** The daily's number, or null for a random round. */
   number: number | null;
   puzzleId: string;
+  /** For a daily, the player's local date it was asked for with (YYYY-MM-DD); null for a random round. */
+  day: string | null;
   /** The current daily streak, once known after this result; null until then, and for a random round. */
   streak: number | null;
   onRandom: () => void;
@@ -30,7 +32,7 @@ function spanOf({ startYear, endYear }: RoundResult["span"]): string {
   return startYear === endYear ? String(startYear) : `${startYear} to ${endYear}`;
 }
 
-export function Reveal({ result, number, puzzleId, streak, onRandom, focus }: Props) {
+export function Reveal({ result, number, puzzleId, day, streak, onRandom, focus }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
 
@@ -66,7 +68,7 @@ export function Reveal({ result, number, puzzleId, streak, onRandom, focus }: Pr
           </ul>
         ) : null}
         <p className={styles.hint}>Tap a country to see its name.</p>
-        {number !== null ? <RevealDaily puzzleId={puzzleId} score={result.score} streak={streak} justGuessed={focus} /> : null}
+        {number !== null && day !== null ? <RevealDaily puzzleId={puzzleId} day={day} score={result.score} streak={streak} justGuessed={focus} /> : null}
         <div className={styles.actions}>
           <ShareButton label="Share" text={share} className={primary === "share" ? styles.primary : styles.secondary} />
           <button type="button" className={primary === "random" ? styles.primary : styles.secondary} onClick={onRandom}>
