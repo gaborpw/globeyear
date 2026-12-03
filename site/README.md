@@ -67,6 +67,14 @@ The globe is drawn on a canvas by `src/components/Globe.tsx`, ported from the te
 `src/components/globe/draw.ts`, the names in `labels.ts`, tapping in `pick.ts`, and the view and dragging in `view.ts`.
 The two palettes are in `src/game/palette.ts`; the one the player picks is kept in `localStorage` (`gy_palette`).
 
+The globe zooms from 1x to 4x by the wheel, a pinch, its own + and − buttons, and the + (or =) and − keys. A button or
+key press is one step of the square root of 2 (1x to 4x in four presses), worked out in `src/components/globe/zoom.ts`
+and handed to d3-zoom as a 200 ms transition, so every way of zooming shares one zoom and its limits; + is disabled at
+4x and − at 1x. The keys work wherever the focus is, except in a text box, slider, menu or dialog.
+`<Globe controls={false}>` leaves out the buttons and the keys. The page places the buttons with the CSS variable
+`--globe-zoom-inset` (bottom right without it). The canvas carries the current zoom as `data-zoom`, for the browser
+tests.
+
 `/dev/globe` shows the globe on its own, on the newest map, with a palette switch: a development page, for building
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
 the browser tests set for the server they start. A deployed site must never set it; without it every address under
@@ -80,12 +88,14 @@ starts it over another point.
 browser (`src/lib/api.ts`), and the year, the span and the clues arrive only in the guess's answer. One layout serves
 phone and desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and
 Guess), and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the
-bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. A daily already played opens on
-its reveal. How to play (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`)
-opens from the header: the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar for
-each number of squares, with random rounds on a line of their own. It is fetched when it opens and after each guess, and
-it says the progress is kept on this browser: the player is the cookie's. What the number box takes is checked by
-`parseYear` (`src/game/yearInput.ts`) before anything is sent; Share copies `shareText` (`src/game/share.ts`).
+bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. The globe's zoom buttons sit
+where the reveal never goes: at the top right under the header's tools on a tall screen (the panel stops short of
+them), at the bottom left of the globe's area on a wide one. A daily already played opens on its reveal. How to play
+(`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`) opens from the header:
+the daily's games played, average, current and best streak (`src/game/streak.ts`) and a bar for each number of squares,
+with random rounds on a line of their own. It is fetched when it opens and after each guess, and it says the progress
+is kept on this browser: the player is the cookie's. What the number box takes is checked by `parseYear`
+(`src/game/yearInput.ts`) before anything is sent; Share copies `shareText` (`src/game/share.ts`).
 
 ## Security headers and the fixed pages
 
@@ -148,10 +158,13 @@ and only once the new files are checked, so a failed run leaves the old data in 
   `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
   environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local
   one from `docker-compose.yml`, so start it first. Then they start the production build on port 3100 (or the port in
-  `E2E_PORT`), with the development pages on. A server already running on that port is reused instead; if it was
-  started without `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it. `e2e/headers.spec.ts` also
-  starts a second production server of its own, on a free port and without the development pages, to check that
-  `/dev/globe` answers 404 there.
+  `E2E_PORT`), with the development pages on. `E2E_PORT=3110 npm run test:e2e` uses another port, so two checkouts can
+  run them at once. A server already running on that port is reused instead; if it was started without
+  `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it. `e2e/headers.spec.ts` also starts a second
+  production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
+  404 there. Each test sends a client address of its own in `X-Forwarded-For` (`e2e/fixtures.ts`, which every spec
+  takes `test` and `expect` from), so the per-address rate limits count each test on its own, as they would each
+  player.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).
 

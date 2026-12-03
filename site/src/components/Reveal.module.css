@@ -7,7 +7,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  max-height: min(62%, 30rem);
+  /* on a short screen it also stops below the globe's zoom buttons at the top right (--zoom-clear, Round.module.css) */
+  max-height: min(62%, 30rem, calc(100% - var(--zoom-clear, 0px)));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left));
