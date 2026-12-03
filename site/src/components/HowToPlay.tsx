@@ -57,6 +57,25 @@ export function useSeenHowToPlay(): [boolean, () => void] {
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * A sheet's onKeyDown: keeps Tab and Shift+Tab inside the dialog, going round from its last control to its first and
+ * back. The Stats sheet (Stats.tsx) uses it too.
+ */
+export function keepTabInside(event: KeyboardEvent<HTMLDialogElement>): void {
+  if (event.key !== "Tab") return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  if (items.length === 0) return;
+  const first = items[0], last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !event.currentTarget.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !event.currentTarget.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -70,25 +89,10 @@ export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => voi
   // a click whose target is the dialog itself landed on its backdrop: the sheet inside fills the dialog's box
   const onClick = (event: MouseEvent<HTMLDialogElement>) => { if (event.target === event.currentTarget) onClose(); };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    if (items.length === 0) return;
-    const first = items[0], last = items[items.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || !event.currentTarget.contains(active))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (active === last || !event.currentTarget.contains(active))) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   return (
     // Escape is the browser's own: it fires cancel, then closes the dialog, which fires close a moment later. Both
     // count as closing it, so the sheet is marked seen as soon as Escape is pressed.
-    <dialog ref={ref} className={styles.dialog} aria-labelledby="howto-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={onKeyDown}>
+    <dialog ref={ref} className={styles.dialog} aria-labelledby="howto-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
       <div className={styles.sheet}>
         <h2 id="howto-title" className={styles.title}>How to play</h2>
         <p>The globe shows the world&rsquo;s borders as they were in one year. Turn it, zoom in, and read the names.</p>
