@@ -98,7 +98,7 @@ The game takes no position on disputed territory. It follows its source, and the
 ## Atoms
 
 - Run `node scripts/list-atoms.ts` to list every atom id with its name, parent, region and area. It needs the sources (`npm run fetch`). Add a word to keep only the lines that contain it: `node scripts/list-atoms.ts DEU`.
-- Every atom must be held by exactly one polity on every 31 December from 1945 (from 1880 once the earlier rows are in). The eleven ids in `data/unclaimed.json` (Antarctica and ten small or contested units) are never claimed. Before 1945, land listed there as "no state recorded" for given dates is unclaimed on those dates only.
+- Every atom must be held by exactly one polity on every 31 December from 1945, and from 1880 in a region whose earlier rows are complete (the change that completes them moves that region's gate to 1880). The eleven ids in `data/unclaimed.json` (Antarctica and ten small or contested units) are never claimed. Before 1945, land listed there as "no state recorded" for given dates is unclaimed on those dates only.
 - Tiny islands and dependencies get rows too, because they are atoms. A dependency that never changed hands is one floor row.
 - To split a country into provinces, add its code to `data/split-countries.json` with a one-line reason that states no date and no holder. If a listed split turns out to be unnecessary, leave it.
 - An atom that combines parts with different histories follows its LARGER part by area. The smaller part's different holder and dates go in `note` as an approximation. Check the areas on a page you open, or with the lister, before choosing.
