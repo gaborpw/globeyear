@@ -10,21 +10,24 @@
 //
 // Rate limits (src/server/ratelimit.ts), per player and per address:
 // - guesses (POST /api/guess): 30 a minute;
-// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily and GET /api/stats together. A daily request
-//   makes a daily puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random
-//   does, and so does a stats request.
+// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/stats and GET /api/puzzle/{id}/spread
+//   together. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
+//   player row, as /api/random does, and so does a stats or spread request.
 // The map and names of a puzzle make nothing and need no player, so they are not limited here.
 import "server-only";
 import { z } from "zod";
 import { isLocalDate } from "../game/dates";
 import type { CookieJar } from "./player";
 import { getOrCreatePlayer } from "./player";
+import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
 import { GUESS_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
-import { dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import { PUZZLE_ID, dayNumber, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
+import { getSpread } from "./spread";
+import { spreadKey } from "./spread-count";
 import { getStats } from "./stats";
 
 /** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
@@ -39,11 +42,14 @@ function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string)
   if (!allowed) throw new ApiError("too_many");
 }
 
-/** The player making this request (made if new, the cookie set either way), then counted against `bucket`. */
-async function player(deps: ApiDeps, bucket: Bucket): Promise<string> {
-  const { id } = await getOrCreatePlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies });
-  count(deps, bucket, "player", id);
-  return id;
+/**
+ * The player making this request (made if new, the cookie set either way), then counted against `bucket`. `isNew` is
+ * true when the browser sent no cookie that reads back to a player.
+ */
+async function player(deps: ApiDeps, bucket: Bucket): Promise<{ id: string; isNew: boolean }> {
+  const found = await getOrCreatePlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies });
+  count(deps, bucket, "player", found.id);
+  return found;
 }
 
 /**
@@ -69,7 +75,7 @@ export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Re
   try {
     count(deps, "puzzle", "ip", clientIp(request.headers));
     const date = localDateOf(request, deps);
-    const me = await player(deps, "puzzle");
+    const { id: me } = await player(deps, "puzzle");
     return json(await getDaily(me, date, deps));
   } catch (e) {
     return answerError(e, "GET /api/daily");
@@ -85,10 +91,27 @@ export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Re
   try {
     count(deps, "puzzle", "ip", clientIp(request.headers));
     const date = localDateOf(request, deps);
-    const me = await player(deps, "puzzle");
+    const { id: me } = await player(deps, "puzzle");
     return json(await getStats(me, date, deps));
   } catch (e) {
     return answerError(e, "GET /api/stats");
+  }
+}
+
+/**
+ * GET /api/puzzle/{id}/spread: how everyone scored on this daily and the share of them this player beat
+ * (src/server/spread.ts). Only for the cookie's player, once their own result is stored: before that, and for a
+ * random puzzle, not_found. Counted with the new puzzles and the stats, since it too may make a player row.
+ */
+export async function spreadGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    // checked before a player is made, as a bad date is for the stats
+    if (!PUZZLE_ID.test(puzzleId)) throw new ApiError("not_found");
+    const { id: me } = await player(deps, "puzzle");
+    return json(await getSpread(me, puzzleId, deps));
+  } catch (e) {
+    return answerError(e, "GET /api/puzzle/[id]/spread");
   }
 }
 
@@ -102,7 +125,7 @@ export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<
     if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length > 0) {
       throw new ApiError("bad_request");
     }
-    const me = await player(deps, "puzzle");
+    const { id: me } = await player(deps, "puzzle");
     return json(await newRandom(me, deps));
   } catch (e) {
     return answerError(e, "POST /api/random");
@@ -132,14 +155,20 @@ export async function namesGet(puzzleId: string, deps: ApiDeps = {}): Promise<Re
   }
 }
 
-/** POST /api/guess `{ puzzleId, year, tookMs, localDate }`: the stored result of this player's guess, a RoundResult. */
+/**
+ * POST /api/guess `{ puzzleId, year, tookMs, localDate }`: the stored result of this player's guess, a RoundResult.
+ * Only a guess whose browser sent its player cookie back may count in today's spread, under its address's key
+ * (src/server/spread-count.ts); every guess is stored and scored the same.
+ */
 export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     checkPost(request);
-    count(deps, "guess", "ip", clientIp(request.headers));
+    const address = clientIp(request.headers);
+    count(deps, "guess", "ip", address);
     const input = parseGuess(parseJson(await readBody(request)), deps);
     const me = await player(deps, "guess");
-    return json(await guess(me, input.puzzleId, input.year, input.tookMs, input.localDate, deps));
+    const key = me.isNew ? null : spreadKey(input.puzzleId, address, deps.secret ?? playerSecret());
+    return json(await guess(me.id, input.puzzleId, input.year, input.tookMs, input.localDate, deps, key));
   } catch (e) {
     return answerError(e, "POST /api/guess");
   }

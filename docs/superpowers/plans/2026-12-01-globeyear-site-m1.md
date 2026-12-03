@@ -292,16 +292,16 @@ POST /api/guess  { puzzleId: uuid, year: integer, tookMs: integer 0..86400000, l
 - Consumes: the API of Task 7, `<Globe>`, `squares`.
 - Produces: `parseYear(text: string, range: { min: number; max: number }): { ok: true; year: number } | { ok: false; message: string }`; `shareText(r: { number: number | null; distance: number; score: number }, url: string): string`; `localDate(now?: Date): string` (the browser's own calendar date, `YYYY-MM-DD`).
 
-- Share text, exactly (a call: the row of squares):
+- Share text, exactly (a call: the row of squares; the emoji after the score is Task 10b's score band):
 
 ```
 Globeyear #12
 Off by 4 years
-🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100
+🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯
 https://<site>
 ```
 
-  Distance 0 reads `Exact`; distance 1 reads `Off by 1 year`; a random round's first line is `Globeyear, random year`.
+  Distance 0 reads `Exact`; distance 1 reads `Off by 1 year`; a random round's first line is `Globeyear, random year`. The third line ends with 👑 for 100, 🏆 for 90 to 99, 🎯 for 75 to 89, and nothing below 75.
 
 - Messages from `parseYear`: empty is `Enter a year`; not a whole number is `Enter a whole year, like 1975`; out of range is `Pick a year from <min> to <max>`.
 
@@ -327,6 +327,22 @@ https://<site>
 - [ ] **Step 3: Implement,** and add a Stats sheet (streak, best, played, average, a bar per bucket) with the line "Your progress is kept on this browser."
 - [ ] **Step 4: Run `npm run check`.** Expected: PASS.
 - [ ] **Step 5: Commit** (`feat: personal stats and streak`).
+
+### Task 10b: Stats extras and sharing
+
+Peter chose this on 2 December 2026, after research into how MapTap, Worldle, Krillion, WhenTaken and Wordle show scores and streaks.
+
+**Files:**
+- Create: `src/game/milestones.ts`, `src/game/countdown.ts`, `src/game/calendar.ts`, `src/server/spread.ts`, `src/app/api/puzzle/[id]/spread/route.ts`, `src/lib/share.ts`, `src/components/RevealDaily.tsx`, `src/components/ShareButton.tsx`, `src/components/Calendar.tsx`, `src/components/Calendar.module.css`, `test/milestones.test.ts`, `test/countdown.test.ts`, `test/calendar.test.ts`, `test/db/spread.db.test.ts`, `e2e/extras.spec.ts`
+- Modify: `src/game/share.ts`, `src/server/stats.ts`, `src/server/api.ts`, `src/lib/api.ts`, `src/components/Reveal.tsx`, `src/components/Stats.tsx`, `src/components/Round.tsx`, their CSS, `src/server/security-headers.ts` (a comment only), and the tests that pin the old shapes
+
+**What it built:**
+- **Countdown and the streak rule.** After a daily the reveal says "Next puzzle in 5h 12m", counted to the player's own midnight and updated each minute (`nextPuzzleText` in `countdown.ts`), and on a streak "Come back tomorrow to keep your 5-day streak". The Stats sheet says "Play the daily before your midnight to keep your streak. Random rounds don't count."
+- **Today's spread.** `GET /api/puzzle/{id}/spread` answers `{ players, average, buckets: number[11], beaten }`, only to a player with a stored result for that daily (anything else, a random puzzle included, is `not_found`), from one aggregate query grouped by squares, `private, no-store`, counted in the "puzzle" rate limit with stats. `beaten` is the share of the other results with a strictly lower score, rounded down. Under five results only `players` is given: `beaten` and `average` are null and the buckets zero, so no one's score can be read back. The reveal shows "You scored higher than 64% of today's players" (or "Not enough players yet today"), with "Today's average" and eleven small bars behind a "How everyone did" toggle, so the panel keeps its height on a phone.
+- **Best score and a calendar.** `GET /api/stats` adds `daily.bestScore` (the best daily score; `daily.best` was already the best streak) and `daily.days: [{ date, score, distance }]` by the result's stored local date. The Stats sheet shows "Best score" with the other numbers, and a month calendar: each day played shows its score on a shade by squares and is labelled for screen readers ("3 December: 86, off by 6 years"); arrow buttons move between months, back to the first month played.
+- **Streak milestones.** Badges at 5, 14, 30 and 100 days of best streak in the Stats sheet, earned ones in ink, the rest faded, the next with "N days to go" (counted from the current streak); the reveal says "New streak: 14 days" when a daily guess makes the current streak equal one.
+- **Score-band emoji** at the end of the share text's third line (Task 9's example above).
+- **Sharing.** Share and a new Share stats (`statsShareText`: "Globeyear stats", "Streak 5 🔥 (best 12)", "Played 30 · average 78", the address) use `navigator.share({ text })` where there is one, and copy, saying "Copied", where it is missing or fails for anything but the player closing the sheet. `web-share` was never turned off in `Permissions-Policy`; a test now pins that.
 
 ### Task 11: Hardening and the fixed pages
 

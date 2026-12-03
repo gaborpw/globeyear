@@ -271,7 +271,8 @@ test.describe("a round on a phone", () => {
       expect(copied).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, origin));
       const lines = copied.split("\n");
       expect(lines[0]).toBe(`Globeyear #${view.number}`);
-      expect(lines[2]).toMatch(new RegExp(`^[🟫⬜]{10} ${result.score}/100$`, "u"));
+      // the score-band emoji (Task 10b) follows the score from 75 up
+      expect(lines[2]).toMatch(new RegExp(`^[🟫⬜]{10} ${result.score}/100( (👑|🏆|🎯))?$`, "u"));
       expect(lines[3]).toBe(origin);
       expect(yearsIn(copied, result.span.startYear, result.span.endYear)).toEqual([]);
     });

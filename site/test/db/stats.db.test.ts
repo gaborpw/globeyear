@@ -39,9 +39,9 @@ const SECRET = "test-secret-for-the-stats-db-tests!!!!!!";
 const SITE = "http://localhost:3000";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** A new player's stats: nothing played, so no average. */
+/** A new player's stats: nothing played, so no average, no best score and no days. */
 const NOTHING: Stats = {
-  daily: { played: 0, current: 0, best: 0, average: null, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  daily: { played: 0, current: 0, best: 0, average: null, bestScore: null, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], days: [] },
   random: { played: 0, average: null },
 };
 
@@ -54,8 +54,14 @@ async function newPlayer(db: Db): Promise<string> {
   return row.id;
 }
 
-/** Stores `who`'s result on daily day `n`, making the day's schedule row and puzzle first when they are not there. */
-async function playDaily(db: Db, who: string, n: number, score: number): Promise<void> {
+/** Day `n`'s date: the epoch, 1 January 2027, is day 1 (n up to 31). */
+const dateOf = (n: number) => `2027-01-${String(n).padStart(2, "0")}`;
+
+/**
+ * Stores `who`'s result on daily day `n`, making the day's schedule row and puzzle first when they are not there. The
+ * result's local date is the day's own date, as a player playing on that day would store it.
+ */
+async function playDaily(db: Db, who: string, n: number, score: number, distance = 0): Promise<void> {
   await db.insert(daily).values({ number: n, mapId: M1, year: 1950, viewLon: 10.5, viewLat: 20.25 }).onConflictDoNothing();
   await db
     .insert(puzzle)
@@ -65,7 +71,7 @@ async function playDaily(db: Db, who: string, n: number, score: number): Promise
     .select({ id: puzzle.id })
     .from(puzzle)
     .where(and(eq(puzzle.kind, "daily"), eq(puzzle.dailyNumber, n)));
-  await db.insert(result).values({ playerId: who, puzzleId: day.id, guessYear: 1950, distance: 0, score, localDate: TODAY, tookMs: 1000 });
+  await db.insert(result).values({ playerId: who, puzzleId: day.id, guessYear: 1950, distance, score, localDate: dateOf(n), tookMs: 1000 });
 }
 
 /** Stores `who`'s result on a new random puzzle made for `owner` (by default `who`), and returns the puzzle's id. */
@@ -112,11 +118,27 @@ describe("getStats", () => {
       await db.insert(result).values({ playerId: b, puzzleId: owned, guessYear: 1950, distance: 0, score: 20, localDate: TODAY, tookMs: 1000 });
 
       expect(await getStats(b, TODAY, deps(db))).toEqual({
-        daily: { played: 1, current: 1, best: 1, average: 50, buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] },
+        daily: {
+          played: 1,
+          current: 1,
+          best: 1,
+          average: 50,
+          bestScore: 50,
+          buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+          days: [{ date: "2027-01-10", score: 50, distance: 0 }],
+        },
         random: { played: 1, average: 20 },
       });
       expect(await getStats(a, TODAY, deps(db))).toEqual({
-        daily: { played: 10, current: 10, best: 10, average: 90, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0] },
+        daily: {
+          played: 10,
+          current: 10,
+          best: 10,
+          average: 90,
+          bestScore: 90,
+          buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0],
+          days: Array.from({ length: 10 }, (_, i) => ({ date: dateOf(i + 1), score: 90, distance: 0 })),
+        },
         random: { played: 2, average: 75 },
       });
     });
@@ -133,6 +155,35 @@ describe("getStats", () => {
       expect(stats.daily.buckets).toHaveLength(11);
       expect(sum(stats.daily.buckets)).toBe(stats.daily.played);
       expect(stats.daily.played).toBe(scores.length);
+    });
+  });
+
+  test("the best score and the days played are this player's own dailies only, by their stored local date", async () => {
+    await withDb(async (db) => {
+      const [a, b] = [await newPlayer(db), await newPlayer(db)];
+      for (const [n, score, distance] of [[3, 100, 0], [4, 98, 1], [8, 61, 18]]) await playDaily(db, a, n, score, distance);
+      for (const [n, score, distance] of [[8, 86, 6], [9, 70, 12], [2, 93, 3]]) await playDaily(db, b, n, score, distance);
+      // a random round of B's scores higher than any of B's dailies, and is not a day of the calendar
+      await playRandom(db, b, 100);
+      // a result stored with another local date than the day's (a player who changed time zone) keeps its own date
+      const [late] = await db.select({ id: puzzle.id }).from(puzzle).where(and(eq(puzzle.kind, "daily"), eq(puzzle.dailyNumber, 9)));
+      await db.insert(result).values({ playerId: a, puzzleId: late.id, guessYear: 1950, distance: 2, score: 95, localDate: "2027-01-08", tookMs: 1000 });
+
+      const mine = (await getStats(b, TODAY, deps(db))).daily;
+      expect(mine.bestScore).toBe(93);
+      expect(mine.days).toEqual([
+        { date: "2027-01-02", score: 93, distance: 3 },
+        { date: "2027-01-08", score: 86, distance: 6 },
+        { date: "2027-01-09", score: 70, distance: 12 },
+      ]);
+      const theirs = (await getStats(a, TODAY, deps(db))).daily;
+      expect(theirs.bestScore).toBe(100);
+      expect(theirs.days).toEqual([
+        { date: "2027-01-03", score: 100, distance: 0 },
+        { date: "2027-01-04", score: 98, distance: 1 },
+        { date: "2027-01-08", score: 61, distance: 18 },
+        { date: "2027-01-08", score: 95, distance: 2 },
+      ]);
     });
   });
 
@@ -159,11 +210,27 @@ describe("getStats", () => {
 
       expect(await getStats(onlyRandom, TODAY, deps(db))).toEqual({ daily: NOTHING.daily, random: { played: 3, average: 60 } });
       expect(await getStats(onlyDaily, TODAY, deps(db))).toEqual({
-        daily: { played: 2, current: 2, best: 2, average: 40, buckets: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0] },
+        daily: {
+          played: 2,
+          current: 2,
+          best: 2,
+          average: 40,
+          bestScore: 40,
+          buckets: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
+          days: [9, 10].map((n) => ({ date: dateOf(n), score: 40, distance: 0 })),
+        },
         random: NOTHING.random,
       });
       expect(await getStats(both, TODAY, deps(db))).toEqual({
-        daily: { played: 1, current: 1, best: 1, average: 100, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] },
+        daily: {
+          played: 1,
+          current: 1,
+          best: 1,
+          average: 100,
+          bestScore: 100,
+          buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          days: [{ date: "2027-01-10", score: 100, distance: 0 }],
+        },
         random: { played: 2, average: 20 },
       });
     });
@@ -215,7 +282,15 @@ describe("getStats", () => {
       const buckets = Array(11).fill(0);
       buckets[Math.round(scored.score / 10)] = 1;
       expect(await getStats(me, TODAY, deps(db))).toEqual({
-        daily: { played: 1, current: 1, best: 1, average: scored.score, buckets },
+        daily: {
+          played: 1,
+          current: 1,
+          best: 1,
+          average: scored.score,
+          bestScore: scored.score,
+          buckets,
+          days: [{ date: TODAY, score: scored.score, distance: scored.distance }],
+        },
         random: { played: 1, average: other.score },
       });
     });
@@ -313,7 +388,8 @@ describe("GET /api/stats", () => {
       const text = await (await as(me, stats(me))).text();
       const body = JSON.parse(text);
       expect(Object.keys(body).sort()).toEqual(["daily", "random"]);
-      expect(Object.keys(body.daily).sort()).toEqual(["average", "best", "buckets", "current", "played"]);
+      expect(Object.keys(body.daily).sort()).toEqual(["average", "best", "bestScore", "buckets", "current", "days", "played"]);
+      expect(Object.keys(body.daily.days[0]).sort()).toEqual(["date", "distance", "score"]);
       expect(Object.keys(body.random).sort()).toEqual(["average", "played"]);
       expect(text).not.toMatch(MAP_ID_ANYWHERE);
       expect(text).not.toMatch(ANSWER_WORDS);
