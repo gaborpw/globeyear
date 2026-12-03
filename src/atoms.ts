@@ -12,6 +12,13 @@ const CLEAN_ISO = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
 /** What an atom id looks like: one shared definition for the builder's output and anything that checks it. */
 export const WHOLE_ATOM_ID = /^A0:[A-Z0-9]{3}$/;
 export const PROVINCE_ATOM_ID = /^A1:[A-Z0-9]{3}:[A-Za-z0-9-]+$/;
+/** A piece cut from a whole-country or province atom (data/cuts.geojson): the atom's id, `~`, and the piece's lowercase slug. */
+export const CUT_ATOM_ID = /^(A0:[A-Z0-9]{3}|A1:[A-Z0-9]{3}:[A-Za-z0-9-]+)~[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** True for any atom id: a whole country, a province, or a piece cut from either. */
+export function isAtomId(s: string): boolean {
+  return WHOLE_ATOM_ID.test(s) || PROVINCE_ATOM_ID.test(s) || CUT_ATOM_ID.test(s);
+}
 
 type Props = Record<string, unknown>;
 

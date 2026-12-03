@@ -1,7 +1,7 @@
 // Loader for data/periods.csv: which polity held which atoms from when to when, each row with a cited source.
 // Parses RFC 4180 CSV with our own small parser and checks every row, so a bad row fails the build with its line number.
 import { z } from "zod";
-import { PROVINCE_ATOM_ID, WHOLE_ATOM_ID } from "./atoms.ts";
+import { isAtomId } from "./atoms.ts";
 import { EARLIEST_YEAR } from "./years.ts";
 
 /** No row starts before this day: the table reaches back to 1 January of EARLIEST_YEAR at most. */
@@ -100,7 +100,8 @@ export function isRealDate(s: string): boolean {
 
 const BANNED_HOSTS = ["wikipedia.org", "wikidata.org", "wikimedia.org"];
 
-function isCitableUrl(s: string): boolean {
+/** True for an https page that may be cited: not Wikipedia, Wikidata or Wikimedia. */
+export function isCitableUrl(s: string): boolean {
   // Strict shape first: new URL() alone would accept "https:foo" and strings with spaces.
   if (!/^https:\/\/[^\s]+$/.test(s)) return false;
   let u: URL;
@@ -111,8 +112,7 @@ function isCitableUrl(s: string): boolean {
   return !BANNED_HOSTS.some((b) => host === b || host.endsWith("." + b));
 }
 
-// The atom id patterns have one home, src/atoms.ts, which builds the ids.
-const isAtomId = (s: string) => WHOLE_ATOM_ID.test(s) || PROVINCE_ATOM_ID.test(s);
+// The atom id patterns have one home, src/atoms.ts, which builds the ids (isAtomId).
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const rowSchema = z
