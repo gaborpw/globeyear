@@ -3,7 +3,7 @@ import type { Feature, FeatureCollection } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { describe, expect, test } from "vitest";
-import { LAT_STEP, LON_STEP, encode, faults, offLattice, repaired, repairedIn, ringFaults, snap } from "../src/lattice.ts";
+import { LAT_STEP, LON_STEP, encode, faults, offLattice, repaired, repairedIn, ringFaults, snap, withoutFlatRings } from "../src/lattice.ts";
 import type { RingFault } from "../src/lattice.ts";
 
 // Lattice points are written to three decimals: lon = -179.982 + i * 0.036, lat = -89.991 + j * 0.018 (half a step in from the edge, so none is ever at 0, 90 or 180).
@@ -221,6 +221,25 @@ describe("repaired", () => {
     expect(offLattice(out)).toBe(0);
     expect(faults(out)).toEqual([]);
   });
+});
+
+test("a ring whose points all lie on one line is dropped, with its polygon when it is the outer ring and its feature when nothing is left; a bow tie of zero signed area is kept", () => {
+  const x = (i: number) => -179.982 + i * LON_STEP, y = (j: number) => -89.991 + j * LAT_STEP;
+  const r = (...pts: Array<[number, number]>) => [...pts, pts[0]].map(([i, j]) => [Number(x(i).toFixed(3)), Number(y(j).toFixed(3))]);
+  const box = r([0, 0], [0, 10], [10, 10], [10, 0]);
+  const line = r([2, 2], [4, 4], [6, 6], [4, 4]);
+  const bowTie = r([20, 0], [30, 10], [30, 0], [20, 10]);
+  const input = {
+    type: "FeatureCollection" as const,
+    features: [
+      { type: "Feature" as const, properties: { n: 0 }, geometry: { type: "MultiPolygon" as const, coordinates: [[box, line], [line], [bowTie]] } },
+      { type: "Feature" as const, properties: { n: 1 }, geometry: { type: "Polygon" as const, coordinates: [line] } },
+    ],
+  };
+  const out = withoutFlatRings(input);
+  expect(out.features[0].geometry).toEqual({ type: "MultiPolygon", coordinates: [[box], [bowTie]] });
+  // A feature with nothing left is dropped, as reshape drops one.
+  expect(out.features.map(f => f.properties)).toEqual([{ n: 0 }]);
 });
 
 describe("encode", () => {

@@ -1,0 +1,654 @@
+{
+ "type": "FeatureCollection",
+ "name": "cliopatria-mini",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 1230000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "",
+    "MemberOf": "(Alpha League)",
+    "Type": "POLITY",
+    "Name": "Alpha",
+    "FromYear": -500,
+    "ToYear": -101
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       0,
+       10
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 1350000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "",
+    "MemberOf": "(Alpha League)",
+    "Type": "POLITY",
+    "Name": "Alpha",
+    "FromYear": -100,
+    "ToYear": 0
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       0,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       11,
+       10
+      ],
+      [
+       0,
+       10
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 1350000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "",
+    "MemberOf": "",
+    "Type": "POLITY",
+    "Name": "Alpha",
+    "FromYear": 1,
+    "ToYear": 50
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       0,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       11,
+       10
+      ],
+      [
+       0,
+       10
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 2400000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "",
+    "MemberOf": "(Alpha League)",
+    "Type": "POLITY",
+    "Name": "Beta",
+    "FromYear": -300,
+    "ToYear": 200
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        20,
+        0
+       ],
+       [
+        30,
+        0
+       ],
+       [
+        30,
+        10
+       ],
+       [
+        20,
+        10
+       ],
+       [
+        20,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        40,
+        0
+       ],
+       [
+        50,
+        0
+       ],
+       [
+        50,
+        10
+       ],
+       [
+        40,
+        10
+       ],
+       [
+        40,
+        0
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 49000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "",
+    "MemberOf": "",
+    "Type": "POLITY",
+    "Name": "Gamma",
+    "FromYear": -300,
+    "ToYear": 200
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       22,
+       2
+      ],
+      [
+       24,
+       2
+      ],
+      [
+       24,
+       4
+      ],
+      [
+       22,
+       4
+      ],
+      [
+       22,
+       2
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 3600000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "Alpha;Beta",
+    "MemberOf": "",
+    "Type": "POLITY",
+    "Name": "(Alpha League)",
+    "FromYear": -500,
+    "ToYear": 0
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        0,
+        0
+       ],
+       [
+        11,
+        0
+       ],
+       [
+        11,
+        10
+       ],
+       [
+        0,
+        10
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        20,
+        0
+       ],
+       [
+        30,
+        0
+       ],
+       [
+        30,
+        10
+       ],
+       [
+        20,
+        10
+       ],
+       [
+        20,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        40,
+        0
+       ],
+       [
+        50,
+        0
+       ],
+       [
+        50,
+        10
+       ],
+       [
+        40,
+        10
+       ],
+       [
+        40,
+        0
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 3700000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "Beta;Alpha",
+    "MemberOf": "",
+    "Type": "RELATION",
+    "Name": "(Beta subject to Alpha)",
+    "FromYear": -100,
+    "ToYear": 0
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        0,
+        0
+       ],
+       [
+        11,
+        0
+       ],
+       [
+        11,
+        10
+       ],
+       [
+        0,
+        10
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        20,
+        0
+       ],
+       [
+        30,
+        0
+       ],
+       [
+        30,
+        10
+       ],
+       [
+        20,
+        10
+       ],
+       [
+        20,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        40,
+        0
+       ],
+       [
+        50,
+        0
+       ],
+       [
+        50,
+        10
+       ],
+       [
+        40,
+        10
+       ],
+       [
+        40,
+        0
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 2400000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "Gamma;Beta",
+    "MemberOf": "",
+    "Type": "RELATION",
+    "Name": "(Gamma nominally subject to Beta)",
+    "FromYear": -300,
+    "ToYear": 200
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        20,
+        0
+       ],
+       [
+        30,
+        0
+       ],
+       [
+        30,
+        10
+       ],
+       [
+        20,
+        10
+       ],
+       [
+        20,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        40,
+        0
+       ],
+       [
+        50,
+        0
+       ],
+       [
+        50,
+        10
+       ],
+       [
+        40,
+        10
+       ],
+       [
+        40,
+        0
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 3700000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "Alpha;Beta",
+    "MemberOf": "",
+    "Type": "RELATION",
+    "Name": "(Alliance between Alpha and Beta)",
+    "FromYear": 1,
+    "ToYear": 50
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        0,
+        0
+       ],
+       [
+        11,
+        0
+       ],
+       [
+        11,
+        10
+       ],
+       [
+        0,
+        10
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        20,
+        0
+       ],
+       [
+        30,
+        0
+       ],
+       [
+        30,
+        10
+       ],
+       [
+        20,
+        10
+       ],
+       [
+        20,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        40,
+        0
+       ],
+       [
+        50,
+        0
+       ],
+       [
+        50,
+        10
+       ],
+       [
+        40,
+        10
+       ],
+       [
+        40,
+        0
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "Area": 3700000,
+    "Wikipedia": "",
+    "Wikidata": "",
+    "SeshatID": "",
+    "Components": "Alpha;Beta",
+    "MemberOf": "",
+    "Type": "RELATION",
+    "Name": "(Personal union of Alpha with Beta)",
+    "FromYear": 51,
+    "ToYear": 60
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        20,
+        0
+       ],
+       [
+        30,
+        0
+       ],
+       [
+        30,
+        10
+       ],
+       [
+        20,
+        10
+       ],
+       [
+        20,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        40,
+        0
+       ],
+       [
+        50,
+        0
+       ],
+       [
+        50,
+        10
+       ],
+       [
+        40,
+        10
+       ],
+       [
+        40,
+        0
+       ]
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

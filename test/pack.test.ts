@@ -27,12 +27,23 @@ const FILES: Record<string, string> = {
   "maps/a.reveal.json": '{"names":[]}',
 };
 
+const ERAS: Record<string, string> = {
+  "eras/LICENSE.md": "# License\n",
+  "eras/CREDITS.md": "Borders before 1880: ...\n",
+  "eras/medieval/index.json": '{"era":"medieval","maps":[{"id":"b","startYear":500,"endYear":510},{"id":"b","startYear":600,"endYear":610}]}',
+  "eras/medieval/maps/b.play.json": '{"play":2}',
+  "eras/medieval/maps/b.reveal.json": '{"names":[]}',
+};
+
 /** A fresh fake dist plus licence in their own folder; returns the paths. */
 async function fake(files: Record<string, string> = FILES): Promise<{ dist: string; licence: string; dir: string }> {
   const dir = join(root, `case-${n++}`);
   const dist = join(dir, "dist");
   await mkdir(join(dist, "maps"), { recursive: true });
-  for (const [name, text] of Object.entries(files)) await writeFile(join(dist, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(join(dist, name, ".."), { recursive: true });
+    await writeFile(join(dist, name), text);
+  }
   const licence = join(dir, "LICENSE");
   await writeFile(licence, "licence text\n");
   return { dist, licence, dir };
@@ -61,6 +72,43 @@ describe("pack", () => {
     expect(b.entries).toEqual(a.entries);
     expect(b.entries.some((n) => n.startsWith("snapshots"))).toBe(false);
     expect(b.tarSha256).toBe(a.tarSha256);
+  });
+
+  it("keeps eras/ with its licence and credit (Cliopatria, CC BY 4.0), and still leaves snapshots out", async () => {
+    const { dist, licence, dir } = await fake({ ...FILES, ...ERAS });
+    await mkdir(join(dist, "snapshots"), { recursive: true });
+    await writeFile(join(dist, "snapshots", "1.play.json"), "{}");
+    const r = await pack(dist, licence, join(dir, "e.tgz"), { requireEras: true });
+    expect(r.entries).toEqual(["LICENSE", "eras/CREDITS.md", "eras/LICENSE.md", "eras/medieval/index.json", "eras/medieval/maps/b.play.json", "eras/medieval/maps/b.reveal.json", "index.json", "maps/a.play.json", "maps/a.reveal.json"]);
+  });
+
+  it("refuses an eras folder without Cliopatria's licence or the credit, and a release without eras when they are required", async () => {
+    for (const missing of ["eras/LICENSE.md", "eras/CREDITS.md"]) {
+      const files = { ...FILES, ...ERAS };
+      delete files[missing];
+      const { dist, licence, dir } = await fake(files);
+      await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(missing);
+    }
+    const { dist, licence, dir } = await fake();
+    await expect(pack(dist, licence, join(dir, "x.tgz"), { requireEras: true })).rejects.toThrow(/eras/);
+  });
+
+  it("refuses a half-built era: an index that names a map without both files, a map file no index names, or an era with no index", async () => {
+    const cases: Array<[Record<string, string>, RegExp]> = [
+      [{ "eras/medieval/maps/b.reveal.json": "" }, /eras\/medieval\/maps\/b\.reveal\.json/],
+      [{ "eras/medieval/maps/b.play.json": "" }, /eras\/medieval\/maps\/b\.play\.json/],
+      [{ "eras/medieval/index.json": "" }, /eras\/medieval\/index\.json/],
+    ];
+    for (const [drop, pattern] of cases) {
+      const files = { ...FILES, ...ERAS };
+      for (const k of Object.keys(drop)) delete files[k];
+      const { dist, licence, dir } = await fake(files);
+      await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(pattern);
+    }
+    const stray = await fake({ ...FILES, ...ERAS, "eras/medieval/maps/zz.play.json": "{}" });
+    await expect(pack(stray.dist, stray.licence, join(stray.dir, "x.tgz"))).rejects.toThrow(/zz\.play\.json/);
+    const unreadable = await fake({ ...FILES, ...ERAS, "eras/medieval/index.json": "{not json" });
+    await expect(pack(unreadable.dist, unreadable.licence, join(unreadable.dir, "x.tgz"))).rejects.toThrow(/eras\/medieval\/index\.json/);
   });
 
   it("lists the licence and the dist contents at the root, sorted", async () => {

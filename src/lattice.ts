@@ -50,11 +50,15 @@ const onlyAreas = (fc: FeatureCollection): Array<Feature<Polygon | MultiPolygon>
   return out;
 };
 
-/** Every coordinate moved to the nearest lattice point and written to three decimals. A feature with no geometry is dropped. */
-export function snap(fc: FeatureCollection): FeatureCollection {
+/**
+ * Every coordinate moved to the nearest lattice point and written to three decimals. A feature with no geometry is dropped.
+ * With `every` above 1, to the nearest point whose indices are both multiples of `every` (a coarser grid that is still on the lattice).
+ */
+export function snap(fc: FeatureCollection, every = 1): FeatureCollection {
+  const coarse = (i: number) => (every === 1 ? i : clamp(Math.round(i / every) * every));
   return {
     type: "FeatureCollection",
-    features: onlyAreas(fc).map(f => ({ type: "Feature", properties: f.properties, geometry: mapPoints(f.geometry, p => [lonOf(lonIndex(p[0])), latOf(latIndex(p[1]))]) })),
+    features: onlyAreas(fc).map(f => ({ type: "Feature", properties: f.properties, geometry: mapPoints(f.geometry, p => [lonOf(coarse(lonIndex(p[0]))), latOf(coarse(latIndex(p[1])))]) })),
   };
 }
 
@@ -256,13 +260,41 @@ export async function reshape(fc: FeatureCollection, commands: string, rounded =
 /** Simplifies to this percent of the points, keeping every shape. Only removes points, so a shape on the lattice stays on it. */
 export const simplified = (fc: FeatureCollection, percent: number): Promise<FeatureCollection> => reshape(fc, `-simplify ${percent}% keep-shapes`);
 
+/** True when every point of the ring lies on one straight line (in lattice steps, so exactly): a ring with no area at all, not a bow tie whose two lobes cancel. */
+function flatRing(ring: number[][]): boolean {
+  const x = ring.map(p => lonIndex(p[0])), y = ring.map(p => latIndex(p[1]));
+  for (let i = 1; i < x.length; i++) if (x[i] !== x[0] || y[i] !== y[0]) {
+    for (let k = i + 1; k < x.length; k++) if (cross(x[0], y[0], x[i], y[i], x[k], y[k]) !== 0) return false;
+    return true;
+  }
+  return true;
+}
+
+/**
+ * The shapes without their flat rings (every point on one line, so no land), dropping a polygon whose outer ring is flat and, as `reshape` does, a feature
+ * with nothing left; the rest keep their order and properties. mapshaper's -clean can leave such a ring (one was a four-point sliver off Texel in an
+ * early-modern map), and the ring check rightly refuses it as zeroArea and retrace, so the repair drops it rather than give up.
+ */
+export function withoutFlatRings(fc: FeatureCollection): FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: fc.features.flatMap((f): Feature[] => {
+      const g = f.geometry;
+      if (g === null || (g.type !== "Polygon" && g.type !== "MultiPolygon")) return [f];
+      const polygons = ringsOf(g).filter(poly => !flatRing(poly[0])).map(poly => poly.filter(r => !flatRing(r)));
+      if (polygons.length === 0) return [];
+      return [{ ...f, geometry: g.type === "Polygon" && polygons.length === 1 ? { type: "Polygon", coordinates: polygons[0] } : { type: "MultiPolygon", coordinates: polygons } }];
+    }),
+  };
+}
+
 /** `repaired`, and how many rounds it took. Tests use the count to show the loop stops at once on clean input. */
 export async function repairedIn(fc: FeatureCollection, cleanOptions = "", label = ""): Promise<{ fc: FeatureCollection; rounds: number }> {
   let current = fc;
   let off = 0;
   let bad = 0;
   for (let round = 1; round <= MAX_ROUNDS; round++) {
-    current = await reshape(snap(current), `-clean ${cleanOptions}`);
+    current = withoutFlatRings(await reshape(snap(current), `-clean ${cleanOptions}`));
     off = offLattice(current);
     // A ring that only touches itself at one vertex is allowed (repeatedPoint): -clean leaves such rings as they are and they do not make d3 flash.
     bad = faults(current).filter(f => f.faults.some(k => k !== "repeatedPoint")).length;
