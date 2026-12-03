@@ -4,7 +4,7 @@
 // shapes share, as the compiler does), and a new map starts when some PIECE of land, a 4-connected set of cells that passed from one holder to the
 // same other holder, reaches MIN_VISIBLE_KM2. A holder is a name and a ruler: Cliopatria has no stable ids, and names are drawn on the globe.
 // Change is measured against the first year of the current span, not the year before, so creeping change splits a span once it adds up.
-import type { ClioRow, Holding } from "./cliopatria.ts";
+import type { ClioRow, Holding, Realm } from "./cliopatria.ts";
 import { holdingsIn } from "./cliopatria.ts";
 import { CELL_KM2, GRID_H, GRID_W, rasterise } from "./raster.ts";
 import { MIN_VISIBLE_KM2 } from "./spans.ts";
@@ -28,9 +28,12 @@ export class Painter {
   private runs = new Map<ClioRow["geometry"], Int32Array>();
   private keys = new Map<string, number>();
   private rows: ClioRow[];
+  private realms: Realm[];
   private byIndex: Map<number, ClioRow>;
-  constructor(rows: ClioRow[]) {
+  /** `realms` is the empires table: a colony whose ruler changes changes holder, as a renamed polity does. */
+  constructor(rows: ClioRow[], realms: Realm[] = []) {
     this.rows = rows;
+    this.realms = realms;
     this.byIndex = new Map(rows.map(r => [r.row, r]));
   }
 
@@ -44,7 +47,7 @@ export class Painter {
   world(year: number): World {
     const grid = new Int32Array(GRID_W * GRID_H);
     const live = new Map<number, number>();
-    for (const h of holdingsIn(this.rows, year)) {
+    for (const h of holdingsIn(this.rows, year, this.realms)) {
       const name = `${h.name}\u0000${h.ruler ?? ""}`;
       let key = this.keys.get(name);
       if (key === undefined) this.keys.set(name, (key = this.keys.size + 1));

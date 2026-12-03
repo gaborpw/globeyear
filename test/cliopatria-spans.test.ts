@@ -11,8 +11,8 @@ import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
 const box = (x: number, y: number, w: number, h: number) => [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]];
 const shape = (...polygons: number[][][][]): MultiPolygon => ({ type: "MultiPolygon", coordinates: polygons });
 let next = 0;
-const P = (name: string, from: number, to: number, geometry: MultiPolygon, area = 1e6): ClioRow => ({ row: next++, name, from, to, type: "POLITY", composite: false, area, geometry });
-const SUBJECT = (a: string, b: string, from: number, to: number): ClioRow => ({ row: next++, name: `(${a} subject to ${b})`, from, to, type: "RELATION", composite: false, area: 1, geometry: shape(box(0, 0, 1, 1)) });
+const P = (name: string, from: number, to: number, geometry: MultiPolygon, area = 1e6): ClioRow => ({ row: next++, name, from, to, type: "POLITY", composite: false, components: [], area, geometry });
+const SUBJECT = (a: string, b: string, from: number, to: number): ClioRow => ({ row: next++, name: `(${a} subject to ${b})`, from, to, type: "RELATION", composite: false, components: [a, b], area: 1, geometry: shape(box(0, 0, 1, 1)) });
 const brief = (spans: Array<{ startYear: number; endYear: number }>) => spans.map(s => [s.startYear, s.endYear]);
 
 test("a polity issued again in a new row with the same shape does not start a new map", () => {

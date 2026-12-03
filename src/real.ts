@@ -10,8 +10,9 @@ import { loadRegions } from "./regions.ts";
 import type { Region } from "./regions.ts";
 import { loadEras, loadSnapshot, yearFromFilename } from "./snapshots.ts";
 import type { Eras, Snapshot } from "./snapshots.ts";
-import { loadCliopatria } from "./cliopatria.ts";
-import type { ClioRow } from "./cliopatria.ts";
+import { loadCliopatria, loadRealms } from "./cliopatria.ts";
+import type { ClioRow, Realm } from "./cliopatria.ts";
+import { ERAS } from "./snapshots.ts";
 import { unzipOnly } from "./unzip.ts";
 
 const path = (p: string) => new URL(`../${p}`, import.meta.url);
@@ -129,6 +130,14 @@ export function realCliopatria(): ClioRow[] {
   if (!hasCliopatria()) throw new Error("cliopatria missing: run npm run fetch");
   const text = unzipOnly(readFileSync(path(CLIOPATRIA_ZIP)), "cliopatria.geojson").toString("utf8");
   return (cachedClio = loadCliopatria(JSON.parse(text)));
+}
+
+let cachedRealms: Realm[] | undefined;
+
+/** data/cliopatria-realms.json, the empires table, checked against the real Cliopatria rows over the years of the three eras. */
+export function realRealms(): Realm[] {
+  const eras = realEras();
+  return (cachedRealms ??= loadRealms(json("data/cliopatria-realms.json"), realCliopatria(), { from: eras[ERAS[0]].from, to: eras[ERAS[ERAS.length - 1]].to }));
 }
 
 /** True in CI (GitHub Actions sets CI=true), where a missing sources/ must fail the build instead of silently skipping every real-data test. */

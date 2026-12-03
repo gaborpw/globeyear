@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { beforeAll, describe, expect, test } from "vitest";
-import { holdingsIn, loadCliopatria, parseRelation, toSnapshot, withLandBase } from "../src/cliopatria.ts";
-import type { ClioRow } from "../src/cliopatria.ts";
+import { holdingsIn, loadCliopatria, loadRealms, parseRelation, toSnapshot, withLandBase } from "../src/cliopatria.ts";
+import type { ClioRow, Realm } from "../src/cliopatria.ts";
 import { hasCliopatria, realCliopatria, sourcesRequired } from "../src/real.ts";
 
 type Json = { type: string; features: Array<{ type: string; properties: Record<string, unknown>; geometry: unknown }> };
@@ -33,6 +33,8 @@ test("the fixture loads with every field it keeps", () => {
   expect(rows).toHaveLength(10);
   expect(rows[0]).toMatchObject({ row: 0, name: "Alpha", from: -500, to: -101, type: "POLITY", composite: false, area: 1230000 });
   expect(rows[0].geometry.type).toBe("MultiPolygon");
+  expect(rows[0].components).toEqual([]);
+  expect(rows[5].components).toEqual(["Alpha", "Beta"]);
   expect(rows[3].geometry.coordinates).toHaveLength(2);
   expect(rows.map(r => r.composite)).toEqual([false, false, false, false, false, true, false, false, false, false]);
   expect(rows.map(r => r.type)).toEqual(["POLITY", "POLITY", "POLITY", "POLITY", "POLITY", "POLITY", "RELATION", "RELATION", "RELATION", "RELATION"]);
@@ -144,6 +146,74 @@ describe("who holds what in a year", () => {
     expect(s.year).toBe(-50);
     expect(s.features.map(f => [f.name, f.ruler])).toEqual([["Beta", "Alpha"], ["Alpha", null], ["Gamma", null], [null, null]]);
     expect(s.features[3].geometry).toEqual({ type: "MultiPolygon", coordinates: [[[[0, 0], [60, 0], [60, 20], [0, 20], [0, 0]]]] });
+  });
+});
+
+describe("the empires table", () => {
+  let rows: ClioRow[];
+  beforeAll(() => {
+    rows = loadCliopatria(mini());
+  });
+  const span = { from: -500, to: 200 };
+  const realm = (change: Partial<Realm> = {}): Realm => ({
+    composite: "(Alpha League)",
+    rulers: [{ polity: "Alpha", from: -250, to: -101 }],
+    ruled: ["Beta"],
+    note: "Beta was Alpha's colony.",
+    source: "https://example.org/alpha",
+    ...change,
+  });
+  const refusesRealms = (json: unknown, pattern: RegExp) => expect(() => loadRealms(json, rows, span)).toThrow(pattern);
+
+  test("a ruled polity takes its empire's ruler in the ruler's years, and only then", () => {
+    const realms = loadRealms([realm()], rows, span);
+    const brief = (year: number) => holdingsIn(rows, year, realms).map(h => [h.name, h.ruler]);
+    expect(brief(-200)).toEqual([["Beta", "Alpha"], ["Alpha", null], ["Gamma", null]]);
+    expect(brief(-251)).toEqual([["Beta", null], ["Alpha", null], ["Gamma", null]]);
+    // From -100 the table says nothing, and Cliopatria's own '(Beta subject to Alpha)' rules Beta.
+    expect(brief(-50)).toEqual([["Beta", "Alpha"], ["Alpha", null], ["Gamma", null]]);
+    expect(brief(30)).toEqual([["Beta", null], ["Alpha", null], ["Gamma", null]]);
+  });
+  test("a composite of peers has a row with no rulers and nothing ruled", () => {
+    const realms = loadRealms([realm({ rulers: [], ruled: [], note: "Peers." })], rows, span);
+    expect(holdingsIn(rows, -200, realms).every(h => h.ruler === null)).toBe(true);
+  });
+  test("every composite of the years is in the table exactly once, and nothing else is", () => {
+    refusesRealms([], /\(Alpha League\) is missing/);
+    refusesRealms([realm(), realm()], /row 1: .*twice/);
+    refusesRealms([realm(), realm({ composite: "(Delta Empire)" })], /row 1: composite .*not a Cliopatria composite/);
+    refusesRealms([realm({ composite: "Alpha" })], /row 0: composite/);
+    // A composite wholly outside the years needs no row, and may not have one.
+    expect(loadRealms([], rows, { from: 100, to: 200 })).toEqual([]);
+    expect(() => loadRealms([realm()], rows, { from: 100, to: 200 })).toThrow(/row 0: composite/);
+  });
+  test("a ruler must hold land in every year it rules, and rule nothing it is itself", () => {
+    refusesRealms([realm({ rulers: [{ polity: "Alpha", from: -600, to: -101 }] })], /row 0: Alpha holds no land in -600/);
+    refusesRealms([realm({ rulers: [{ polity: "(Alpha League)", from: -250, to: -101 }] })], /row 0: .*not a plain polity/);
+    refusesRealms([realm({ ruled: ["Beta", "Alpha"] })], /row 0: Alpha both rules and is ruled/);
+    refusesRealms([realm({ ruled: ["Beta", "Beta"] })], /row 0: ruled names Beta twice/);
+    refusesRealms([realm({ ruled: ["Omega"] })], /row 0: ruled Omega is no plain polity/);
+    refusesRealms([realm({ rulers: [] })], /row 0: .*rulers and ruled/);
+    refusesRealms([realm({ ruled: [] })], /row 0: .*rulers and ruled/);
+  });
+  test("ruler years are whole, in order, and never overlap or name year 0", () => {
+    refusesRealms([realm({ rulers: [{ polity: "Alpha", from: -101, to: -250 }] })], /row 0: rulers 0 ends before it starts/);
+    refusesRealms([realm({ rulers: [{ polity: "Alpha", from: -250.5, to: -101 }] })], /row 0: rulers 0/);
+    refusesRealms([realm({ rulers: [{ polity: "Alpha", from: -250, to: -200 }, { polity: "Alpha", from: -200, to: -101 }] })], /row 0: rulers 1 overlaps/);
+    refusesRealms([realm({ rulers: [{ polity: "Alpha", from: 0, to: 10 }] })], /row 0: rulers 0 .*year 0/);
+  });
+  test("one polity never gets two rulers in a year, from the table or from a 'subject to' relation", () => {
+    // Beta is subject to Alpha from -100 to 0 in Cliopatria; Gamma cannot rule it then.
+    refusesRealms([realm({ rulers: [{ polity: "Gamma", from: -100, to: -50 }] })], /row 0: Beta has two rulers in -100: Alpha and Gamma/);
+  });
+  test("a ruler that is itself ruled in its years is refused", () => {
+    refusesRealms([realm({ rulers: [{ polity: "Beta", from: -100, to: -50 }], ruled: ["Gamma"] })], /row 0: the ruler Beta is itself ruled by Alpha in -100/);
+  });
+  test("the note and the source are required, and the source is an https page", () => {
+    refusesRealms([realm({ note: " " })], /row 0: note/);
+    refusesRealms([realm({ source: "http://example.org" })], /row 0: source/);
+    refusesRealms([{ ...realm(), extra: 1 }], /row 0/);
+    refusesRealms({}, /a list/);
   });
 });
 
