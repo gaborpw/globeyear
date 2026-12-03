@@ -152,7 +152,9 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         setText(yearText(middle, puzzle.range.min < 0));
         setStatus("ready");
       } catch (e) {
-        if (!cancelled) setStatus(retiredOrNot(e));
+        // an older era's not_found is the data lacking the era; anything else not found is a failure, as before
+        const status = retiredOrNot(e);
+        if (!cancelled) setStatus(status === "absent" && era === "modern" ? "failed" : status);
       }
     })();
     return () => {
