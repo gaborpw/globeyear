@@ -47,6 +47,10 @@ Every border comes from one table, `data/periods.csv`: a row says which polity h
 5. Run `npm run build`. It prints how many distinct maps, answer spans and snapshots it wrote (today 46 maps and 42 snapshots), and the states it left out for being too small. A border change usually changes some map ids and the clues of the years it touches. If a play file goes over its size limit, the build stops and says so.
 6. To publish, open a pull request. When CI is green and it is merged, push a new tag as the Releases section below says. The game's site then pins the new tag and checksum.
 
+## Cut pieces
+
+Before 1945 some borders and 31 December fronts follow no Natural Earth line. Those atoms are cut into pieces by `data/cuts.geojson` (format and rules in `docs/conventions.md`, "Atoms"). `src/cuts.ts` makes each piece the overlap of its polygon with the atom, in one mapshaper union per atom, so a piece and the rest of its atom share their border point for point, and adds each new border point to the neighbour on the other side. A piece is an atom like any other (`A0:POL~posen`); the map ids do not change while a piece and the rest share a holder (see "What the build writes"). Cutting is asynchronous, so when the file has cuts `src/real.ts` builds and cuts the atoms as it loads. A cut line under CC BY carries its credit line, which goes on the credits page and in the release notes of any build that uses it. The file has no cuts yet.
+
 ## What the build writes
 
 `npm run build` writes four kinds of file under `dist/` (git-ignored). Each distinct map (a run of years that looks the same on a globe) gets two:
