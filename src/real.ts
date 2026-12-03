@@ -117,11 +117,12 @@ export function snapshotSource(): { repository: string; commit: string; licence:
 }
 
 const CLIOPATRIA_ZIP = "sources/cliopatria/cliopatria.geojson.zip";
+const CLIOPATRIA_LICENCE = "sources/cliopatria/LICENSE.md";
 let cachedClio: ClioRow[] | undefined;
 
-/** True when the pinned Cliopatria zip has been fetched. */
+/** True when the pinned Cliopatria zip and its licence have been fetched. */
 export function hasCliopatria(): boolean {
-  return existsSync(path(CLIOPATRIA_ZIP));
+  return existsSync(path(CLIOPATRIA_ZIP)) && existsSync(path(CLIOPATRIA_LICENCE));
 }
 
 /** Every Cliopatria row, read once per process from the pinned zip (47 MB; 177 MB of GeoJSON inside) and checked. Throws when the zip is missing. */
@@ -130,6 +131,24 @@ export function realCliopatria(): ClioRow[] {
   if (!hasCliopatria()) throw new Error("cliopatria missing: run npm run fetch");
   const text = unzipOnly(readFileSync(path(CLIOPATRIA_ZIP)), "cliopatria.geojson").toString("utf8");
   return (cachedClio = loadCliopatria(JSON.parse(text)));
+}
+
+/** Where the Cliopatria files come from, read from the manifest so the pinned commit is written down once: the zip and the licence must name the same commit. */
+export function cliopatriaSource(): { repository: string; commit: string; licence: string } {
+  const manifest = json("sources.manifest.json") as Record<string, { url: string }>;
+  const commits = new Set<string>();
+  for (const p of [CLIOPATRIA_ZIP, CLIOPATRIA_LICENCE]) {
+    const m = /\/Seshat-Global-History-Databank\/cliopatria\/([0-9a-f]{40})\//.exec(manifest[p]?.url ?? "");
+    if (!m) throw new Error(`manifest entry ${p} is not pinned to a commit of Seshat-Global-History-Databank/cliopatria`);
+    commits.add(m[1]);
+  }
+  if (commits.size !== 1) throw new Error(`cliopatria files are pinned to ${commits.size} different commits`);
+  return { repository: "Seshat-Global-History-Databank/cliopatria", commit: [...commits][0], licence: "CC-BY-4.0" };
+}
+
+/** Cliopatria's own LICENSE.md, fetched beside the zip, as text. */
+export function cliopatriaLicence(): string {
+  return readFileSync(path(CLIOPATRIA_LICENCE), "utf8");
 }
 
 let cachedRealms: Realm[] | undefined;

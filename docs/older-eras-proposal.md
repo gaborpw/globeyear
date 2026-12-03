@@ -54,7 +54,8 @@ it:
 > 2025, doi:10.1038/s41597-025-04516-9), CC BY 4.0
 > (https://creativecommons.org/licenses/by/4.0/),
 > https://github.com/Seshat-Global-History-Databank/cliopatria. Changed by
-> Globeyear: simplified, recoloured and grouped into maps; land with no
+> Globeyear: clipped to Natural Earth's coastline, simplified, recoloured
+> (colonies in their empire's colour) and grouped into maps; land with no
 > recorded polity drawn from Natural Earth (public domain).
 
 ### The atlases behind it
@@ -130,9 +131,46 @@ core and rules the rest", is wrong on the real data:
   `(Duchies of Poland)` have a member named like the composite, but their
   members were peers, not subjects.
 
-So for now colonial empires draw as separate colours: in 1700, Spanish
-America is one colour and Spain another. Making empires read as empires
-needs a reviewed table (work item 3).
+So no rule reads empires from the composites. Since decision D1 a
+reviewed table does it instead.
+
+### The empires table (decision D1)
+
+`data/cliopatria-realms.json` has one row for each of the 39 composites
+that overlap the eras, so none is skipped unread:
+
+- 17 are empires. Each names who rules, in which years, and which polities
+  it rules: Spain, Portugal, Britain (and England before it), the Dutch
+  Republic, the Batavian Republic and the Netherlands, the French monarchy
+  and each French regime from 1792 to 1879, and Bahrain from 1861. A ruled
+  polity is drawn in the lighter tint of its ruler's colour (`d` 1), and the
+  reveal says "ruled by" the ruler.
+- 22 are peers with no ruler: leagues, partitions among heirs, warring
+  states, taifas, unions of crowns, the Holy Roman Empire, and France's and
+  England's medieval fiefs, which kept their own lords (as "nominally
+  subject to" does). Phoenicia's colonies are here too: no source I could
+  open says Tyre governed them.
+- A ruler must hold land in every year it rules: Cliopatria has no
+  Kingdom of Portugal from 1582 to 1639, so the Iberian Union rules
+  Portugal's colonies then, and no Kingdom of England from 1653 to 1661,
+  so the Commonwealth rules the English colonies.
+- Nine colonies that Cliopatria leaves out of their composite are added,
+  each named in the row's note: English Colonial Empire after 1708, Colony
+  of Natal, New Netherland, the Dutch Gold Coast after 1795, the
+  Netherlands Antilles, French India after 1814, First French colonial
+  empire, French Louisiana and New Caledonia.
+- Left alone: Danish and Swedish posts (no composite; none larger than
+  about 3,000 km2), the Trucial States (protected only from 1892) and Bahrain before
+  1861 (Cliopatria puts it in the British Empire from 1783; Britannica
+  dates its British protection from 1861).
+- The loader refuses a polity with two rulers in one year (from two rows,
+  or from a row and a "subject to" relation) and a ruler that is itself
+  ruled. The fact tests (`test/facts/cliopatria-empires.test.ts`) pin
+  Madrid, Mexico City, Lima, Lisbon, Rio, Luanda, London, Boston, Bombay,
+  Quebec, Cape Town, Paris and Guadeloupe in 1700 and 1800.
+- Each row has a note and a source. The sources are Britannica pages,
+  read in a browser on 3 December 2026 (its pages refuse automated reads);
+  the peer rows cite Cliopatria's own composites.
 
 ### Overlaps
 
@@ -421,30 +459,36 @@ is dropped when the mode ships); B1, the score pace from map density.
   and 8 (site) and 9 (dropping historical-basemaps) are separate pull
   requests.
 
-## 11. Work list for the game mode (for approval)
+## 11. Work list for the game mode
 
-1. Build: compile every Cliopatria span start of the three eras into
-   `dist/eras/<era>/` (play, reveal, index with spans and clues), with the
-   land base, in `npm run build`. Index source, commit and licence as
-   `dist/snapshots/index.json` does.
-2. Spans and ids: give each span a map id hashed from its world, as
-   `src/spans.ts` does, so a returning map keeps its id.
-3. Empires table (decision D): `data/cliopatria-realms.json`, one row per
-   empire composite with the ruling polity and a note; loader check that
-   every named polity exists in those years; facts tests for Spain,
-   Portugal, Britain and France in 1700 and 1800.
-4. Coastlines: clip polities to Natural Earth land before compiling, and
-   test that no polity land lies on Natural Earth sea above a small limit.
-5. Clues: the "exists (from to to)" clues of the modern maps, from
-   Cliopatria's rows.
-6. Credits: the credit line above on the credits page and in the release
-   notes; README updated; the release archive gains the older-era files
-   (CC BY 4.0) with the licence text.
+Items 1 to 6 are done on the `data/cliopatria` branch (pull request 14).
+
+1. Done. `npm run build` writes `dist/eras/<era>/` (play, reveal, index
+   with spans and clues) with the land base; the index names the source,
+   commit, licence and the credit. How: README, "What the build writes".
+2. Done. Map ids are hashed from the world (the live rows with their
+   rulers), so a world that returns keeps its id.
+3. Done. Section 3, "The empires table".
+4. Done. Polities are clipped to Natural Earth's land: the mosaic drops
+   every piece on its sea, and thin strips between the two coastlines go
+   to the neighbouring polity. `test/eras.test.ts` requires that no map
+   puts more than 1,000 km2 of polity land more than one 0.1 degree cell
+   out to sea (the built maps put at most 86 km2; Cliopatria's own shapes
+   up to 1,515 km2 more than three cells out). Polity land on the sea
+   right along the coast remains, as on every simplified coast: about a
+   fifth of what Cliopatria's own coastline puts there.
+5. Done. Up to three "Name (from to to)" clues per span, chosen as the
+   modern ones; years as Cliopatria has them, "AD" when the other end is
+   BC, "until" or "since" where a name reaches the data's first or last
+   year.
+6. Done for the data: the release archive holds `eras/` with Cliopatria's
+   `LICENSE.md` and `CREDITS.md`, the release notes carry the credit line,
+   and the README says so. The credits page is the site's (item 7).
 7. Site: an era picker, the slider bounded by the era, BC years shown as
-   BC, the score pace per era (decision B), and `distance()` counting
-   across 1 BC and AD 1 without a year 0.
-8. Daily schedule per era (decision C), generated on the server like the
-   modern one.
+   BC, the score pace per era (decision B), the credits page, and
+   `distance()` counting across 1 BC and AD 1 without a year 0.
+8. Daily schedule per era (decision C, section 6), generated on the server
+   like the modern one.
 9. Drop historical-basemaps (decision A): manifest entries, loader,
    compiler, tests, README and `dist/snapshots/`. A separate pull request.
 
@@ -453,8 +497,13 @@ is dropped when the mode ships); B1, the score pace from map density.
 - Historical accuracy of any Cliopatria border or date: I checked the
   data's structure and consistency, not history.
 - The licence position of the atlases behind Tollefson's images.
-- How the sample maps look on the site's real globe: the previews are my
-  own renders of the play files, not the site.
+- How the maps look on the site's real globe: the previews are my own
+  renders of the play files, not the site.
+- The empires table's judgements, row by row (section 3). Least sure:
+  the Iberian Union ruling Portugal's colonies from 1582 to 1639 (Portugal
+  kept its own officials at first), Bahrain from 1861 (other sources say
+  1880 or 1892), and Phoenicia's colonies left without a ruler.
+- The clues' years are Cliopatria's rows, not checked against history.
 - The density-based pace: computed, not play-tested.
 - The 0.1 degree grid's error on small or thin changes near 3,000 km2.
 

@@ -1,8 +1,9 @@
-// `node scripts/cliopatria-report.ts <outDir> [previewDir]`: the numbers behind docs/older-eras-proposal.md, from the pinned Cliopatria file.
-// Prints, per era: how many distinct maps (src/cliopatria-spans.ts) at MIN_VISIBLE_KM2 and at larger limits, the shortest and longest spans, how much
-// land is held, which land stays blank, and the largest overlap between two polities. Then compiles three sample years into <outDir>/maps/ with the
-// snapshot compiler (same play and reveal format as the modern maps), checks them, and draws each as two orthographic globes in an SVG in previewDir.
-// Writes everything it prints to <outDir>/report.json too. Nothing here is part of `npm run build`: no game mode uses Cliopatria yet.
+// `node scripts/cliopatria-report.ts <outDir> [previewDir] [distDir]`: the numbers behind docs/older-eras-proposal.md, from the pinned Cliopatria file
+// and the empires table. Prints, per era of data/eras.json: how many distinct maps (src/cliopatria-spans.ts) at MIN_VISIBLE_KM2 and at larger limits,
+// the shortest and longest spans, the score pace from map density and its scores, the gap in maps between two days (decision C), how much land is
+// held, which land stays blank, and the largest overlap between two polities. Then draws the built play files (distDir, default dist, after
+// `npm run build`) of three sample years as two orthographic globes each, in an SVG and a PNG in previewDir. Writes everything to <outDir>/report.json.
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { crc32, deflateSync } from "node:zlib";
 import { join } from "node:path";
@@ -12,26 +13,34 @@ import { feature } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { PALETTE_SIZE } from "../src/colours.ts";
 import { MAX_PLAY_BYTES } from "../src/compile.ts";
-import { buildSnapshot } from "../src/compile-snapshots.ts";
-import { toSnapshot, withLandBase } from "../src/cliopatria.ts";
 import type { ClioRow } from "../src/cliopatria.ts";
 import { Painter, clioSpans, frameYears, largestOverlap, yearsIn } from "../src/cliopatria-spans.ts";
 import type { ClioSpan } from "../src/cliopatria-spans.ts";
-import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
 import { CELL_KM2, GRID_H, GRID_W, rasterise } from "../src/raster.ts";
-import { realCliopatria, realCollections, realEras, realRegions, realSnapshot } from "../src/real.ts";
+import { realCliopatria, realCollections, realEras, realRealms, realRegions, realSnapshot } from "../src/real.ts";
 import { MIN_VISIBLE_KM2 } from "../src/spans.ts";
 
-const [outDir, previewDir = outDir] = process.argv.slice(2);
-if (!outDir) throw new Error("usage: node scripts/cliopatria-report.ts <outDir> [previewDir]");
+const [outDir, previewDir = outDir, distDir = "dist"] = process.argv.slice(2);
+if (!outDir) throw new Error("usage: node scripts/cliopatria-report.ts <outDir> [previewDir] [distDir]");
 
-const ERAS: Array<{ name: string; from: number; to: number }> = [
-  { name: "classical-ancient", from: -3000, to: 499 },
-  { name: "classical-ancient from 2500 BC", from: -2500, to: 499 },
-  { name: "medieval", from: 500, to: 1491 },
-  { name: "early-modern", from: 1492, to: 1879 },
-];
+// The three eras of data/eras.json (the ancient era from 1000 BC, Peter's decision E2 of 3 December 2026).
+const ERAS: Array<{ name: string; from: number; to: number }> = Object.entries(realEras()).map(([name, e]) => ({ name, from: e.from, to: e.to }));
 const LIMITS = [MIN_VISIBLE_KM2, 10_000, 30_000, 100_000];
+/** Gaps in maps between two consecutive days (decision C). */
+const MAP_GAPS = [1, 2, 3, 5, 8, 10, 15, 23];
+/** Years off for the score tables. */
+const YEARS_OFF = [5, 25, 50, 100, 250];
+/** The density pace: the era's width times 23 maps over its number of maps, and the scores at YEARS_OFF under it and under the width rule (0.5 of the width). */
+function pace(era: { from: number; to: number }, spans: ClioSpan[]) {
+  const width = (era.to === -1 ? 1 : era.to + 1) - era.from;
+  const p = Math.round((width * 23) / spans.length);
+  return {
+    width,
+    pace: p,
+    scoreByDensity: Object.fromEntries(YEARS_OFF.map(d => [d, round(100 * Math.exp(-d / p))])),
+    scoreByWidth: Object.fromEntries(YEARS_OFF.map(d => [d, round(100 * Math.exp(-d / (0.5 * width)))])),
+  };
+}
 /** Minimum gaps in years between two puzzle years, for the puzzle-pool sizes. */
 const GAPS = [0, 5, 10, 25, 50, 100];
 /** Years between two years in Globeyear's count, which has no year 0. */
@@ -49,7 +58,7 @@ const report: Record<string, unknown> = {};
 const t0 = Date.now();
 const rows: ClioRow[] = realCliopatria();
 console.log(`cliopatria: ${rows.length} rows read in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-const painter = new Painter(rows);
+const painter = new Painter(rows, realRealms());
 
 // Natural Earth land on the same grid: which country each land cell is in, and its region (data/regions.json; Antarctica and the unlisted units are "other").
 const { admin0 } = realCollections();
@@ -141,6 +150,15 @@ for (const era of ERAS) {
       for (const s of spans) if (last === undefined || gapOf(last, s.startYear) >= gap) { n++; last = s.startYear; }
       return [`gap ${gap}`, n];
     })),
+    // Score pace (decision B1): 37 points at about 23 maps away, as in the modern era. The width is the site's (next era's first year minus this one's).
+    ...pace(era, spans),
+    // Decision C: the gap between two days counted in maps. For a gap of N maps, the median years between span starts N apart, and what a guess of
+    // the other map's first year scores at that distance under the pace.
+    gapInMaps: Object.fromEntries(MAP_GAPS.map(n => {
+      const years = spans.slice(n).map((s, i) => gapOf(spans[i].startYear, s.startYear)).sort((a, b) => a - b);
+      const median = years[Math.floor(years.length / 2)];
+      return [`${n} maps`, { medianYears: median, scoreAtMedian: round(100 * Math.exp(-median / pace(era, spans).pace)) }];
+    })),
     spans: spans.map(s => [s.startYear, s.endYear]),
   };
   report[era.name] = out;
@@ -184,43 +202,39 @@ const mixToPaper = (hex: string, t: number) => {
 };
 const fill = (c: number, d: number) => (c >= PALETTE_SIZE ? NEUTRAL : d ? mixToPaper(LAND[c], 0.55) : LAND[c]);
 
-await mkdir(join(outDir, "maps"), { recursive: true });
+// Sample maps: the built eras' play files (npm run build writes them to dist/eras/) for the span holding each sample year, drawn as globes.
 await mkdir(previewDir, { recursive: true });
 const samples: unknown[] = [];
 for (const sample of SAMPLES) {
-  const snapshot = toSnapshot(rows, sample.year);
-  const polities = snapshot.features.length;
-  // Polity land that is sea on Natural Earth, and Natural Earth land no polity covers: how far the two coastlines disagree.
+  const era = ERAS.find(e => e.from <= sample.year && sample.year <= e.to)!.name;
+  const indexFile = join(distDir, "eras", era, "index.json");
+  if (!existsSync(indexFile)) {
+    console.log(`\nsample ${yearText(sample.year)} skipped: ${indexFile} missing (run npm run build first)`);
+    continue;
+  }
+  const map = (JSON.parse(readFileSync(indexFile, "utf8")) as { maps: Array<{ id: string; startYear: number; endYear: number }> }).maps.find(m => m.startYear <= sample.year && sample.year <= m.endYear)!;
+  const text = readFileSync(join(distDir, "eras", era, "maps", `${map.id}.play.json`), "utf8");
+  const play = JSON.parse(text) as Topology;
+  const reveal = JSON.parse(readFileSync(join(distDir, "eras", era, "maps", `${map.id}.reveal.json`), "utf8")) as { names: Array<{ name: string | null; ruler: string | null }> };
+  // Cliopatria's own polity land on Natural Earth's sea in that year, which the build clips away.
   const world = painter.world(sample.year);
   let overSea = 0;
   for (let c = 0; c < world.grid.length; c++) if (world.grid[c] !== 0 && country[c] < 0) overSea += km2Of(c);
-  const built = await buildSnapshot(withLandBase(snapshot, admin0));
-  const play = JSON.stringify(built.play);
-  const bytes = Buffer.byteLength(play);
-  await writeFile(join(outDir, "maps", `${sample.year}.play.json`), play);
-  await writeFile(join(outDir, "maps", `${sample.year}.reveal.json`), JSON.stringify(built.reveal));
-  // The lattice: the transform is the lattice's and every arc point is an integer (test/cliopatria.test.ts also checks every ring and the horizon).
-  const t = built.play.transform!;
-  const onLattice = t.scale[0] === LON_STEP && t.scale[1] === LAT_STEP && t.translate[0] === -179.982 && t.translate[1] === -89.991 && built.play.arcs.every(a => a.every(p => p.every(Number.isInteger)));
+  const bytes = Buffer.byteLength(text);
   const info = {
     year: sample.year,
-    polities,
-    shapes: built.shapes,
-    dependents: built.reveal.names.filter(n => n.ruler !== null).length,
-    keptPercent: built.percent,
+    map: `${map.id} (${yearText(map.startYear)} to ${yearText(map.endYear)})`,
+    shapes: reveal.names.length,
+    dependents: reveal.names.filter(n => n.ruler !== null).length,
     bytes,
     underLimit: bytes < MAX_PLAY_BYTES,
-    leftOut: built.leftOutGroups.map(g => `${g.name ?? "unnamed land"} (${round(g.km2)} km2)`),
-    covered: built.coveredGroups.map(g => g.name ?? "unnamed land"),
-    partsDropped: built.partsDropped,
-    onLattice,
-    polityLandOverNaturalEarthSeaKm2: round(overSea),
+    rawPolityLandOverNaturalEarthSeaKm2: round(overSea),
     svg: join(previewDir, sample.file),
   };
   samples.push(info);
   console.log(`\nsample ${yearText(sample.year)}:`, JSON.stringify(info));
-  await writeFile(info.svg.replace(/\.svg$/, ".png"), pngOf(built.play, sample.views));
-  await writeFile(info.svg, svgOf(built.play, sample.views, `Cliopatria ${yearText(sample.year)}: sample play file, ${built.shapes} shapes, ${round(bytes / 1000)} KB (orthographic, d3-geo)`));
+  await writeFile(info.svg.replace(/\.svg$/, ".png"), pngOf(play, sample.views));
+  await writeFile(info.svg, svgOf(play, sample.views, `Cliopatria ${yearText(sample.year)}: built play file, ${info.shapes} shapes, ${round(bytes / 1000)} KB (orthographic, d3-geo)`));
 }
 report.samples = samples;
 await writeFile(join(outDir, "report.json"), JSON.stringify(report, null, 2));
