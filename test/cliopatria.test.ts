@@ -118,6 +118,13 @@ describe("who holds what in a year", () => {
     expect(brief(-50)).toEqual([["Beta", "Alpha", 3], ["Alpha", null, 1], ["Gamma", null, 4]]);
     expect(brief(-101)).toEqual([["Beta", null, 3], ["Alpha", null, 0], ["Gamma", null, 4]]);
   });
+  test("a 'subject to' relation sets no ruler in a year its ruler holds no land", () => {
+    // Alpha's second row now starts in 50 BC, so from 100 to 51 BC Alpha holds nothing and cannot rule Beta (as the Holy Roman Empire, drawn by
+    // Cliopatria only to 1313, cannot rule Bohemia after it).
+    const gap = loadCliopatria(changed(1, f => (f.properties.FromYear = -50)));
+    expect(holdingsIn(gap, -80).map(h => [h.name, h.ruler])).toEqual([["Beta", null], ["Gamma", null]]);
+    expect(holdingsIn(gap, -40).map(h => [h.name, h.ruler])).toEqual([["Beta", "Alpha"], ["Alpha", null], ["Gamma", null]]);
+  });
   test("alliances and personal unions set no ruler", () => {
     expect(brief(30)).toEqual([["Beta", null, 3], ["Alpha", null, 2], ["Gamma", null, 4]]);
     expect(brief(55)).toEqual([["Beta", null, 3], ["Gamma", null, 4]]);

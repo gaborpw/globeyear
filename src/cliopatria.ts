@@ -7,8 +7,8 @@
 // - A POLITY row with a bracketed name and Components, such as `(Holy Roman Empire)` or `(Warring States China)`, is a composite: the union of
 //   its members' shapes. It adds no land of its own, so it is never drawn; its members are.
 // - A RELATION row is a composite too (the two sides' shapes together) and is never drawn. Only `(X subject to Y)` changes the map: X is drawn
-//   ruled by Y, so it takes the dependent tint of Y's colour. `nominally subject to`, alliances and personal unions set no ruler, as the modern
-//   table gives none to puppet and satellite states.
+//   ruled by Y, so it takes the dependent tint of Y's colour, in the years Y holds land (see relationRulers). `nominally subject to`, alliances and
+//   personal unions set no ruler, as the modern table gives none to puppet and satellite states.
 // - Overlaps between plain polities are left to the compiler, whose rule is that the smaller shape keeps the land.
 // - Years: Cliopatria counts a year 0 but never ends a row at -1 or starts one at 0, so its years -1 and 0 are always the same world.
 //   Globeyear has no year 0: its 1 BC (-1) is read from that world, and every other year is read as it is. The loader refuses a row that would
@@ -147,13 +147,20 @@ export function holdingsIn(rows: ClioRow[], year: number, realms: Realm[] = []):
     .sort((a, b) => b.area - a.area || a.row - b.row);
 }
 
-/** Subject to ruler from Cliopatria's live `(X subject to Y)` relations in `year`. */
+/**
+ * Subject to ruler from Cliopatria's live `(X subject to Y)` relations in `year`, only while Y itself holds land that year. A ruler with no land would tint
+ * its subject in the colour of an owner the map does not draw: Cliopatria draws the Holy Roman Empire as a polity only until 1313, yet keeps Bohemia
+ * (to 1452) and Brandenburg (1422 to 1458) subject to it. From 1314 they read as themselves, as every other member of the Empire does (the empires table
+ * treats the Empire's members as keeping their own lords).
+ */
 function relationRulers(rows: ClioRow[], year: number): Map<string, string> {
+  const live = (r: ClioRow) => r.from <= year && year <= r.to;
+  const holding = new Set(rows.filter(r => r.type === "POLITY" && !r.composite && live(r)).map(r => r.name));
   const rulers = new Map<string, string>();
   for (const r of rows) {
-    if (r.type !== "RELATION" || !(r.from <= year && year <= r.to)) continue;
+    if (r.type !== "RELATION" || !live(r)) continue;
     const rel = parseRelation(r.name);
-    if (rel?.kind === "subject") rulers.set(rel.a, rel.b);
+    if (rel?.kind === "subject" && holding.has(rel.b)) rulers.set(rel.a, rel.b);
   }
   return rulers;
 }
