@@ -3,7 +3,10 @@
 // README's "Sources and licences"; the links are the ones it gives, and Natural Earth's terms-of-use page (opened on
 // 2 December 2026). The repository is private for now, so nothing here links to it.
 // The older eras' borders come from Cliopatria (CC BY 4.0). Its credit line is CLIOPATRIA_CREDIT in the data build
-// (src/compile-eras.ts at the root of the repository), word for word, as its licence asks; its addresses are links.
+// (src/compile-eras.ts at the root of the repository), word for word, so the page and the data release say the same:
+// Cliopatria's licence (CC BY 4.0, its LICENSE.md) asks for appropriate credit to the authors and the source, a link
+// to the licence and a note of the changes made, which that line gives; Cliopatria asks for no wording of its own.
+// Its addresses are links.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageColours } from "@/components/PageColours";

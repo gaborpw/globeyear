@@ -85,7 +85,7 @@
   text-transform: uppercase;
 }
 
-/* When the data holds an older era: the Eras button (it opens the era picker, Eras.tsx) and the era's line beside it,
+/* When the data holds an older era: the Change era button (it opens the era picker, Eras.tsx) and the era's line beside it,
    in a row of their own under the title. The header's row has no room for a fourth tool on a 375 px phone without
    squeezing the palette menu, so the row sits under it, out of the header's flow; only the button takes taps. */
 .eraRow {
@@ -110,6 +110,10 @@
   font: 12px/1.3 system-ui, sans-serif;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.eraRow .keep {
+  white-space: nowrap;
 }
 
 .eras {

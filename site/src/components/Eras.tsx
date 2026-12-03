@@ -3,7 +3,7 @@
 // Tab kept inside it, closed by Close, Escape or a tap outside). It lists every era the data holds, the modern one
 // first, each with its years and two links: its daily and its random rounds. The modern daily stays the home page;
 // an older era's pages are /era/<era> and /era/<era>/random (src/app/era/). The page it is on is marked as current.
-// The round opens it from its Eras button, which shows only when the data holds an older era.
+// The round opens it from its Change era button, which shows only when the data holds an older era.
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";

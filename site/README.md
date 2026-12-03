@@ -54,10 +54,12 @@ The browser plays through seven routes in `src/app/api/`, each a few lines that 
 today's spread in `src/server/spread.ts`.
 
 - `GET /api/daily?date=YYYY-MM-DD`: the day's puzzle for the player's own date (one day either side of the server's
-  UTC date is taken). `&era=classical-ancient`, `medieval` or `early-modern` asks for an older era's (not_found when
-  the data has no such era; any other value, or the key twice, is bad_request). A puzzle names its `era`, the era's
+  UTC date is taken). `&era=` names the era: `modern` (the default, when it is left out), `classical-ancient`,
+  `medieval` or `early-modern` (not_found, before any player is made, when the data has no such era; any other value,
+  or the key twice, is bad_request). A puzzle names its `era`, the era's
   `range`, and in `eras` every era the data holds with its first and last years, for the era picker.
-- `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }` for an older era's.
+- `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
+  the daily's `era`.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
@@ -139,7 +141,7 @@ Three older eras are built from Cliopatria by the data build at the root of the 
 
 - **Pages.** `/era/<era>` is its daily and `/era/<era>/random` its random rounds (`src/app/era/[era]/`), one page per
   era built ahead; the proxy answers 404 for a name that is no era. The modern daily stays the home page. When the data
-  holds an older era, an Eras button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
+  holds an older era, a Change era button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
   its years and two links, Daily and Random, and the line beside the button names the page's era with its years
   ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a
   fourth tool on a 375 px phone without squeezing the palette menu. Without an older era the line is as it always was,
@@ -152,10 +154,13 @@ Three older eras are built from Cliopatria by the data build at the root of the 
 - **Daily.** Each era has a schedule of its own (`era_daily`, `ensureEraSchedule` in `src/server/schedule.ts`): every
   map of the era once a cycle, and two days running at least 5 maps apart in the era's list of spans in time order,
   across the joins of cycles too (decision C). Its days are numbered as the modern ones, from `DAILY_EPOCH`, and its
-  schedule starts at the first day anyone asks for, less two.
+  schedule starts at the first day anyone asks for, less two; a request for an earlier day that reaches it later is
+  filled in backwards. It never stops for the data's shape: when an era's maps cannot keep the gap (a world that comes
+  back, or few maps), each cycle keeps the largest gap it can.
 - **Starting view.** A modern puzzle opens on a random view. An older era's land is mostly blank, so its puzzles open
   facing the largest polity on the map, moved by up to 20 degrees of longitude and 10 of latitude, drawn per puzzle
-  and stored with it (`src/server/era-view.ts`). The centre is worked out from the play file alone, which the browser
+  and stored with it (`src/server/era-view.ts`). The view's latitude stays within 60 N and 50 S, as every view's does,
+  which comes first: a polity whose middle lies beyond gives a view at that limit. The centre is worked out from the play file alone, which the browser
   gets anyway, and each map's once per process.
 - **Stats and sharing.** The stats count each era's rounds apart. Every share text names its era (Peter, 3 December
   2026): "Globeyear Modern #8" and "Globeyear Modern stats", and an older era with its years, "Globeyear Medieval
@@ -163,9 +168,11 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   January.
 - **Database.** Migration `0002_older-eras` adds `era` (default `modern`) and `era_day` to `puzzle`, and the table
   `era_daily`. An older era's daily names its day in `era_day`, never in `daily_number`, so the modern daily's index
-  and every statement of the previous version work as before (`test/db/schema.db.test.ts` migrates a database of the
+  and every statement of the previous version runs as before (`test/db/schema.db.test.ts` migrates a database of the
   previous version and checks); `puzzle_daily_shape_check` is the one rule replaced, by one that also takes an older
-  era's daily.
+  era's daily. What the previous version reads changes in one way: its stats have no era, so for a player who has
+  played an older era they count those rounds too (in its random line, and in its daily games played, average, best score, bars and
+  calendar, though not its streaks, which read only modern day numbers). That matters only while both versions run side by side during a deploy.
 
 ## Security headers and the fixed pages
 
@@ -190,8 +197,9 @@ shell is React's, always the same text, so the policy allows it by its SHA-256 (
 checks the hash against the React that Next.js bundles). The cost: each page view runs a small render on the server,
 and pages are sent `private, no-store`, so a shared cache will not keep them.
 
-`/credits` names the sources of the borders and their licences (Cliopatria's credit line word for word, as its CC BY
-4.0 licence asks), says borders are approximate, and gives the rules the
+`/credits` names the sources of the borders and their licences (for Cliopatria, the data build's credit line word for
+word: Cliopatria's licence, CC BY 4.0, asks for appropriate credit to the authors and the source, a link to the
+licence and a note of the changes made, and that line gives all three; Cliopatria asks for no wording of its own), says borders are approximate, and gives the rules the
 border data follows. `src/app/not-found.tsx` answers an unknown address with status 404, and `src/app/error.tsx` (with
 `global-error.tsx` for a failure in the root layout) shows a plain sentence, never the error itself. The foot line of
 every page links to Credits.

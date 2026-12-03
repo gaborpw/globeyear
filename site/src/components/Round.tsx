@@ -14,7 +14,7 @@
 // reveal, which shows the current streak from them (Task 10b).
 //
 // Each era plays here: `era` is the modern one on / and /random, an older one on /era/<era> (src/app/era/). When the
-// data holds an older era, an Eras button under the title opens the era picker (Eras.tsx), and the line beside it
+// data holds an older era, a Change era button under the title opens the era picker (Eras.tsx), and the line beside it
 // names the page's era with its years ("Medieval (500–1491) · Daily #8"); without one the line is as it always was. The year control, the reveal, the share text and the stats follow the era:
 // BC years in the ancient one, and stats and share text of the era's own.
 import Link from "next/link";
@@ -294,10 +294,11 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             // Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css).
             <div className={styles.eraRow}>
               <button type="button" className={styles.eras} aria-haspopup="dialog" onClick={() => setErasOpen(true)}>
-                Eras
+                Change era
               </button>
               <p data-testid="era-line">
-                {eraName} · {label}
+                {/* on a narrow phone the line breaks after the era's name, never inside "Daily #8" */}
+                {eraName} · <span className={styles.keep}>{label}</span>
               </p>
             </div>
           ) : null}

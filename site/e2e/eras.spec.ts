@@ -2,8 +2,8 @@
 // text of an era, against the production build and the real maps. Each test is a new browser context, so a new player.
 //
 // The older eras are in data/ only when the data has them (a data build or release with eras/; see the README's "Map
-// data"). Without them the site must hide them: the tests of the eras themselves are skipped, and those of a site with
-// no older era run instead. Today CI builds the data of main, which has no eras/ until the Cliopatria build is merged.
+// data"). Each era's own tests are skipped when the data lacks that era, and the site must hide the eras it lacks: with
+// none at all, the test of a site with no older era runs instead.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, Response } from "@playwright/test";
@@ -16,7 +16,14 @@ import { shareText } from "../src/game/share";
 
 const DATA = join(process.cwd(), "data");
 const ERAS = ["classical-ancient", "medieval", "early-modern"] as const;
-const hasEras = ERAS.every((era) => existsSync(join(DATA, "eras", era, "index.json")));
+type OlderEra = (typeof ERAS)[number];
+/** The older eras the data holds, in order. */
+const held: OlderEra[] = ERAS.filter((era) => existsSync(join(DATA, "eras", era, "index.json")));
+const NAMES: Record<OlderEra, string> = { "classical-ancient": "Ancient (1000 BC–AD 499)", medieval: "Medieval (500–1491)", "early-modern": "Early modern (1492–1879)" };
+/** Skips the test unless the data holds every one of `eras`. */
+const needs = (...eras: OlderEra[]) => test.skip(!eras.every((e) => held.includes(e)), `the data lacks ${eras.join(" or ")}`);
+/** The label of the button that opens the era picker: a verb, as every button's is. */
+const CHANGE_ERA = "Change era";
 
 type PuzzleView = {
   puzzleId: string;
@@ -43,25 +50,28 @@ async function open(page: Page, path: string): Promise<PuzzleView> {
   return view;
 }
 
-test.describe("with the older eras in the data", () => {
-  test.skip(!hasEras, "the data has no eras/ (a data build or release without the older eras)");
-
-  test("the Eras button opens the era picker, which lists every era with its years and goes to an era's daily", async ({ page }) => {
+test.describe("with older eras in the data", () => {
+  test("the Change era button opens the era picker, which lists every era the data holds with its years", async ({ page }) => {
+    test.skip(held.length === 0, "the data has no older era");
     const view = await open(page, "/");
-    expect(view.eras.map((e) => e.era)).toEqual(["modern", ...ERAS]);
+    expect(view.eras.map((e) => e.era)).toEqual(["modern", ...held]);
     await expect(page.getByTestId("era-line")).toHaveText(`Modern (${view.range.min}–${view.range.max}) · Daily #${view.number}`);
-    await page.getByRole("button", { name: "Eras", exact: true }).click();
+    await page.getByRole("button", { name: CHANGE_ERA, exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Eras" });
     await expect(sheet).toBeVisible();
-    for (const name of [`Modern (${view.range.min}–${view.range.max})`, "Ancient (1000 BC–AD 499)", "Medieval (500–1491)", "Early modern (1492–1879)"]) {
-      await expect(sheet.getByRole("heading", { name, exact: true })).toBeVisible();
-    }
+    const names = [`Modern (${view.range.min}–${view.range.max})`, ...held.map((e) => NAMES[e])];
+    await expect(sheet.getByRole("heading", { level: 3 })).toHaveText(names);
     await expect(sheet.getByRole("link", { name: "Daily, Modern" })).toHaveAttribute("aria-current", "page");
-    await expect(sheet.getByRole("link", { name: "Random, Medieval" })).toHaveAttribute("href", "/era/medieval/random");
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
+  });
 
-    await page.getByRole("button", { name: "Eras", exact: true }).click();
+  test("the era picker goes to an era's daily", async ({ page }) => {
+    needs("classical-ancient", "medieval");
+    const view = await open(page, "/");
+    await page.getByRole("button", { name: CHANGE_ERA, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Eras" });
+    await expect(sheet.getByRole("link", { name: "Random, Medieval" })).toHaveAttribute("href", "/era/medieval/random");
     const next = page.waitForResponse(isPuzzle);
     await sheet.getByRole("link", { name: "Daily, Ancient" }).click();
     await expect(page).toHaveURL(/\/era\/classical-ancient$/);
@@ -75,6 +85,7 @@ test.describe("with the older eras in the data", () => {
     test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
     test("the ancient daily takes a year BC, counts across year 0, and shares with the era's name and address", async ({ page, baseURL }) => {
+      needs("classical-ancient");
       const view = await open(page, "/era/classical-ancient");
       const slider = page.getByRole("slider", { name: "Year" });
       const box = page.getByRole("textbox", { name: "Year" });
@@ -115,6 +126,7 @@ test.describe("with the older eras in the data", () => {
   });
 
   test("an era's random rounds ask for that era, and its stats are its own", async ({ page }) => {
+    needs("medieval");
     const asked = page.waitForRequest((r) => r.url().endsWith("/api/random"));
     const view = await open(page, "/era/medieval/random");
     expect(JSON.parse((await asked).postData()!)).toEqual({ era: "medieval" });
@@ -128,11 +140,12 @@ test.describe("with the older eras in the data", () => {
     await expect(page.getByRole("dialog", { name: "Your stats: Medieval (500–1491)" })).toBeVisible();
   });
 
-  test("on a 375 px phone the Eras button is 44 px, beside nothing it covers, and the header's tools keep their room", async ({ page }) => {
+  test("on a 375 px phone the Change era button is 44 px, beside nothing it covers, and the header's tools keep their room", async ({ page }) => {
+    needs("classical-ancient");
     await page.setViewportSize({ width: 375, height: 812 });
     await open(page, "/era/classical-ancient");
     const box = async (name: string) => (await page.getByRole("button", { name, exact: true }).boundingBox())!;
-    const eras = await box("Eras");
+    const eras = await box(CHANGE_ERA);
     expect(eras.height).toBeGreaterThanOrEqual(44);
     expect(eras.width).toBeGreaterThanOrEqual(44);
     const palette = (await page.getByRole("combobox", { name: "Colours" }).boundingBox())!;
@@ -150,7 +163,8 @@ test.describe("with the older eras in the data", () => {
   });
 
   test("an older era's puzzle opens facing a recorded state: some held shape lies well inside the near side of the globe", async ({ page, request }) => {
-    const paths = ["/era/classical-ancient", "/era/classical-ancient/random", "/era/medieval/random", "/era/early-modern/random"];
+    test.skip(held.length === 0, "the data has no older era");
+    const paths = [`/era/${held[0]}`, ...held.map((era) => `/era/${era}/random`)];
     for (const [i, path] of paths.entries()) {
       // How to play opens on the first visit only
       let view: PuzzleView;
@@ -171,19 +185,20 @@ test.describe("with the older eras in the data", () => {
   });
 
   test("the credits page carries the credit the eras' data carries, word for word", async ({ page }) => {
-    const credit = JSON.parse(readFileSync(join(DATA, "eras", "medieval", "index.json"), "utf8")).credit as string;
+    test.skip(held.length === 0, "the data has no older era");
+    const credit = JSON.parse(readFileSync(join(DATA, "eras", held[0], "index.json"), "utf8")).credit as string;
     await page.goto("/credits");
     await expect(page.getByRole("main")).toContainText(credit);
   });
 });
 
-test.describe("without the older eras in the data", () => {
-  test.skip(hasEras, "the data has the older eras");
+test.describe("without older eras in the data", () => {
+  test.skip(held.length > 0, "the data has an older era");
 
   test("the home page offers no era, and an era's page says it is not here", async ({ page }) => {
     const view = await open(page, "/");
     expect(view.eras.map((e) => e.era)).toEqual(["modern"]);
-    await expect(page.getByRole("button", { name: "Eras", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: CHANGE_ERA, exact: true })).toHaveCount(0);
     await expect(page.getByText(`Daily #${view.number}`, { exact: true })).toBeVisible();
 
     await page.goto("/era/medieval");
