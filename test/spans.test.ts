@@ -2,9 +2,10 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
 import type { Period } from "../src/periods.ts";
-import { hasSources, realAtoms, realPeriods } from "../src/real.ts";
+import { readFileSync } from "node:fs";
+import { hasSources, realAtoms, realPeriods, realPins } from "../src/real.ts";
 import type { MapSpan } from "../src/spans.ts";
-import { MIN_VISIBLE_KM2, distinctMaps, fingerprint } from "../src/spans.ts";
+import { MIN_VISIBLE_KM2, distinctMaps, fingerprint, unitOf } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import type { Holder } from "../src/world.ts";
 import { worldAt } from "../src/world.ts";
@@ -110,7 +111,7 @@ describe.skipIf(!hasSources())("the real spans", () => {
   beforeAll(() => {
     atoms = realAtoms();
     periods = realPeriods();
-    spans = distinctMaps(periods, atoms, FIRST_YEAR, lastFullYear());
+    spans = distinctMaps(periods, atoms, FIRST_YEAR, lastFullYear(), realPins());
   }, 60_000);
 
   test("the real spans are contiguous from 1945 to the last full year", () => {
@@ -148,4 +149,63 @@ describe.skipIf(!hasSources())("the real spans", () => {
     expect(polityYears).toBeGreaterThan(0);
     expect(offending).toEqual([]);
   }, 60_000);
+});
+
+describe("pinned atoms keep map ids when an atom is cut into pieces", () => {
+  // A0:BIG (900,000 km2) and A0:SML (2,000 km2) were the atoms of the release; BIG is later cut into two provinces.
+  const pins = { visible: ["A0:BIG"], hidden: ["A0:SML"] };
+  const whole = [atom("A0:BIG", 900000), atom("A0:SML", 2000)];
+  const cut = [atom("A1:BIG:B-1", 500000), atom("A1:BIG:B-2", 400000), atom("A0:SML", 2000)];
+  const world = (entries: Array<[string, string, string | null]>) =>
+    new Map<string, Holder>(entries.map(([id, polity, ruler]) => [id, { polity, name: polity, ruler }]));
+
+  test("pieces with one holder read as the whole pinned atom", () => {
+    const before = fingerprint(world([["A0:BIG", "a", null], ["A0:SML", "b", null]]), whole, pins);
+    const after = fingerprint(world([["A1:BIG:B-1", "a", null], ["A1:BIG:B-2", "a", null], ["A0:SML", "b", null]]), cut, pins);
+    expect(after).toBe(before);
+    expect(after).toBe("A0:BIG=a|");
+  });
+
+  test("the text with pins is the text without them while nothing is cut", () => {
+    const w = world([["A0:BIG", "a", "c"], ["A0:SML", "b", null]]);
+    expect(fingerprint(w, whole, pins)).toBe(fingerprint(w, whole));
+  });
+
+  test("pieces with different holders are listed one by one, each by its own size", () => {
+    const small = [atom("A1:BIG:B-1", 898000), atom("A1:BIG:B-2", 2000), atom("A0:SML", 2000)];
+    expect(fingerprint(world([["A1:BIG:B-1", "a", null], ["A1:BIG:B-2", "x", null], ["A0:SML", "b", null]]), cut, pins))
+      .toBe("A1:BIG:B-1=a|;A1:BIG:B-2=x|");
+    expect(fingerprint(world([["A1:BIG:B-1", "a", null], ["A1:BIG:B-2", "x", null], ["A0:SML", "b", null]]), small, pins))
+      .toBe("A1:BIG:B-1=a|");
+  });
+
+  test("a pinned atom's visibility comes from the pin, not from the pieces' measured area", () => {
+    const shrunk = [atom("A1:BIG:B-1", 1000), atom("A1:BIG:B-2", 1000), atom("A0:SML", 9000)];
+    expect(fingerprint(world([["A1:BIG:B-1", "a", null], ["A1:BIG:B-2", "a", null], ["A0:SML", "b", null]]), shrunk, pins)).toBe("A0:BIG=a|");
+  });
+
+  test("a cut piece names its pinned atom before a tilde", () => {
+    const pieces = [atom("A0:BIG~1", 450000), atom("A0:BIG~2", 450000), atom("A0:SML", 2000)];
+    expect(fingerprint(world([["A0:BIG~1", "a", null], ["A0:BIG~2", "a", null]]), pieces, pins)).toBe("A0:BIG=a|");
+  });
+
+  test("an atom that is in no pin and no pinned country stands for itself, by its own area", () => {
+    const extra = [...whole, atom("A0:NEW", 5000)];
+    expect(fingerprint(world([["A0:BIG", "a", null], ["A0:NEW", "n", null]]), extra, pins)).toBe("A0:BIG=a|;A0:NEW=n|");
+  });
+});
+
+describe.skipIf(!hasSources())("the release's map ids", () => {
+  test("1945 to 2025 gives exactly the 46 spans and ids of data release v0.1.0", () => {
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/v0.1.0-spans.json", import.meta.url), "utf8"));
+    expect(fixture.spans).toHaveLength(46);
+    expect(distinctMaps(realPeriods(), realAtoms(), 1945, 2025, realPins())).toEqual(fixture.spans);
+  }, 60_000);
+
+  test("every pinned atom is still drawn, whole or in pieces that name it", () => {
+    const pins = realPins();
+    const units = new Set(realAtoms().map(a => unitOf(a.id, pins)));
+    expect([...pins.visible, ...pins.hidden].filter(id => !units.has(id))).toEqual([]);
+    expect(new Set([...pins.visible, ...pins.hidden]).size).toBe(pins.visible.length + pins.hidden.length);
+  });
 });
