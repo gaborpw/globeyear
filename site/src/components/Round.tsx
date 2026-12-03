@@ -34,7 +34,8 @@ const RETIRED = "This puzzle was retired.";
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
 
-type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names };
+/** A round ready to play, with the player's date when it was loaded: a daily is the daily of that date. */
+type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; date: string };
 type Status = "loading" | "ready" | "retired" | "failed";
 
 const retiredOrNot = (e: unknown): Status => (e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : "failed");
@@ -114,12 +115,13 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     let cancelled = false;
     (async () => {
       try {
-        const puzzle = kind === "daily" ? await getDaily(localDate()) : await newRandom();
+        const date = localDate();
+        const puzzle = kind === "daily" ? await getDaily(date) : await newRandom();
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
         const middle = Math.round((puzzle.range.min + puzzle.range.max) / 2);
         startedAt.current = performance.now();
-        setRound({ puzzle, map, names });
+        setRound({ puzzle, map, names, date });
         setResult(puzzle.result);
         setJustGuessed(false);
         setYear(middle);
@@ -177,7 +179,10 @@ export function Round({ kind }: { kind: "daily" | "random" }) {
     setMessage(null);
     try {
       const tookMs = Math.min(MAX_TOOK_MS, Math.max(0, Math.round(performance.now() - startedAt.current)));
-      const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: localDate() });
+      // A daily takes a guess only for its own date (src/server/rounds.ts), so a daily opened before the player's
+      // midnight and guessed after it still sends the date it was asked for. A random round sends today's.
+      const date = round.puzzle.kind === "daily" ? round.date : localDate();
+      const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: date });
       setResult(scored);
       setJustGuessed(true);
       setGuesses((n) => n + 1);

@@ -6,7 +6,7 @@
 // Touch goes through Chrome's own input pipeline (the DevTools protocol), as a finger's would, so the browser's
 // scrolling and page zoom get their chance to act on it.
 import { devices } from "@playwright/test";
-import type { Page, Response } from "@playwright/test";
+import type { Page, Request, Response } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { prepare } from "../src/components/globe/draw";
 import type { PlayFile } from "../src/components/globe/draw";
@@ -27,6 +27,7 @@ type RoundResult = { guess: number; distance: number; score: number; span: { sta
 
 const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
 const isGuess = (r: Response) => r.url().endsWith("/api/guess");
+const isGuessRequest = (r: Request) => r.url().endsWith("/api/guess");
 
 /** The years from `min` to `max` written as numbers of their own in `text`. */
 function yearsIn(text: string, min: number, max: number): number[] {
@@ -174,6 +175,26 @@ test.describe("a round on a phone", () => {
     await expect(page.getByRole("button", { name: "Guess" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Year" })).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "How to play" })).toBeHidden();
+  });
+
+  test.describe("across the player's midnight", () => {
+    test.use({ timezoneId: "UTC" });
+
+    test("a daily opened before midnight and guessed after it is stored under the date it is the daily of", async ({ page }) => {
+      // The server takes a player's date a day either side of its own UTC date, so the browser's clock is put a minute
+      // before the end of today (UTC), and then just past it: both dates are ones the server takes.
+      const today = new Date().toISOString().slice(0, 10);
+      await page.clock.setFixedTime(new Date(`${today}T23:59:00Z`));
+      const dailyAsked = page.waitForRequest((r) => r.url().includes("/api/daily?"));
+      const { view } = await openRound(page, "/");
+      expect(new URL((await dailyAsked).url()).searchParams.get("date")).toBe(today);
+      await page.clock.setFixedTime(new Date(Date.parse(`${today}T00:00:30Z`) + 86_400_000));
+      const sent = page.waitForRequest(isGuessRequest);
+      const result = await guess(page, "1990");
+      // The guess names the daily's own date, not the new day's, so the server takes it for this daily.
+      expect(((await sent).postDataJSON() as { localDate: string; puzzleId: string })).toMatchObject({ localDate: today, puzzleId: view.puzzleId });
+      await expect(page.getByRole("region", { name: "Your result" }).getByText(`${result.score} / 100`, { exact: true })).toBeVisible();
+    });
   });
 
   test("a year that is not a whole number in range is explained and nothing is sent", async ({ page }) => {
