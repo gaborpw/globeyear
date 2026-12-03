@@ -169,10 +169,11 @@ and only once the new files are checked, so a failed run leaves the old data in 
   `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
   environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local
   one from `docker-compose.yml`, so start it first. As for the database tests, an address that is not a Postgres on
-  this machine (127.0.0.1, localhost or ::1) stops the run before anything is migrated or started. Then they start the production build on port 3100 (or the port in
-  `E2E_PORT`), with the development pages on. `E2E_PORT=3110 npm run test:e2e` uses another port, so two checkouts can
-  run them at once. A server already running on that port is reused instead; if it was started without
-  `GLOBEYEAR_DEV_PAGES=1` the run stops at once and asks you to stop it. `e2e/headers.spec.ts` also starts a second
+  this machine (127.0.0.1, localhost or ::1) stops the run before anything is migrated or started. Then they start the
+  production build on port 3100 (or the port in `E2E_PORT`), with the development pages on. `E2E_PORT=3110 npm run
+  test:e2e` uses another port, so two checkouts can run them at once. A server already running on that port is never
+  reused, since its database and settings cannot be checked: the run stops at once, saying the port is in use; stop
+  that server or pick another `E2E_PORT`. `e2e/headers.spec.ts` also starts a second
   production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
   404 there. Each test sends a client address of its own in `X-Forwarded-For` (`e2e/fixtures.ts`, which every spec
   takes `test` and `expect` from), so the per-address rate limits count each test on its own, as they would each

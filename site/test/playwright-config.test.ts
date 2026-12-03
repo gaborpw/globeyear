@@ -44,6 +44,14 @@ describe("playwright.config.ts and DATABASE_URL", () => {
     await expect(loadConfig({ DATABASE_URL: "", CI: "true" })).rejects.toThrow(/DATABASE_URL is not set/);
   });
 
+  test("never reuses a server already on the port, in CI or not: one it did not start could use any database", async () => {
+    for (const CI of ["", "true"]) {
+      const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear", CI });
+      const server = Array.isArray(config.webServer) ? config.webServer[0] : config.webServer;
+      expect(server?.reuseExistingServer, `CI=${CI}`).toBe(false);
+    }
+  });
+
   test("hands the server a local DATABASE_URL as it is, and the local database from docker-compose.yml when unset", async () => {
     const local = "postgres://globeyear:globeyear@localhost:5432/globeyear";
     expect(serverDatabase(await loadConfig({ DATABASE_URL: local }))).toBe(local);
