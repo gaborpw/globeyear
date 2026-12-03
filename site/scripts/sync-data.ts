@@ -29,7 +29,10 @@ const API = "https://api.github.com";
 const API_VERSION = "2026-03-10";
 const MISSING_BUILD = "run `npm run build` at the repository root first";
 const MAP_FILE = new RegExp(`^${MAP_ID.source.slice(1, -1)}\\.(play|reveal)\\.json$`);
-/** The real archive unpacks to about 15 MB, or about 135 MB with the older eras; anything past this is not one of ours. */
+/**
+ * The real archive (about 37 MB) unpacks to about 136 MB with the older eras, about 15 MB without; anything past this
+ * is not one of ours.
+ */
 const MAX_UNPACKED = 256 * 1024 * 1024;
 /** The older eras, whose files are under eras/<era>/ when the data has them. */
 const OLDER_ERAS = CATALOGUE_ERAS.filter((era): era is Exclude<CatalogueEra, "modern"> => era !== "modern");
