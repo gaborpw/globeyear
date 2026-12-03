@@ -12,10 +12,15 @@
 // rows. A day of the calendar is the result's stored local_date (the player's own date when they guessed), its score
 // and how far off it was: a distance is not an answer.
 //
+// Each era has stats of its own: a request names its era (the modern one unless it does), and only the results of that
+// era's puzzles are counted. An older era's daily names its day in puzzle.era_day (src/server/db/schema.ts); its days
+// are numbered as the modern ones, so its streaks are counted the same way.
+//
 // The day that counts as today is the player's own date, checked as the daily's is (dayNumber in rounds.ts), so the
 // streak follows the player's midnight, not the server's.
 import "server-only";
 import { and, asc, count, eq, sql } from "drizzle-orm";
+import type { Era } from "../game/eras";
 import { squares } from "../game/score";
 import { streaks } from "../game/streak";
 import { db as defaultDb } from "./db/client";
@@ -50,22 +55,25 @@ const BUCKETS = 11;
 const averageOf = (total: number, played: number): number | null => (played === 0 ? null : Math.round(total / played));
 
 /**
- * The stats of one player, with today taken from their local date (YYYY-MM-DD). A player with no results gets zeros
- * and null averages. bad_date when the date is not one the daily would take (dayNumber in rounds.ts).
+ * The stats of one player in `era` (the modern one unless named), with today taken from their local date
+ * (YYYY-MM-DD). A player with no results gets zeros and null averages. bad_date when the date is not one the daily
+ * would take (dayNumber in rounds.ts).
  */
-export async function getStats(playerId: string, localDate: string, deps: StatsDeps = {}): Promise<Stats> {
+export async function getStats(playerId: string, localDate: string, deps: StatsDeps = {}, era: Era = "modern"): Promise<Stats> {
   const today = dayNumber(localDate, deps);
   const database = deps.db ?? defaultDb();
-  const theirs = (kind: "daily" | "random") => and(eq(result.playerId, playerId), eq(puzzle.kind, kind));
+  const theirs = (kind: "daily" | "random") => and(eq(result.playerId, playerId), eq(puzzle.kind, kind), eq(puzzle.era, era));
+  // a daily's day, from either schedule: only one of the two is set (puzzle_daily_shape_check)
+  const day = sql<number | null>`coalesce(${puzzle.dailyNumber}, ${puzzle.eraDay})`;
 
   const [dailies, [random]] = await Promise.all([
-    // At most one result per player per puzzle, and one daily puzzle a day: one row per day played.
+    // At most one result per player per puzzle, and one daily puzzle per era a day: one row per day played.
     database
-      .select({ number: puzzle.dailyNumber, score: result.score, distance: result.distance, date: result.localDate })
+      .select({ number: day, score: result.score, distance: result.distance, date: result.localDate })
       .from(result)
       .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
       .where(theirs("daily"))
-      .orderBy(asc(result.localDate), asc(puzzle.dailyNumber)),
+      .orderBy(asc(result.localDate), asc(day)),
     // Random rounds have no limit, so they are counted in the database rather than read one by one.
     database
       .select({ played: count(), total: sql<number>`coalesce(sum(${result.score}), 0)`.mapWith(Number) })

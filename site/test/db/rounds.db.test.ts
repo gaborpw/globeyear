@@ -27,6 +27,12 @@ beforeAll(requireDatabase);
 const FIXTURE = fileURLToPath(new URL("../fixtures/data", import.meta.url));
 const catalogue = loadCatalogue(FIXTURE);
 const [M1, M2, M3] = ["m0f3a5c7e9b1d", "m6d2b8e4a1c3f", "mc19e7f05a2b8"];
+/** The eras the fixture holds: the modern one and two older ones, with their ranges, the same in every view. */
+const FIXTURE_ERAS = [
+  { era: "modern", min: 1945, max: 1960 },
+  { era: "classical-ancient", min: -60, max: 59 },
+  { era: "medieval", min: 500, max: 529 },
+];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The server's clock in these tests: noon UTC on 10 January 2027, day 10 of a schedule that starts on 1 January. */
@@ -86,12 +92,14 @@ describe("getDaily", () => {
   test("a fresh daily holds nothing that hints at the answer: no year, span, clue or map id", async () => {
     await withDb(async (db) => {
       const view = await getDaily(await newPlayer(db), "2027-01-10", deps(db));
-      expect(Object.keys(view).sort()).toEqual(["kind", "number", "puzzleId", "range", "result", "view"]);
+      expect(Object.keys(view).sort()).toEqual(["era", "eras", "kind", "number", "puzzleId", "range", "result", "view"]);
       expect(view).toEqual({
         puzzleId: expect.stringMatching(UUID),
         kind: "daily",
+        era: "modern",
         number: 10,
         range: { min: 1945, max: 1960 },
+        eras: FIXTURE_ERAS,
         view: { lon: expect.any(Number), lat: expect.any(Number) },
         result: null,
       });
@@ -100,7 +108,7 @@ describe("getDaily", () => {
       expect(text).not.toMatch(MAP_ID_ANYWHERE);
       // The range holds the era's first and last years, the same for every puzzle; nothing else may hold a year.
       // JSON.stringify leaves out a key whose value is undefined.
-      expect(yearsIn(JSON.stringify({ ...view, range: undefined }), 1945, 1960)).toEqual([]);
+      expect(yearsIn(JSON.stringify({ ...view, range: undefined, eras: undefined }), 1945, 1960)).toEqual([]);
       const [row] = await db.select().from(puzzle).where(eq(puzzle.id, view.puzzleId));
       expect(text).not.toContain(row.mapId);
       // No address the page asks for before the guess holds a map id.
@@ -217,8 +225,10 @@ describe("newRandom", () => {
         expect(v).toEqual({
           puzzleId: expect.stringMatching(UUID),
           kind: "random",
+          era: "modern",
           number: null,
           range: { min: 1945, max: 1960 },
+          eras: FIXTURE_ERAS,
           view: { lon: expect.any(Number), lat: expect.any(Number) },
           result: null,
         });
