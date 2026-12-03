@@ -446,3 +446,13 @@ These replace what the sections above say where they differ.
     changes from 0.3 to 0.5 times the era's width: for 1945 to 2025,
     one year off scores 98, three 93, five 88, ten 78, twenty-one 59,
     forty 37. This replaces the numbers in item 7.
+11. **The audit stops partway (3 December 2026).** Peter: finishing it is
+    too expensive; merge what is ready and go on. The first run of the
+    security-audit skill (commit `14170a2`) stopped in its hunting phase
+    and will not be finished or run again before the test address. Its
+    partial report (`~/security-audit-skill/globeyear/run-1/REPORT.md`,
+    marked incomplete) stands as it is. This replaces item 9's "full
+    audit" and lifts the gate Task 11b of the site plan put on Task 12.
+    What it never reviewed is an accepted gap, not clean coverage:
+    `docs/security-audit-gaps.md` lists each area and which were hardened
+    anyway.
