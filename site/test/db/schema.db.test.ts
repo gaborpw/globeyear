@@ -235,26 +235,54 @@ describe("result", () => {
 });
 
 describe("player", () => {
-  test("deleting a player deletes their results and their random puzzles, and nobody else's", async () => {
+  test("deleting a player deletes their results and nobody else's; their random puzzles stay, with no owner", async () => {
     await withDb(async (db) => {
       const [a, b] = [await newPlayer(db), await newPlayer(db)];
       await newDay(db, 1);
       const shared = await newPuzzle(db, dailyPuzzle(1));
       const mine = await newPuzzle(db, randomPuzzle(a));
       const theirs = await newPuzzle(db, randomPuzzle(b));
-      await db.insert(result).values([aResult(a, shared), aResult(a, mine), aResult(b, shared), aResult(b, theirs)]);
+      // b also played a's random puzzle (a round is found by its puzzle id): b's result must outlive a
+      await db
+        .insert(result)
+        .values([aResult(a, shared), aResult(a, mine), aResult(b, shared), aResult(b, theirs), aResult(b, mine)]);
 
       await db.delete(player).where(eq(player.id, a));
 
       expect(await db.select({ id: player.id }).from(player)).toEqual([{ id: b }]);
-      const puzzles = await db.select({ id: puzzle.id }).from(puzzle);
-      expect(puzzles.map((p) => p.id).sort()).toEqual([shared, theirs].sort());
+      const puzzles = await db.select({ id: puzzle.id, playerId: puzzle.playerId }).from(puzzle);
+      expect(puzzles.map((p) => `${p.id} ${p.playerId}`).sort()).toEqual(
+        [`${shared} null`, `${mine} null`, `${theirs} ${b}`].sort(),
+      );
       const results = await db.select({ playerId: result.playerId, puzzleId: result.puzzleId }).from(result);
       expect(results.map((r) => `${r.playerId} ${r.puzzleId}`).sort()).toEqual(
-        [`${b} ${shared}`, `${b} ${theirs}`].sort(),
+        [`${b} ${shared}`, `${b} ${theirs}`, `${b} ${mine}`].sort(),
       );
       expect(await db.select().from(daily)).toHaveLength(1);
     });
+  });
+
+  test("a database migrated from the previous version keeps other players' results when a player is deleted", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
+    try {
+      // the tables as the previous version had them: migrations 0000 to 0002, where the delete cascaded
+      await withDb(async (db) => {
+        const [{ id: a }] = await db.execute<{ id: string }>(sql`insert into player default values returning id`);
+        const [{ id: b }] = await db.execute<{ id: string }>(sql`insert into player default values returning id`);
+        const [{ id: mine }] = await db.execute<{ id: string }>(
+          sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id) values ('random', ${MAP}, 1950, 1, 2, ${a}) returning id`,
+        );
+        await db.insert(result).values([aResult(a, mine), aResult(b, mine)]);
+
+        await migrate(db, { migrationsFolder: MIGRATIONS });
+        await db.delete(player).where(eq(player.id, a));
+
+        expect(await db.select({ playerId: puzzle.playerId }).from(puzzle)).toEqual([{ playerId: null }]);
+        expect(await db.select({ playerId: result.playerId }).from(result)).toEqual([{ playerId: b }]);
+      }, await olderMigrations(parent, 3));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
   });
 });
 
@@ -283,15 +311,12 @@ describe("puzzle", () => {
     });
   });
 
-  test("a random puzzle belongs to a player and names no day", async () => {
+  test("a random puzzle names no day, and may have no owner (its player was deleted)", async () => {
     await withDb(async (db) => {
       const p = await newPlayer(db);
       await newDay(db, 1);
-      await refused(
-        db.insert(puzzle).values({ ...randomPuzzle(p), playerId: null }),
-        CHECK,
-        "puzzle_random_shape_check",
-      );
+      // the state a deleted owner leaves (on delete set null); the site itself always gives one (newRandom)
+      await newPuzzle(db, { ...randomPuzzle(p), playerId: null });
       await refused(
         db.insert(puzzle).values({ ...randomPuzzle(p), dailyNumber: 1 }),
         CHECK,
