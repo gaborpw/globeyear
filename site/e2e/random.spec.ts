@@ -207,7 +207,21 @@ async function checkLayout(page: Page, width: number, name: string) {
   const line = await box(page.getByTestId("era-line"));
   expect(line.x + line.width).toBeLessThanOrEqual(width);
   expect(apart(line, await box(button(page, "Zoom in")))).toBe(true);
+  // within the row's 44 px, so it never reaches down to the zoom buttons
+  if (width < 360) expect(line.height).toBeLessThanOrEqual(44);
 }
+
+/**
+ * The header in a wide monospace font, wider than any system-ui: CI's Linux font is wider than the Mac's, and the row
+ * must hold on both.
+ */
+const wideFont = (page: Page) => page.evaluate(() => {
+  // through the CSSOM: the page's Content Security Policy refuses a <style> tag
+  for (const el of document.querySelectorAll<HTMLElement>("header, header *")) {
+    el.style.setProperty("font-family", "'Courier New', monospace", "important");
+    el.style.setProperty("letter-spacing", "0.1em", "important");
+  }
+});
 
 for (const width of [375, 320]) {
   test(`on a ${width} px phone the button is 44 px, in its own row under the title, beside nothing it covers`, async ({ page }) => {
@@ -222,6 +236,20 @@ for (const width of [375, 320]) {
     }
   });
 }
+
+test("on a 320 px phone with a wide font, the row still keeps clear of the zoom buttons, the era's years giving way", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openRound(page, "/");
+  await wideFont(page);
+  await checkLayout(page, 320, "Play random");
+  if (HAS_ERAS) {
+    await openRound(page, "/era/classical-ancient/random", false);
+    await wideFont(page);
+    await checkLayout(page, 320, "Skip map");
+    await expect(page.getByTestId("era-line")).toHaveText(/^Ancient \(1000 BC–AD 499\) · Random year$/);
+    await expect(page.getByTestId("era-line")).not.toContainText("1000", { useInnerText: true });
+  }
+});
 
 for (const width of [375, 320]) {
   test(`on a ${width} px phone a long tapped name is cut short with an ellipsis, clear of the zoom buttons`, async ({ page }) => {
