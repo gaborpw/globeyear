@@ -15,8 +15,14 @@
 //
 // Each era plays here: `era` is the modern one on / and /random, an older one on /era/<era> (src/app/era/). When the
 // data holds an older era, a Change era button under the title opens the era picker (Eras.tsx), and the line beside it
-// names the page's era with its years ("Medieval (500–1491) · Daily #8"); without one the line is as it always was. The year control, the reveal, the share text and the stats follow the era:
-// BC years in the ancient one, and stats and share text of the era's own.
+// names the page's era with its years ("Medieval (500–1491) · Daily #8"); without one the line reads "Daily #8". The
+// year control, the reveal, the share text and the stats follow the era: BC years in the ancient one, and stats and
+// share text of the era's own.
+//
+// A random year is always one tap away (Peter, 4 December 2026): in the same row under the title, a button starts a
+// random round of the page's era, before the guess and after it (src/game/nextRound.ts). On the daily, "Play random"
+// opens the era's random page and leaves the daily as it is, unanswered until it is guessed; on a random round, "Skip
+// map" before a guess and "Play again" after one load a new random puzzle in place.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,8 +31,9 @@ import { randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
+import { nextRoundLabel } from "../game/nextRound";
 import { eraTitle, yearText } from "../game/years";
-import { ApiFailure, getDaily, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
+import { ApiFailure, TOO_MANY, getDaily, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
 import type { PuzzleView, RoundResult } from "../lib/api";
 import { Eras } from "./Eras";
 import { Globe } from "./Globe";
@@ -49,10 +56,14 @@ const MAX_TOOK_MS = 86_400_000;
 
 /** A round once loaded; `day` is the local date a daily was asked for with (the countdown's), null for a random one. */
 type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null };
-type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "failed";
+/** "busy": the API refused the puzzle as too many requests (too_many), and the page says so in the API's words. */
+type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "busy" | "failed";
 
-const retiredOrNot = (e: unknown): Status =>
-  e instanceof ApiFailure && e.code === "puzzle_retired" ? "retired" : e instanceof ApiFailure && e.code === "not_found" ? "absent" : "failed";
+const codeOf = (e: unknown) => (e instanceof ApiFailure ? e.code : null);
+const retiredOrNot = (e: unknown): Status => {
+  const code = codeOf(e);
+  return code === "puzzle_retired" ? "retired" : code === "not_found" ? "absent" : code === "too_many" ? "busy" : "failed";
+};
 
 /** The year the slider starts on: the middle of the range, never year 0, which does not exist. */
 function middleOf(range: { min: number; max: number }): number {
@@ -177,6 +188,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     setAttempt((n) => n + 1);
   }, []);
 
+  /** The daily goes to the era's random page and stays unanswered; a random round loads the next puzzle in place. */
   const playRandom = useCallback(() => {
     if (kind === "random") reload();
     else router.push(randomPath(era));
@@ -228,7 +240,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         // days): sending it again would be refused again, so the round offers today's daily instead.
         setRound(null);
         setStatus("ended");
-      } else setMessage(CANT_REACH);
+      } else setMessage(codeOf(e) === "too_many" ? TOO_MANY : CANT_REACH);
     } finally {
       inFlight.current = false;
       setSending(false);
@@ -254,7 +266,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const eraName = eraTitle(era, round?.puzzle.range);
 
   return (
-    <main className={picker ? `${styles.round} ${styles.withEras}` : styles.round} data-one-screen="">
+    <main className={styles.round} data-one-screen="">
       <div className={styles.stage}>
         {status === "ready" && round ? (
           <div className={styles.globe}>
@@ -267,7 +279,6 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             <h1>
               <Link href="/" prefetch={false}>Globeyear</Link>
             </h1>
-            {!picker && label ? <p>{era === "modern" ? label : `${eraName} · ${label}`}</p> : null}
           </div>
           <div className={styles.tools}>
             <select
@@ -290,18 +301,25 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               ?
             </button>
           </div>
-          {picker ? (
-            // Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css).
-            <div className={styles.eraRow}>
-              <button type="button" className={styles.eras} aria-haspopup="dialog" onClick={() => setErasOpen(true)}>
+          {/* Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css). */}
+          <div className={styles.row}>
+            {picker ? (
+              <button type="button" className={styles.pill} aria-haspopup="dialog" onClick={() => setErasOpen(true)}>
                 Change era
               </button>
+            ) : null}
+            {status === "ready" && round ? (
+              <button type="button" className={styles.pill} onClick={playRandom}>
+                {nextRoundLabel(kind, result !== null)}
+              </button>
+            ) : null}
+            {label ? (
               <p data-testid="era-line">
                 {/* on a narrow phone the line breaks after the era's name, never inside "Daily #8" */}
-                {eraName} · <span className={styles.keep}>{label}</span>
+                {picker || era !== "modern" ? <>{eraName} · <span className={styles.keep}>{label}</span></> : label}
               </p>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </header>
 
         {tapped ? (
@@ -328,6 +346,12 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           <div className={styles.note}>
             <p>{NO_ERA}</p>
             <Link href="/" prefetch={false} className={styles.action}>Play today&apos;s daily</Link>
+          </div>
+        ) : null}
+        {status === "busy" ? (
+          <div className={styles.note}>
+            <p>{TOO_MANY}</p>
+            <button type="button" className={styles.action} onClick={reload}>Try again</button>
           </div>
         ) : null}
         {status === "retired" ? (
