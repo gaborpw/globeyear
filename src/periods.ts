@@ -19,6 +19,15 @@ export type Period = {
   note: string;
 };
 
+/**
+ * Rulers that are not polities: a joint occupation by several powers, which holds no land of its own, so no row has it as its polity.
+ * The value is the name the reveal gives it. Only the Allied Powers' occupations after the Second World War (Germany, Austria, Japan).
+ */
+export const JOINT_RULERS: ReadonlyMap<string, string> = new Map([["allies", "Allied Powers"]]);
+
+/** True for a row of occupied land: its note begins `occupied;`, after a leading `floor;` if it has one (docs/conventions.md, markers in `note`). */
+export const isOccupied = (p: Pick<Period, "note">): boolean => /^(floor; )?occupied;/.test(p.note);
+
 const COLUMNS = ["polity", "name", "start", "end", "ruler", "atoms", "source", "source_kind", "note"];
 
 type Rec = { line: number; fields: string[]; bad: boolean };
@@ -174,6 +183,10 @@ export function loadPeriods(csv: string): Period[] {
       continue;
     }
     const r = parsed.data;
+    const occupied = isOccupied({ note: r.note });
+    if (JOINT_RULERS.has(r.polity)) problems.push(`line ${line}: polity (${r.polity} is a joint occupier, not a polity)`);
+    if (occupied && r.ruler === "") problems.push(`line ${line}: ruler (occupied land needs its occupier as ruler)`);
+    if (JOINT_RULERS.has(r.ruler) && !occupied) problems.push(`line ${line}: ruler (${r.ruler} rules only occupied land)`);
     periods.push({
       polity: r.polity,
       name: r.name,
@@ -189,7 +202,7 @@ export function loadPeriods(csv: string): Period[] {
 
   // A ruler must be some row's polity; checked after the loop, and on rows with other problems too, so row order does not matter.
   for (const { line, ruler } of rulers) {
-    if (!allPolities.has(ruler)) problems.push(`line ${line}: ruler (no row has this polity)`);
+    if (!allPolities.has(ruler) && !JOINT_RULERS.has(ruler)) problems.push(`line ${line}: ruler (no row has this polity)`);
   }
 
   if (problems.length > 0) {

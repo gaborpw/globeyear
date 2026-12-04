@@ -128,6 +128,19 @@ describe("labelsFor", () => {
     expect(chilea.tag).toBeNull();
   });
 
+  test("occupied land names its occupier with occ. in the tag, in the occupier's short form", () => {
+    const tagOf = (ruler: string) => labelsFor([features[COLONY]], [{ name: "Germany", ruler, occupied: true }], fixedMeasure)[0].tag?.text;
+    expect(tagOf("Allied Powers")).toBe("(Allied occ.)");
+    expect(tagOf("United States")).toBe("(U.S. occ.)");
+    expect(tagOf("Soviet Union")).toBe("(U.S.S.R. occ.)");
+    expect(tagOf("Germany")).toBe("(Ger. occ.)");
+    const [l] = labelsFor([features[COLONY]], [{ name: "Germany", ruler: "Allied Powers", occupied: true }], fixedMeasure);
+    expect(l.dependent).toBe(true);
+    expect(l.variants[0].text).toBe("Germany");
+    // a colony's tag is unchanged
+    expect(labelsFor([features[COLONY]], [{ name: "Colonia", ruler: "Germany" }], fixedMeasure)[0].tag?.text).toBe("(Ger.)");
+  });
+
   test("a ruler not in the table is printed in full", () => {
     const labels = labelsFor([features[COLONY]], [{ name: "Colonia", ruler: "Ruritania" }], fixedMeasure);
     expect(labels[0].tag?.text).toBe("(Ruritania)");
@@ -155,6 +168,24 @@ describe("drawLabels", () => {
     const colony = f.names.find((n) => n.text.startsWith("Colonia"))!;
     expect(colony.text).toBe("Colonia(Br.)");
     expect(colony.calls.every((c) => c.font.startsWith("italic "))).toBe(true);
+  });
+
+  test("a Germany-sized occupied land at world zoom on a phone shows its name and its occupier", () => {
+    // Germany is about 9 degrees of longitude by 8 of latitude, centred near 10 E, 51 N
+    const germany = shape([box(6, 47.3, 15, 55)], 3, 1);
+    const f = frame(labelsFor([germany], [{ name: "Germany", ruler: "Allied Powers", occupied: true }], fixedMeasure), view(10, 51, 1, sideFor(PHONE)));
+    expect(f.names.map((n) => strip(n.text))).toEqual(["Germany(Alliedocc.)"]);
+  });
+
+  test("an occupied name shrunk to stay clear of the rim keeps its occupier", () => {
+    // seen from 50 degrees east at 2x on a 1200 px canvas, the Germany-sized shape lies near the rim, so its name is set
+    // smaller than its area asks (22 px) to stay out of the fade
+    const germany = shape([box(6, 47.3, 15, 55)], 3, 1);
+    const f = frame(labelsFor([germany], [{ name: "Germany", ruler: "Allied Powers", occupied: true }], fixedMeasure), view(50, 51, 2, 1200));
+    expect(f.placed).toHaveLength(1);
+    expect(f.placed[0].font).toBeLessThan(22);
+    expect(f.placed[0].tagged).toBe(true);
+    expect(f.names.map((n) => strip(n.text))).toEqual(["Germany(Alliedocc.)"]);
   });
 
   test("names are drawn where the placements say, each letter inside its own box", () => {

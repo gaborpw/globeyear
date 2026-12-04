@@ -4,12 +4,21 @@ import { checkCoverage, worldAt } from "../../src/world.ts";
 import type { Holder } from "../../src/world.ts";
 import { atomsOfRegion } from "../../src/regions.ts";
 import type { Region } from "../../src/regions.ts";
+import { labelOf, principalAtoms } from "../../src/names.ts";
+import type { Label } from "../../src/names.ts";
 import { noStateEntries, realAtoms, realPeriods, realRegions, unclaimedIds } from "../../src/real.ts";
 import { coverageFrom, lastFullYear } from "../../src/years.ts";
 
 /** Who held `atom` on 31 December of `year`, or nothing. */
 export function holder(year: number, atom: string): Holder | undefined {
   return worldAt(realPeriods(), `${year}-12-31`).get(atom);
+}
+
+/** What the player reads on the shape that holds `atom` on 31 December of `year`, as the reveal file gives it (name, ruler's name, occupied), or nothing. */
+export function label(year: number, atom: string): Label | undefined {
+  const date = `${year}-12-31`;
+  const h = worldAt(realPeriods(), date).get(atom);
+  return h && labelOf(h, date, realPeriods(), principalAtoms(realPeriods(), realAtoms()), realAtoms());
 }
 
 /** True when some atom is held by `polity` on 31 December of `year`. */

@@ -1,7 +1,7 @@
 // Fact tests for the East and Southeast Asia rows of data/periods.csv (Task 6c, second half): dated facts from the task brief and from the research, and full coverage of the whole asia-middle-east region (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources } from "../../src/real.ts";
-import { exists, holder, regionCoverage } from "./helpers.ts";
+import { exists, holder, label, regionCoverage } from "./helpers.ts";
 
 /** Polity and ruler together, so a fact about a ruler cannot pass on the wrong polity. */
 function held(year: number, atom: string): { polity: string; ruler: string | null } | undefined {
@@ -39,16 +39,26 @@ describe.skipIf(!hasSources())("east and southeast asia facts", () => {
   });
 
   test("Japan, Mongolia and Thailand hold their land throughout", () => {
-    expect(held(1945, "A0:JPN")).toEqual({ polity: "japan", ruler: null });
+    expect(held(1945, "A0:JPN")?.polity).toBe("japan");
     expect(held(1945, "A0:MNG")).toEqual({ polity: "mongolia", ruler: null });
     expect(held(1945, "A0:THA")).toEqual({ polity: "thailand", ruler: null });
     expect(holder(1948, "A0:THA")?.name).toBe("Siam");
     expect(holder(1949, "A0:THA")?.name).toBe("Thailand");
   });
 
-  test("Korea: occupied, then two states", () => {
-    expect(held(1945, "A0:KOR")).toEqual({ polity: "korea-occupied", ruler: null });
-    expect(held(1947, "A0:PRK")).toEqual({ polity: "korea-occupied", ruler: null });
+  test("Japan is under the Allied Powers from the surrender of 2 September 1945 until 28 April 1952", () => {
+    expect(holder(1945, "A0:JPN")).toEqual({ polity: "japan", name: "Japan", ruler: "allies", occupied: true });
+    expect(label(1951, "A0:JPN")).toEqual({ name: "Japan", ruler: "Allied Powers", occupied: true });
+    expect(label(1952, "A0:JPN")).toEqual({ name: "Japan", ruler: null });
+    // Japan still rules the South Seas Mandate while it is occupied, and is named for it
+    expect(label(1946, "A0:PLW")).toEqual({ name: "South Seas Mandate", ruler: "Japan" });
+  });
+
+  test("Korea: occupied in two zones, then two states", () => {
+    expect(held(1945, "A0:KOR")).toEqual({ polity: "korea-occupied", ruler: "united-states" });
+    expect(held(1947, "A0:PRK")).toEqual({ polity: "korea-occupied", ruler: "ussr" });
+    expect(label(1947, "A0:KOR")).toEqual({ name: "Korea", ruler: "United States", occupied: true });
+    expect(label(1947, "A0:PRK")).toEqual({ name: "Korea", ruler: "Soviet Union", occupied: true });
     expect(held(1948, "A0:KOR")).toEqual({ polity: "korea-south", ruler: null });
     expect(held(1948, "A0:PRK")).toEqual({ polity: "korea-north", ruler: null });
     expect(exists(1948, "korea-occupied")).toBe(false);

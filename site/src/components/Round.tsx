@@ -307,7 +307,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         {tapped ? (
           <p className={styles.tapped} role="status" data-testid="tapped">
             <b>{tapped.name ?? unnamed}</b>
-            {tapped.ruler ? <span> ruled by {tapped.ruler}</span> : null}
+            {tapped.ruler ? <span> {tapped.occupied ? "occupied by" : "ruled by"} {tapped.ruler}</span> : null}
           </p>
         ) : null}
 

@@ -1,7 +1,7 @@
 // Fact tests for the europe-ussr rows of data/periods.csv: dated facts from the task brief and from the research, and full coverage of the region (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources } from "../../src/real.ts";
-import { exists, holder, regionCoverage } from "./helpers.ts";
+import { exists, holder, label, regionCoverage } from "./helpers.ts";
 
 describe.skipIf(!hasSources())("europe-ussr facts", () => {
   test("the brief's facts", () => {
@@ -25,6 +25,21 @@ describe.skipIf(!hasSources())("europe-ussr facts", () => {
     expect(holder(1949, "A1:DEU:DE-BY")?.polity).toBe("germany-west");
     expect(holder(1948, "A1:DEU:DE-SN")?.polity).toBe("germany-occupied");
     expect(holder(1949, "A1:DEU:DE-SN")?.polity).toBe("germany-east");
+  });
+
+  test("occupied Germany reads as Germany under the Allied Powers, one shape with no zones", () => {
+    // four zones administered by the main Allied powers after the surrender of 8 May 1945 (history.state.gov, German Democratic Republic)
+    expect(holder(1947, "A1:DEU:DE-BY")).toEqual({ polity: "germany-occupied", name: "Germany", ruler: "allies", occupied: true });
+    expect(label(1947, "A1:DEU:DE-BY")).toEqual({ name: "Germany", ruler: "Allied Powers", occupied: true });
+    expect(label(1947, "A1:DEU:DE-SN")).toEqual(label(1947, "A1:DEU:DE-BY"));
+    expect(label(1949, "A1:DEU:DE-BY")).toEqual({ name: "West Germany", ruler: null });
+  });
+
+  test("Austria is occupied by the four powers until the State Treaty of 15 May 1955", () => {
+    expect(holder(1950, "A1:AUT:AT-9")).toEqual({ polity: "austria", name: "Austria", ruler: "allies", occupied: true });
+    expect(label(1950, "A1:AUT:AT-9")).toEqual({ name: "Austria", ruler: "Allied Powers", occupied: true });
+    expect(label(1954, "A1:AUT:AT-9")).toEqual({ name: "Austria", ruler: "Allied Powers", occupied: true });
+    expect(label(1955, "A1:AUT:AT-9")).toEqual({ name: "Austria", ruler: null });
   });
 
   test("the Saar is French-protected from 1947 and West German from 1957", () => {

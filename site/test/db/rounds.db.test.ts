@@ -3,7 +3,7 @@
 // Needs Postgres: `docker compose up -d --wait` in site/.
 //
 // The fixture's maps: m0f3a5c7e9b1d is 1945 to 1950, m6d2b8e4a1c3f 1951 to 1955, mc19e7f05a2b8 1956 to 1960.
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -303,6 +303,22 @@ describe("getMap and getNames", () => {
         expect(await codeOf(() => getMap(id, deps(db, { db: untouchable }))), id).toBe("not_found");
         expect(await codeOf(() => getNames(id, deps(db, { db: untouchable }))), id).toBe("not_found");
       }
+    });
+  });
+
+  test("occupied land's names say so, and nothing else a reveal file holds is passed on", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const dir = fixtureCopy();
+      const file = join(dir, "maps", `${M1}.reveal.json`);
+      const { names } = JSON.parse(readFileSync(file, "utf8")) as { names: Array<{ name: string | null; ruler: string | null }> };
+      const k = names.findIndex((n) => n.name !== null);
+      const marked = names.map((n, i) => (i === k ? { ...n, ruler: "Allied Powers", occupied: true, extra: "x" } : { ...n, extra: "x" }));
+      writeFileSync(file, JSON.stringify({ names: marked }));
+      const onM1 = await storedPuzzle(db, me, M1, 1947);
+      const got = (await getNames(onM1, deps(db, { dataDir: dir }))).names;
+      expect(got[k]).toEqual({ name: names[k].name, ruler: "Allied Powers", occupied: true });
+      got.forEach((n, i) => { if (i !== k) expect(Object.keys(n).sort()).toEqual(["name", "ruler"]); });
     });
   });
 

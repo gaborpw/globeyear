@@ -123,8 +123,8 @@ function landSpots(play: PlayFile, names: Names, start: { lon: number; lat: numb
     for (let y = 6; y < size; y += 12) {
       const i = pick(map, view, x, y);
       if (i === null || ![[-3, 0], [3, 0], [0, -3], [0, 3]].every(([dx, dy]) => pick(map, view, x + dx, y + dy) === i)) continue;
-      const { name, ruler } = names[i];
-      found.push({ x, y, shows: `${name ?? "Unclaimed land"}${ruler ? ` ruled by ${ruler}` : ""}`, rank: ruler ? 0 : name ? 1 : 2 });
+      const { name, ruler, occupied } = names[i];
+      found.push({ x, y, shows: `${name ?? "Unclaimed land"}${ruler ? ` ${occupied ? "occupied by" : "ruled by"} ${ruler}` : ""}`, rank: ruler ? 0 : name ? 1 : 2 });
     }
   }
   return found.sort((a, b) => a.rank - b.rank).map(({ x, y, shows }) => ({ x, y, shows }));

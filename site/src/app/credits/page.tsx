@@ -56,8 +56,11 @@ export default function Credits() {
       <ul>
         <li>The map shows recognised borders, not front lines.</li>
         <li>
-          Wartime occupations are not drawn: an occupied country is still shown as itself. Germany from 1945 to 1949
-          and Korea from 1945 to 1948 are the exceptions, since neither had a state of its own then.
+          Wartime occupations are not drawn: an occupied country is still shown as itself. The Allied occupations after
+          the Second World War are the exception. Germany to 1949, Austria to 1955 and Japan to 1952 are each one shape
+          with its own name and the occupier in brackets, such as Germany (Allied occ.), drawn in a lighter tint of its
+          own colour. Korea to 1948 is drawn in its two zones, Korea (U.S. occ.) and Korea (U.S.S.R. occ.), in a lighter
+          tint of each occupier&apos;s colour. The zones of Germany and Austria are not drawn.
         </li>
         <li>
           Disputed territories follow the source for that period. A place that broke away and runs itself is drawn on

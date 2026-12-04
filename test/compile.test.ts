@@ -91,6 +91,32 @@ describe("a small world", () => {
   });
 });
 
+describe("occupied land", () => {
+  const periods = [
+    P("aland", "1945-01-01", null, ["A0:AAA"], null, "Aland"),
+    { ...P("bland", "1945-01-01", "1949-12-31", ["A0:BBB"], "allies", "Bland"), note: "occupied; by the Allied Powers" },
+    { ...P("cland", "1945-01-01", null, ["A0:CCC"], "aland", "Cland"), note: "floor; occupied; by Aland" },
+    P("bland", "1950-01-01", null, ["A0:BBB"], null, "Bland"),
+  ];
+
+  test("reads as its own name with its occupier, marked occupied, in the tint; other names carry no mark", async () => {
+    const layer = await prepare(smallGeo, smallAtoms, periods, ["A0:UUU"], 1945, 1950);
+    const out = compileMap("m0123456789ab", 1949, layer);
+    const geometries = (out.play as Topology).objects.w.geometries!;
+    const at = (name: string) => out.reveal.names.findIndex(n => n.name === name);
+    expect(out.reveal.names[at("Bland")]).toEqual({ name: "Bland", ruler: "Allied Powers", occupied: true });
+    expect(out.reveal.names[at("Cland")]).toEqual({ name: "Cland", ruler: "Aland", occupied: true });
+    expect(out.reveal.names[at("Aland")]).toEqual({ name: "Aland", ruler: null });
+    expect(geometries[at("Bland")].properties).toMatchObject({ d: 1 });
+    expect(geometries[at("Cland")].properties).toEqual({ c: geometries[at("Aland")].properties!.c, d: 1 });
+    // the Allied Powers hold no land and have no colour: land they occupy keeps its own colour, in the tint
+    expect(geometries[at("Bland")].properties!.c).toBe(layer.colours.get("bland"));
+    expect(layer.colours.has("allies")).toBe(false);
+    const free = compileMap("m0123456789ab", 1950, layer);
+    expect(free.reveal.names.find(n => n.name === "Bland")).toEqual({ name: "Bland", ruler: null });
+  });
+});
+
 test("an atom with no holder that is not unclaimed is an error", async () => {
   // A0:UUU has no holder and is not listed as unclaimed, so no map can be drawn; the error names the atom and the year.
   const layer = await prepare(smallGeo, smallAtoms, smallPeriods, [], 1945, 1950);
@@ -103,7 +129,7 @@ test("land with no recorded state is drawn as neutral land on the days it is lis
   const layer = await prepare(smallGeo, smallAtoms, early, [], 1880, 1900, undefined, noState);
   const out = compileMap("m0123456789ab", 1899, layer);
   const neutral = out.groups.find(g => g.atoms.includes("A0:UUU"))!;
-  expect(neutral).toEqual({ polity: null, name: null, ruler: null, atoms: ["A0:UUU"] });
+  expect(neutral).toEqual({ polity: null, name: null, ruler: null, occupied: false, atoms: ["A0:UUU"] });
   const i = out.groups.indexOf(neutral);
   expect(out.reveal.names[i]).toEqual({ name: null, ruler: null });
   expect((out.play as { objects: { w: { geometries: Array<{ properties: { c: number; d: number } }> } } }).objects.w.geometries[i].properties).toEqual({ c: PALETTE_SIZE, d: 0 });

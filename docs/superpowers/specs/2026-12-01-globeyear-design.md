@@ -456,3 +456,21 @@ These replace what the sections above say where they differ.
     What it never reviewed is an accepted gap, not clean coverage:
     `docs/security-audit-gaps.md` lists each area and which were hardened
     anyway.
+12. **Occupied countries show their occupier (3 December 2026).** Peter
+    played a 1947 round and took occupied Germany for a mistake: nothing
+    at world zoom said it was occupied. His pick, "Label the occupier":
+    one shape per occupied country, named like "Germany (Allied occ.)",
+    using the data's ruler column, with no zone borders. The Allied
+    occupations after the Second World War (Germany to 1949, Austria to
+    1955, Japan to 1952, Korea to 1948 in its two zones) are drawn with
+    the occupier as ruler; the name is the country's own. Occupied land
+    is set like a territory (lighter italic, lighter tint) with "occ."
+    in the tag, "(Allied occ.)", "(U.S. occ.)", "(U.S.S.R. occ.)", and
+    its tag is tried at every zoom, not only when it fits inside the
+    land; it still gives way to another name. Tapping it says "occupied
+    by" the occupier. Land the Allied Powers occupy keeps its own colour
+    in the tint; land one power occupies takes that power's tint, as a
+    colony does. This replaces item 2's tag rule for occupied land and
+    the "occupations are not drawn" rule for these four. The maps of
+    1945 to 1954 change, and with them their ids; nothing reaches
+    players before a new data release.

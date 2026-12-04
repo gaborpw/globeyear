@@ -21,13 +21,14 @@ function bracket(run: NameRun, era: Era): { lo: number; hi: number } {
   return { lo, hi };
 }
 
-/** The years in the clue are history's own, not map years, and a floor start is never printed as a founding. */
+/** The years in the clue are history's own, not map years, and a floor start is never printed as a founding. An occupation's own run says so ("Germany (occupied, 1945 to 1949)"). */
 function text(run: NameRun): string {
   const from = yearOf(run.start);
-  if (run.fromFloor) return `${run.name} (until ${yearOf(run.end!)})`;
-  if (run.end === null) return `${run.name} (since ${from})`;
+  const mark = run.occupied ? "occupied, " : "";
+  if (run.fromFloor) return `${run.name} (${mark}until ${yearOf(run.end!)})`;
+  if (run.end === null) return `${run.name} (${mark}since ${from})`;
   const to = yearOf(run.end);
-  return from === to ? `${run.name} (${from})` : `${run.name} (${from} to ${to})`;
+  return from === to ? `${run.name} (${mark}${from})` : `${run.name} (${mark}${from} to ${to})`;
 }
 
 /**

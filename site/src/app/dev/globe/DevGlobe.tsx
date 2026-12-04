@@ -44,6 +44,7 @@ export function DevGlobe({ mapText, names, view }: Props) {
   const shapes = map.objects.w.geometries.length, named = names.filter((n) => n.name).length;
   const tapped = picked === null ? "Tap a country to see its name." : picked.index === null ? "The sea." : names[picked.index]?.name ?? "Unclaimed land";
   const ruler = picked?.index != null ? names[picked.index]?.ruler : null;
+  const occupied = picked?.index != null && names[picked.index]?.occupied === true;
 
   return (
     <div ref={pageRef} className={styles.page}>
@@ -64,7 +65,7 @@ export function DevGlobe({ mapText, names, view }: Props) {
         </div>
         <p role="status" className={styles.status}>
           {tapped}
-          {ruler ? <span> ruled by {ruler}</span> : null}
+          {ruler ? <span> {occupied ? "occupied by" : "ruled by"} {ruler}</span> : null}
         </p>
       </section>
       <section className={styles.below}>
