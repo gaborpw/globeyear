@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
-import { PROVINCE_ATOM_ID, WHOLE_ATOM_ID, buildAtoms } from "../src/atoms.ts";
+import { CUT_ATOM_ID, PROVINCE_ATOM_ID, WHOLE_ATOM_ID, buildAtoms } from "../src/atoms.ts";
 import { hasSources, realAtoms, realCollections, realWholeCountries, splitCodes, unclaimedIds } from "../src/real.ts";
 
 const load = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8")) as FeatureCollection;
@@ -182,8 +182,25 @@ describe.skipIf(!hasSources())("real Natural Earth data", () => {
     expect(rus).toEqual(expect.arrayContaining(["A1:RUS:UA-43", "A1:RUS:UA-40", "A1:RUS:RUS99"]));
   });
 
+  test("Europe and the former USSR are split where a border before 1945 follows province lines", () => {
+    const ids = new Set(built.atoms.map((a) => a.id));
+    // One province on the far side of an old border per country: Alsace-Moselle, Trentino, Istria, Southern Dobruja, Transylvania, Galicia,
+    // West Belarus, Greater Poland, Klaipeda, Crete, Vojvodina, North Schleswig's region, Svalbard, Khiva, Bukhara, the Pamirs and Burgenland.
+    // Slovenia, Moldova and Montenegro stay whole: their provinces are municipalities under the visibility threshold, so they are cut instead.
+    const provinces = [
+      "A1:FRA:FR-67", "A1:FRA:FR-68", "A1:FRA:FR-57", "A1:ITA:IT-TN", "A1:ITA:IT-BZ", "A1:HRV:HR-18", "A1:BGR:BG-08", "A1:BGR:BG-19",
+      "A1:ROU:RO-CJ", "A1:UKR:UA-46", "A1:BLR:BY-HR", "A1:POL:PL-WP", "A1:LTU:LT-KL", "A1:GRC:GR-M", "A1:SRB:RS-06",
+      "A1:DNK:DK-83", "A1:NOR:NO-21", "A1:UZB:UZ-XO", "A1:UZB:UZ-BU", "A1:TKM:TM-D", "A1:TJK:TJ-GB", "A1:AUT:AT-1",
+    ];
+    for (const id of provinces) expect(ids.has(id), id).toBe(true);
+    for (const code of ["FRA", "ITA", "HRV", "BGR", "ROU", "UKR", "BLR", "POL", "LTU", "GRC", "SRB", "DNK", "NOR", "TKM", "UZB", "TJK", "AUT"]) {
+      expect(ids.has(`A0:${code}`), code).toBe(false);
+    }
+  });
+
   test("every real atom id matches the id patterns", () => {
-    for (const a of built.atoms) expect(a.id).toMatch(a.id.startsWith("A0:") ? WHOLE_ATOM_ID : PROVINCE_ATOM_ID);
+    // A piece cut along data/cuts.geojson carries its atom's id, a tilde and its slug.
+    for (const a of built.atoms) expect(a.id).toMatch(a.id.includes("~") ? CUT_ATOM_ID : a.id.startsWith("A0:") ? WHOLE_ATOM_ID : PROVINCE_ATOM_ID);
   });
 
   test("every id in unclaimed.json is a real atom", () => {

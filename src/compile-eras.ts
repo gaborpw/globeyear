@@ -35,7 +35,7 @@ import { MIN_VISIBLE_KM2 } from "./spans.ts";
 import { ERAS } from "./snapshots.ts";
 import type { Era, Eras } from "./snapshots.ts";
 
-/** Share of the tile layer's points mapshaper keeps, as the modern atoms (SIMPLIFY_PERCENT). Each map is simplified again after merging (ERA_MAP_LADDER). */
+/** Share of the tile layer's points mapshaper keeps, as the modern atoms once did (12%, now SIMPLIFY_INTERVAL_M). Each map is simplified again after merging (ERA_MAP_LADDER). */
 export const ERA_SIMPLIFY_PERCENT = 12;
 
 /** The credit Cliopatria's licence (CC BY 4.0) asks for, word for word as in docs/older-eras-proposal.md and the README. */

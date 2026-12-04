@@ -2,7 +2,9 @@
 // the pre-1880 snapshot files and the Cliopatria zip. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
+import { z } from "zod";
 import { buildAtoms } from "./atoms.ts";
+import { conformProvinces } from "./conform.ts";
 import { cutAtoms, loadCuts } from "./cuts.ts";
 import type { Cut } from "./cuts.ts";
 import type { Atom } from "./atoms.ts";
@@ -34,7 +36,26 @@ let collections: { admin0: FeatureCollection; admin1: FeatureCollection } | unde
 let cached: { atoms: Atom[]; geo: FeatureCollection } | undefined;
 let cachedWhole: Atom[] | undefined;
 
-const splitCountries = (): string[] => json("data/split-countries.json").countries;
+const splitListSchema = z.object({ countries: z.array(z.string()), asReleased: z.array(z.string()) });
+
+/**
+ * data/split-countries.json checked: the countries split into provinces, and those of them whose provinces keep Natural Earth's own edges (split
+ * in v0.1.0). Every other split country is fitted to its outline, so a missing `asReleased` or a code there that is not split stops the build.
+ */
+export function loadSplitList(file: unknown): { countries: string[]; asReleased: string[] } {
+  const parsed = splitListSchema.safeParse(file);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`split-countries.json: ${issue.path.join(".") || "file"}: ${issue.message}`);
+  }
+  const { countries, asReleased } = parsed.data;
+  const stray = asReleased.filter(c => !countries.includes(c));
+  if (stray.length > 0) throw new Error(`split-countries.json: asReleased: ${stray.join(", ")} ${stray.length === 1 ? "is" : "are"} not in countries`);
+  return { countries, asReleased };
+}
+
+const splitCountries = (): string[] => loadSplitList(json("data/split-countries.json")).countries;
+const asReleased = (): string[] => loadSplitList(json("data/split-countries.json")).asReleased;
 
 /** The two Natural Earth files, parsed once per process. */
 export function realCollections(): { admin0: FeatureCollection; admin1: FeatureCollection } {
@@ -52,15 +73,16 @@ export function realCuts(): Cut[] {
   return loadCuts(json("data/cuts.geojson"));
 }
 
-// Cutting runs mapshaper, which is asynchronous, while realAtoms() and realGeo() are synchronous and used everywhere. So when the cut file has
-// cuts and the sources are on disk, the atoms are built and cut here, once, as this module loads. With no cuts (or no sources) nothing is
-// read until it is asked for, as before.
-if (hasSources() && realCuts().length > 0) {
+// Fitting provinces to their country's outline and cutting run mapshaper, which is asynchronous, while realAtoms() and realGeo() are
+// synchronous and used everywhere. So when the sources are on disk the atoms are built, fitted and cut here, once, as this module loads.
+if (hasSources()) {
   const built = build(splitCountries());
-  cached = await cutAtoms(built.atoms, built.geo, realCuts());
+  const released = new Set(asReleased());
+  const fitted = await conformProvinces(built.atoms, built.geo, realCollections().admin0, splitCountries().filter(c => !released.has(c)));
+  cached = realCuts().length > 0 ? await cutAtoms(fitted.atoms, fitted.geo, realCuts()) : fitted;
 }
 
-/** Every atom, built once from the real sources and the split list, and cut by data/cuts.geojson. */
+/** Every atom, built once from the real sources and the split list, fitted to the outlines (src/conform.ts) and cut by data/cuts.geojson. */
 export function realAtoms(): Atom[] {
   return (cached ??= build(splitCountries())).atoms;
 }
@@ -78,6 +100,11 @@ export function realWholeCountries(): Atom[] {
 /** The country codes cut into provinces (data/split-countries.json). */
 export function splitCodes(): string[] {
   return splitCountries();
+}
+
+/** The split countries whose provinces keep Natural Earth's own edges, as in release v0.1.0 (data/split-countries.json). */
+export function asReleasedCodes(): string[] {
+  return asReleased();
 }
 
 /** data/periods.csv parsed and checked, read fresh each call because research tasks edit it. */

@@ -1,4 +1,5 @@
 // Tests for the compiler: the seeded shuffle, which year a map is drawn from, a four-square world compiled end to end, and the real build's files.
+import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,13 +8,14 @@ import type { Feature, FeatureCollection } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { buildAtoms } from "../src/atoms.ts";
 import type { Atom } from "../src/atoms.ts";
 import { PALETTE_SIZE, ownerOf } from "../src/colours.ts";
-import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
-import { buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
+import { LAT_STEP, LON_STEP, repaired, simplified, simplifiedTo } from "../src/lattice.ts";
+import { SIMPLIFY_INTERVAL_M, buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
 import type { Compiled, Layer } from "../src/compile.ts";
 import type { Period } from "../src/periods.ts";
-import { hasSources, realAtoms, realGeo, realPeriods, realPins, unclaimedIds } from "../src/real.ts";
+import { asReleasedCodes, hasSources, realAtoms, realCollections, realGeo, realPeriods, realPins, unclaimedIds } from "../src/real.ts";
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import { worldAt } from "../src/world.ts";
@@ -129,6 +131,19 @@ function expectNothingElse(play: Topology) {
   expect(geometries.length).toBeGreaterThan(0);
   for (const g of geometries) expect(Object.keys(g).sort()).toEqual(["arcs", "properties", "type"]);
 }
+
+// SIMPLIFY_INTERVAL_M stands for the 12% that release v0.1.0 was simplified with: on the atoms of v0.1.0 (its split list, no fitting, no cuts)
+// both must keep exactly the same points, so the released maps keep their shape.
+describe.skipIf(!hasSources())("the simplification distance", () => {
+  test("on the atoms of v0.1.0 it writes the very layer that 12% of the points wrote", async () => {
+    const { admin0, admin1 } = realCollections();
+    const onLattice = await repaired(buildAtoms(admin0, admin1, asReleasedCodes()).geo, "", "v0.1.0 atoms");
+    const hash = (fc: FeatureCollection) => createHash("sha256").update(JSON.stringify(fc)).digest("hex");
+    const [byShare, byDistance] = await Promise.all([simplified(onLattice, 12), simplifiedTo(onLattice, SIMPLIFY_INTERVAL_M)]);
+    expect(byShare.features.length).toBeGreaterThan(0);
+    expect(hash(byDistance)).toBe(hash(byShare));
+  }, 60_000);
+});
 
 describe.skipIf(!hasSources())("the real build", () => {
   let dir: string;
