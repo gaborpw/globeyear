@@ -54,33 +54,34 @@ function merged(ranges: Array<[number, number]>): Array<[number, number]> {
   return out;
 }
 
-/** The id `spans` draw at `year`, if they cover it. */
-const drawnAt = (spans: Span[], year: number) => spans.find(s => s.startYear <= year && year <= s.endYear)?.id;
+/** The span of `spans` that draws `year`, if they cover it. */
+const drawnAt = (spans: Span[], year: number) => spans.find(s => s.startYear <= year && year <= s.endYear);
 
 /**
  * The aliases of one era: for each recorded id and each year it covered at which `spans` (this build's) do not draw it, the id they draw there,
- * as runs of years with one target. Sorted by id, then year. Years `spans` do not cover get none.
+ * as runs of years within one span. Sorted by id, then year. Years `spans` do not cover get none.
  */
 export function aliasesFor(recorded: IdYears, spans: Span[]): Alias[] {
   const out: Alias[] = [];
   for (const id of Object.keys(recorded).sort(cmp)) {
-    let run: Alias | undefined;
+    let run: { alias: Alias; span: Span } | undefined;
     const close = () => {
-      if (run) out.push(run);
+      if (run) out.push(run.alias);
       run = undefined;
     };
     for (const [from, to] of merged(recorded[id])) {
       close();
       for (let y = from; y <= to; y = next(y)) {
         const now = drawnAt(spans, y);
-        if (now === undefined || now === id || spans.some(s => s.id === id && s.startYear <= y && y <= s.endYear)) {
+        if (now === undefined || now.id === id) {
           close();
           continue;
         }
-        if (run && run.to === now && next(run.endYear) === y) run.endYear = y;
+        // a run stays inside one span, so the site can check that its target draws every one of its years (site/src/server/catalogue-schema.ts)
+        if (run && run.span === now) run.alias.endYear = y;
         else {
           close();
-          run = { id, startYear: y, endYear: y, to: now };
+          run = { alias: { id, startYear: y, endYear: y, to: now.id }, span: now };
         }
       }
     }

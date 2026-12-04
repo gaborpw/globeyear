@@ -40,6 +40,13 @@ describe("aliasesFor", () => {
     ]);
   });
 
+  test("a run never crosses from one span to the next, even of the same id, so each alias lies inside one span", () => {
+    expect(aliasesFor({ [A]: [[1945, 1950]] }, [span(B, 1945, 1947), span(B, 1948, 1950)])).toEqual([
+      { id: A, startYear: 1945, endYear: 1947, to: B },
+      { id: A, startYear: 1948, endYear: 1950, to: B },
+    ]);
+  });
+
   test("years the build no longer covers get no alias: a puzzle there stays retired", () => {
     expect(aliasesFor({ [A]: [[1940, 1946]] }, [span(B, 1945, 1950)])).toEqual([{ id: A, startYear: 1945, endYear: 1946, to: B }]);
     expect(aliasesFor({ [A]: [[1900, 1910]] }, [span(B, 1945, 1950)])).toEqual([]);
