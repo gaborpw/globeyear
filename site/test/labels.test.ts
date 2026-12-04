@@ -177,6 +177,17 @@ describe("drawLabels", () => {
     expect(f.names.map((n) => strip(n.text))).toEqual(["Germany(Alliedocc.)"]);
   });
 
+  test("an occupied name shrunk to stay clear of the rim keeps its occupier", () => {
+    // seen from 50 degrees east at 2x on a 1200 px canvas, the Germany-sized shape lies near the rim, so its name is set
+    // smaller than its area asks (22 px) to stay out of the fade
+    const germany = shape([box(6, 47.3, 15, 55)], 3, 1);
+    const f = frame(labelsFor([germany], [{ name: "Germany", ruler: "Allied Powers", occupied: true }], fixedMeasure), view(50, 51, 2, 1200));
+    expect(f.placed).toHaveLength(1);
+    expect(f.placed[0].font).toBeLessThan(22);
+    expect(f.placed[0].tagged).toBe(true);
+    expect(f.names.map((n) => strip(n.text))).toEqual(["Germany(Alliedocc.)"]);
+  });
+
   test("names are drawn where the placements say, each letter inside its own box", () => {
     // each view is centred near one shape, whose name must be among those drawn, so the test cannot pass on no names
     for (const [v, known] of [[view(-10, 15), BIG], [view(30, 0, 2), STRIP], [view(-75, -5, 4), COLONY]] as const) {

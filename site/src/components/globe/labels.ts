@@ -499,10 +499,11 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
       const [x, y] = p;
       const size = font ?? o.font;
       const angle = ahead ? upright(l, x, y, ahead) : 0;
-      // a colony's tag only where it fits inside the land at a readable size; occupied land's always, at least at the
-      // italic floor, running past the land's edge if it must, as an overflowing name does: an occupation can't be
-      // read off the map any other way (Peter, 3 December 2026). Either gives way when it runs into another name.
-      const tagged = font == null && l.tag != null && (l.occupied || (size * LABEL.tag >= LABEL.floor[1]
+      // a colony's tag only at the name's own size, where it fits inside the land at a readable size; occupied land's
+      // at any size (shrunk near the rim too), at least at the italic floor, running past the land's edge if it must,
+      // as an overflowing name does: an occupation can't be read off the map any other way (Peter, 3 December 2026).
+      // Either gives way when it runs into another name.
+      const tagged = l.tag != null && (l.occupied || (font == null && size * LABEL.tag >= LABEL.floor[1]
         && size <= r * o.spill * Math.min(o.g.room / Math.max(o.lay.w1, LABEL.tag * l.tag.w1), o.g.tall / (o.lay.h1 + LABEL.leading * LABEL.tag))));
       const s: Setting = { g: o.g, vi: o.vi, lay: o.lay, spill: o.spill, rank: o.rank, turned: o.turned, i, font: size, x, y, angle, tagged, box: null as unknown as Box, far: 0 };
       s.box = boxOf(l, s, false);
