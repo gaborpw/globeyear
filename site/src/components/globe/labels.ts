@@ -27,7 +27,7 @@ export const LABEL = {
   halo: [0.22, 3], // stroke width of the halo, 0.22 em up to 3 px: at small sizes a full 3 px fills the gaps and reads as a box
   gap: 3, // the least space between two names
   fade: [0.85, 1], // a name fades out as its far corner goes from 85% of the disc's radius to the rim
-  tag: 0.8, // a colony's "(Br.)" line is set at 80% of its name's size
+  tag: 0.8, // a colony's "(Br.)" line is set at 80% of its name's size; occupied land's never under the italic floor
   rows: 16, // parallels across each shape where places for its name are looked for
   margin: 1.25, // the centroid keeps the name unless another place lets it be 25% bigger
   spread: 15, // a big shape's extra places for its name are at least 15 degrees of arc from each other
@@ -60,11 +60,15 @@ export function scaledFont(font: number, r: number, reference: number = REFERENC
   return Math.max(SHRINK_FLOOR, (font * r) / reference);
 }
 
-/** Printed globes' short forms for a ruler, in the colony's tag; a ruler not listed is printed in full. */
+/**
+ * Printed globes' short forms for a ruler, in the colony's tag; a ruler not listed is printed in full. Occupied land adds
+ * "occ." after its occupier's ("Germany (Allied occ.)", "Norway (Ger. occ.)"); the Allied Powers rule only occupied land.
+ */
 export const RULER_TAG: ReadonlyMap<string, string> = new Map([
   ["United Kingdom", "Br."], ["France", "Fr."], ["Portugal", "Port."], ["Spain", "Sp."], ["Netherlands", "Neth."],
   ["Belgium", "Belg."], ["Italy", "It."], ["United States", "U.S."], ["Australia", "Austr."], ["New Zealand", "N.Z."],
   ["Denmark", "Den."], ["South Africa", "S. Afr."], ["Japan", "Jap."], ["Norway", "Nor."], ["Soviet Union", "U.S.S.R."],
+  ["Germany", "Ger."], ["Allied Powers", "Allied"],
 ]);
 
 /** The only words a long name may be shortened by, and only when the full name can't fit at that zoom. */
@@ -73,8 +77,8 @@ export const SHORT: ReadonlyMap<string, string> = new Map([
   ["Islands", "Is."], ["Saint", "St."], ["and", "&"],
 ]);
 
-/** A map's names, one per shape of its play file and in the same order; null for unclaimed land. */
-export type Names = ReadonlyArray<{ readonly name: string | null; readonly ruler: string | null }>;
+/** A map's names, one per shape of its play file and in the same order; null for unclaimed land. `occupied` marks land whose ruler is an occupier. */
+export type Names = ReadonlyArray<{ readonly name: string | null; readonly ruler: string | null; readonly occupied?: boolean }>;
 
 /** The width of a text set at 1 px, that is in ems: italic for a territory's name and tag, upright capitals otherwise. */
 export type Measure = (text: string, italic: boolean) => number;
@@ -97,6 +101,8 @@ export type Label = {
   index: number;
   feature: Shape;
   dependent: boolean;
+  /** Occupied land: its tag is tried whenever its name is set, not only when the tag fits inside the land. */
+  occupied: boolean;
   /** The square root of the shape's area, in radians: how big the country is. */
   size: number;
   /** The full name, then the short form when it has one. */
@@ -104,7 +110,7 @@ export type Label = {
   anchors: Place[];
   /** The biggest the name can be inside its land anywhere, per pixel of globe radius. */
   biggest: number;
-  /** A colony's "(Br.)" line and its width in ems; null for a country. */
+  /** A colony's "(Br.)" line, or occupied land's "(Allied occ.)", and its width in ems; null for a country. */
   tag: { text: string; w1: number } | null;
   /** The place used last frame, so the name stays put while dragging. */
   last: number;
@@ -178,15 +184,15 @@ export function labelsFor(features: readonly Shape[], names: Names, measure: Mea
     const anchors = anchorsFor(largest, variants[0].layouts, LABEL.perArea * Math.sqrt(area));
     if (!anchors.length) return;   // no inside place with any room: the name is never drawn
     const biggest = Math.max(...anchors.flatMap((a) => [a, a.turn].filter((p) => p !== null).flatMap((p) => variants.map((v) => fitOf(p, v.layouts)))));
-    const tag = n.ruler != null ? tagFor(n.ruler, measure) : null;
-    labels.push({ index: i, feature: f, dependent, size: Math.sqrt(area), variants, anchors, biggest, tag, last: 0, angle: null });
+    const tag = n.ruler != null ? tagFor(n.ruler, n.occupied === true, measure) : null;
+    labels.push({ index: i, feature: f, dependent, occupied: n.occupied === true && n.ruler != null, size: Math.sqrt(area), variants, anchors, biggest, tag, last: 0, angle: null });
   });
   return labels.sort((a, b) => b.size - a.size);
 }
 
-/** A colony's second line, "(Br.)", and its width in ems of tag type. */
-function tagFor(ruler: string, measure: Measure) {
-  const text = "(" + (RULER_TAG.get(ruler) ?? ruler) + ")";
+/** A colony's second line, "(Br.)", or occupied land's, "(Allied occ.)", and its width in ems of tag type. */
+function tagFor(ruler: string, occupied: boolean, measure: Measure) {
+  const text = "(" + (RULER_TAG.get(ruler) ?? ruler) + (occupied ? " occ." : "") + ")";
   return { text, w1: measure(text, true) };
 }
 
@@ -493,8 +499,11 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
       const [x, y] = p;
       const size = font ?? o.font;
       const angle = ahead ? upright(l, x, y, ahead) : 0;
-      const tagged = font == null && l.tag != null && size * LABEL.tag >= LABEL.floor[1]
-        && size <= r * o.spill * Math.min(o.g.room / Math.max(o.lay.w1, LABEL.tag * l.tag.w1), o.g.tall / (o.lay.h1 + LABEL.leading * LABEL.tag));
+      // a colony's tag only where it fits inside the land at a readable size; occupied land's always, at least at the
+      // italic floor, running past the land's edge if it must, as an overflowing name does: an occupation can't be
+      // read off the map any other way (Peter, 3 December 2026). Either gives way when it runs into another name.
+      const tagged = font == null && l.tag != null && (l.occupied || (size * LABEL.tag >= LABEL.floor[1]
+        && size <= r * o.spill * Math.min(o.g.room / Math.max(o.lay.w1, LABEL.tag * l.tag.w1), o.g.tall / (o.lay.h1 + LABEL.leading * LABEL.tag))));
       const s: Setting = { g: o.g, vi: o.vi, lay: o.lay, spill: o.spill, rank: o.rank, turned: o.turned, i, font: size, x, y, angle, tagged, box: null as unknown as Box, far: 0 };
       s.box = boxOf(l, s, false);
       s.far = reach(s.box);
@@ -603,13 +612,17 @@ function upright(l: Label, x: number, y: number, ahead: [number, number]): numbe
   return a;
 }
 
+/** The tag's size as a share of its name's: LABEL.tag, raised for occupied land so the tag is never under the italic floor. */
+const tagScale = (l: Label, font: number) => (l.occupied ? Math.max(LABEL.tag, LABEL.floor[1] / font) : LABEL.tag);
+
 /**
  * The rectangle a name takes on screen, turned with it, with its halo and half the gap kept between names; aabb is
  * the upright box around it, for the fade and a quick first overlap test.
  */
 function boxOf(l: Label, s: Setting, tagged: boolean): Box {
-  const w = (tagged && l.tag ? Math.max(s.lay.w1, LABEL.tag * l.tag.w1) : s.lay.w1) * s.font;
-  const h = (s.lay.h1 + (tagged ? LABEL.leading * LABEL.tag : 0)) * s.font;
+  const k = tagScale(l, s.font);
+  const w = (tagged && l.tag ? Math.max(s.lay.w1, k * l.tag.w1) : s.lay.w1) * s.font;
+  const h = (s.lay.h1 + (tagged ? LABEL.leading * k : 0)) * s.font;
   const halo = haloOf(s.font), hw = (w + halo + LABEL.gap) / 2, hh = (h + halo + LABEL.gap) / 2;
   const c = Math.cos(s.angle * RAD), n = Math.sin(s.angle * RAD);
   const ex = hw * Math.abs(c) + hh * Math.abs(n), ey = hw * Math.abs(n) + hh * Math.abs(c);
@@ -638,7 +651,7 @@ function overlaps(p: Box, q: Box): boolean {
  */
 function setName(ctx: CanvasRenderingContext2D, l: Label, s: Setting, tagged: boolean, alpha: number, palette: Palette): void {
   const colours = nameColours(palette, l.feature.properties.c, l.feature.properties.d, l.dependent), { lay, font } = s;
-  const n = lay.rows.length, t = font * LABEL.tag;
+  const n = lay.rows.length, t = font * tagScale(l, font);
   const lift = tagged ? LABEL.leading * t * 0.6 : 0;   // the name moves up so name and tag together sit centred
   const last = -lift + font * (0.35 + (LABEL.leading * (n - 1)) / 2);
   ctx.save();

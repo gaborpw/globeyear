@@ -22,7 +22,8 @@ export type CatalogueEra = (typeof CATALOGUE_ERAS)[number];
 
 export type MapEntry = { id: string; startYear: number; endYear: number; clues: string[] };
 export type Catalogue = { era: CatalogueEra; firstYear: number; lastYear: number; maps: MapEntry[] };
-export type Reveal = { names: Array<{ name: string | null; ruler: string | null }> };
+/** One name per shape; `occupied: true` only on occupied land, whose ruler is its occupier (data releases before it carry no such mark). */
+export type Reveal = { names: Array<{ name: string | null; ruler: string | null; occupied?: true }> };
 
 const year = z.number().int();
 
@@ -61,7 +62,7 @@ const catalogueSchema = (era: CatalogueEra) =>
     });
 
 const revealSchema = z.object({
-  names: z.array(z.object({ name: z.string().nullable(), ruler: z.string().nullable() })),
+  names: z.array(z.object({ name: z.string().nullable(), ruler: z.string().nullable(), occupied: z.literal(true).optional() })),
 });
 
 /** Where each problem is and what it is, never the values themselves: `maps[1].endYear: Invalid input: ...`. */

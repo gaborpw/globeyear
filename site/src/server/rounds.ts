@@ -292,7 +292,7 @@ export async function getNames(puzzleId: string, deps: RoundDeps = {}): Promise<
   const file = await reveal(row.mapId, dirOf(deps), row.era);
   if (file === null) throw new ApiError("puzzle_retired");
   // Field by field, so nothing else the reveal file may hold one day is passed on.
-  return { names: file.names.map(({ name, ruler }) => ({ name, ruler })) };
+  return { names: file.names.map(({ name, ruler, occupied }) => (occupied ? { name, ruler, occupied } : { name, ruler })) };
 }
 
 /**
