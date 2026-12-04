@@ -9,6 +9,7 @@ import type { Feature, FeatureCollection, MultiPolygon } from "geojson";
 import { feature, merge, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { topology } from "topojson-server";
+import { aliasesFor } from "./aliases.ts";
 import type { Atom } from "./atoms.ts";
 import { cluesFor } from "./clues.ts";
 import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts";
@@ -16,7 +17,7 @@ import { encode, repaired, simplified, simplifiedTo } from "./lattice.ts";
 import { labelOf, principalAtoms } from "./names.ts";
 import type { Label } from "./names.ts";
 import type { Period } from "./periods.ts";
-import { hasSources, noStateEntries, realAtoms, realGeo, realPeriods, realPins, unclaimedIds } from "./real.ts";
+import { hasSources, noStateEntries, realAtoms, realGeo, realPeriods, realPins, realReleased, unclaimedIds } from "./real.ts";
 import { distinctMaps } from "./spans.ts";
 import type { MapSpan } from "./spans.ts";
 import type { NoState } from "./unclaimed.ts";
@@ -199,8 +200,12 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
   };
 }
 
-/** Writes dist-style output under `outDir`: maps/<id>.play.json, maps/<id>.reveal.json and index.json, from the real data. Removes only its own old files first. */
-export async function buildAll(outDir: string): Promise<{ maps: number; spans: number; largestPlayBytes: number; leftOut: string[] }> {
+/**
+ * Writes dist-style output under `outDir`: maps/<id>.play.json, maps/<id>.reveal.json and index.json, from the real data. Removes only its own old files first.
+ * The index's `aliases` name, for each map id of a published release (data/released-ids.json) that this build no longer draws at some of its years, the id
+ * it draws there now (src/aliases.ts).
+ */
+export async function buildAll(outDir: string): Promise<{ maps: number; spans: number; aliases: number; largestPlayBytes: number; leftOut: string[] }> {
   if (!hasSources()) throw new Error("sources missing: run npm run fetch");
   const atoms = realAtoms();
   const periods = realPeriods();
@@ -234,7 +239,8 @@ export async function buildAll(outDir: string): Promise<{ maps: number; spans: n
     firstYear: FIRST_YEAR,
     lastYear: last,
     maps: spans.map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, clues: cluesFor(s, periods, atoms) })),
+    aliases: aliasesFor(realReleased().eras.modern, spans),
   };
   await writeFile(join(outDir, "index.json"), JSON.stringify(index));
-  return { maps: years.size, spans: spans.length, largestPlayBytes, leftOut: leftOut.sort() };
+  return { maps: years.size, spans: spans.length, aliases: index.aliases.length, largestPlayBytes, leftOut: leftOut.sort() };
 }

@@ -85,10 +85,12 @@
   text-transform: uppercase;
 }
 
-/* When the data holds an older era: the Change era button (it opens the era picker, Eras.tsx) and the era's line beside it,
-   in a row of their own under the title. The header's row has no room for a fourth tool on a 375 px phone without
-   squeezing the palette menu, so the row sits under it, out of the header's flow; only the button takes taps. */
-.eraRow {
+/* A row of its own under the title: the Change era button when the data holds an older era (it opens the era picker,
+   Eras.tsx), the random button (Play random, Skip map or Play again; src/game/nextRound.ts), and the round's line
+   beside them ("Daily #8", or the era's with its years). The header's row has no room for a fourth tool on a 375 px
+   phone without squeezing the palette menu, so the row sits under it, out of the header's flow; only the buttons take
+   taps. */
+.row {
   position: absolute;
   top: calc(max(6px, env(safe-area-inset-top)) + 46px);
   left: max(12px, env(safe-area-inset-left));
@@ -99,11 +101,11 @@
   pointer-events: none;
 }
 
-.top > .eraRow {
+.top > .row {
   pointer-events: none;
 }
 
-.eraRow p {
+.row p {
   min-width: 0;
   margin: 0;
   color: var(--soft);
@@ -112,11 +114,11 @@
   text-transform: uppercase;
 }
 
-.eraRow .keep {
+.row .keep {
   white-space: nowrap;
 }
 
-.eras {
+.pill {
   flex: none;
   min-width: 44px;
   min-height: 44px;
@@ -130,21 +132,47 @@
   pointer-events: auto;
 }
 
-/* With the Eras row, a tapped name goes under it. On a tall screen it keeps clear of the zoom buttons at the right
-   (--zoom-top is level with it), so it is centred in the room left of them. */
-.withEras .tapped {
-  top: calc(max(6px, env(safe-area-inset-top)) + 100px);
-  left: max(12px, env(safe-area-inset-left));
-  right: calc(max(10px, env(safe-area-inset-right)) + 56px);
-  width: fit-content;
-  max-width: none;
-  margin: 0 auto;
-  transform: none;
+.pill:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
-@media (min-aspect-ratio: 5/4) {
-  .withEras .tapped {
-    right: max(10px, env(safe-area-inset-right));
+/* A phone: the row holds two buttons and the round's line, so the buttons are a little tighter and the line a little
+   smaller, and the line keeps to the row's 44 px in three short lines at most. */
+@media (max-width: 419px) {
+  .row {
+    gap: 6px;
+  }
+
+  .pill {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
+  .row p {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* The narrowest phones (320 px): tighter still, and the line drops the era's years ("Ancient · Daily #8"; the era
+   picker still names them), so it keeps to the row above the zoom buttons whatever the system font's width (Linux's
+   is wider than Apple's). Three lines at most, whatever happens. */
+@media (max-width: 359px) {
+  .pill {
+    padding: 0 9px;
+  }
+
+  .row p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    letter-spacing: 0;
+  }
+
+  .row .years {
+    display: none;
   }
 }
 
@@ -210,7 +238,7 @@
 }
 
 .palette:focus-visible,
-.eras:focus-visible,
+.pill:focus-visible,
 .stats:focus-visible,
 .help:focus-visible,
 .title h1 a:focus-visible,
@@ -220,15 +248,22 @@
   outline-offset: 2px;
 }
 
-/* the name of the country last tapped, small, under the title row */
+/* The name of the country last tapped, small, at a fixed place under the row under the title, never on the country
+   itself. On a tall screen it keeps clear of the zoom buttons at the right (--zoom-top is level with it), so it is
+   centred in the room left of them. */
 .tapped {
+  --tapped-left: max(12px, env(safe-area-inset-left));
+  --tapped-right: calc(max(10px, env(safe-area-inset-right)) + 56px);
   position: absolute;
   z-index: 2;
-  top: calc(max(6px, env(safe-area-inset-top)) + 52px);
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 24px);
-  margin: 0;
+  top: calc(max(6px, env(safe-area-inset-top)) + 100px);
+  left: var(--tapped-left);
+  right: var(--tapped-right);
+  width: fit-content;
+  /* fit-content cannot shrink a line that may not wrap, so a long name is held to the room between the insets
+     (padding and border included: box-sizing is border-box) and cut short with an ellipsis */
+  max-width: calc(100% - var(--tapped-left) - var(--tapped-right));
+  margin: 0 auto;
   padding: 6px 12px;
   overflow: hidden;
   font: 15px/1.3 Georgia, "Iowan Old Style", "Times New Roman", serif;
@@ -239,6 +274,12 @@
   border-radius: 10px;
   box-shadow: 0 2px 10px rgba(60, 45, 30, 0.12);
   pointer-events: none;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .tapped {
+    --tapped-right: max(10px, env(safe-area-inset-right));
+  }
 }
 
 .tapped b {

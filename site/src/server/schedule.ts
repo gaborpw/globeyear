@@ -210,10 +210,10 @@ export const MAX_SCHEDULE_GAP = 366;
  */
 const eraLockName = (era: OlderEra) => `schedule:${era}`;
 
-/** The last stored day and its map, or undefined when the schedule is empty. */
+/** The last stored day, its map and year, or undefined when the schedule is empty. */
 async function lastDay(database: Pick<Db, "select">) {
   const [last] = await database
-    .select({ number: daily.number, mapId: daily.mapId })
+    .select({ number: daily.number, mapId: daily.mapId, year: daily.year })
     .from(daily)
     .orderBy(desc(daily.number))
     .limit(1);
@@ -258,7 +258,8 @@ export async function ensureSchedule(upTo: number, deps: ScheduleDeps = {}): Pro
       await tx.execute(sql`select pg_advisory_xact_lock(${SCHEDULE_LOCK}::bigint)`);
       const last = await lastDay(tx);
       let number = last?.number ?? 0;
-      let previous = last?.mapId;
+      // The map the last day shows in this catalogue: a release that renamed it gives it its new id here (spanFor).
+      let previous = last ? (spanFor(catalogue, last.mapId, last.year)?.id ?? last.mapId) : undefined;
       while (number < upTo) {
         const rows = buildCycle(ids, rng, previous).map((mapId) => {
           const view = pickView(rng);

@@ -234,7 +234,8 @@ test.describe("a round on a phone", () => {
     await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
     expect(before.dom).not.toMatch(MAP_ID);
     for (const url of urls) expect(url).not.toMatch(MAP_ID);
-    expect(yearsIn(before.text, startYear, endYear)).toEqual([]);
+    // the era's first and last years are on the page for every puzzle, so they say nothing when the answer's span reaches one
+    expect(yearsIn(before.text, startYear, endYear).filter((y) => y !== view.range.min && y !== view.range.max)).toEqual([]);
     expect(before.text).not.toContain(spanText(result.span));
     for (const clue of result.clues) expect(before.text).not.toContain(clue);
   });
