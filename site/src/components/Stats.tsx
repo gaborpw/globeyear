@@ -11,6 +11,7 @@
 // The player is the cookie's, so clearing cookies starts the stats again; the sheet says so.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import { fiveMapDailies } from "../game/day";
 import { dailyPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { badges, daysToGo, nextMilestone } from "../game/milestones";
@@ -75,7 +76,10 @@ type Props = {
   /** The era whose stats these are, named over them when the data holds older eras, and its years once known. */
   era?: Era;
   range?: { min: number; max: number };
-  /** True on a five-map day: the streak rule and Share stats speak of days of five maps. */
+  /**
+   * True on a five-map day's page: the streak rule and Share stats speak of days of five maps. They do too once the
+   * player has finished a five-map day (fiveMapDailies), so a random round after the day gives the same rule.
+   */
   fiveMaps?: boolean;
 };
 
@@ -198,9 +202,10 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
     );
   } else {
     const { daily } = stats;
+    const days = fiveMapDailies(fiveMaps, daily.days);
     const share = () =>
       statsShareText(
-        { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range, days: fiveMaps },
+        { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range, days },
         window.location.origin + (era === "modern" ? "" : dailyPath(era)),
       );
     body = (
@@ -213,7 +218,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
           <Tile label="Current streak" value={daily.current} />
           <Tile label="Best streak" value={daily.best} />
         </dl>
-        <p className={styles.rule}>{fiveMaps ? FIVE_MAP_STREAK_RULE : STREAK_RULE}</p>
+        <p className={styles.rule}>{days ? FIVE_MAP_STREAK_RULE : STREAK_RULE}</p>
         <Badges best={daily.best} current={daily.current} />
         <h3 className={styles.heading}>Your dailies</h3>
         {/* the player's own date as the stats are drawn: the calendar's last month */}

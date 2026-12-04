@@ -23,3 +23,13 @@ export function mapOf(round: number): string {
 export function nextMapLabel(round: number): string {
   return `Next map (${round + 1} of ${DAY_MAPS})`;
 }
+
+/**
+ * True when the Stats sheet should speak of five-map dailies (their streak rule, "Played 30 days"): on a five-map day's
+ * own page (`onFiveMapDay`), or anywhere once the player has finished a five-map day (a day of `days` with 5 maps), so
+ * a random round played after the day gives the same rule as the daily. Before the switch every day is one map, and
+ * the one-map rule stays.
+ */
+export function fiveMapDailies(onFiveMapDay: boolean, days: ReadonlyArray<{ maps: 1 | 5 }>): boolean {
+  return onFiveMapDay || days.some((d) => d.maps === DAY_MAPS);
+}

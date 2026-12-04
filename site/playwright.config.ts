@@ -73,7 +73,8 @@ export default defineConfig({
   webServer: [
     {
       command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
-      env: serverEnv,
+      // Playwright passes its own environment on first, so a FIVE_MAP_FROM there is cleared: empty is unset.
+      env: { ...serverEnv, FIVE_MAP_FROM: "" },
       url: baseURL,
       reuseExistingServer: false,
       timeout: 120_000,
