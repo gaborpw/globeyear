@@ -335,9 +335,15 @@ to publish.
 
 To be filled in from his answers, one question at a time.
 
-1. Sign-in methods: _pending_
-2. Email sender: _pending_
-3. Second-device merge: _pending_
+1. Sign-in methods: **emailed code only** (Peter, 4 December 2026, the recommended option). Google and Apple
+   (sections 3.2 and 3.3) are not built; they stay here for later.
+2. Email sender: **Peter's existing Resend Pro account** (Peter, 4 December 2026, recommended), sending from a
+   subdomain such as `mail.globeyear.com`.
+3. Second-device merge: **"Account wins, device dropped"** (Peter, 4 December 2026; not the recommended merge). A
+   device's anonymous games are discarded when it signs in to an account that already exists. Section 6 changes:
+   a new account still takes the device's player (nothing lost at sign-up); for an existing account the device's
+   player P is deleted, not merged, and the sign-in screen warns first ("Games played on this browser without
+   signing in will be deleted"). Sections 6.2 and 6.3's merge rules apply only if this is revisited.
 4. Children and age: _pending_
 5. How long inactive data is kept: _pending_
 6. Legal review of the privacy page: _pending_
