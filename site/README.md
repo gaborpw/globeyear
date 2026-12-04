@@ -124,7 +124,18 @@ phone and desktop: the globe fills the screen above a slim bar (the year slider 
 Guess), and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the
 bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. The globe's zoom buttons sit
 where the reveal never goes: at the top right under the header's tools on a tall screen (the panel stops short of
-them), at the bottom left of the globe's area on a wide one. A daily already played opens on its reveal. How to play
+them), at the bottom left of the globe's area on a wide one. A daily already played opens on its reveal.
+
+A random year is always one tap away: a button in a row of its own under the title (beside Change era when the data
+holds an older era, and before the round's line, "Daily #8") starts a random round of the page's era, before the guess
+and after it (`src/game/nextRound.ts`). On the daily it reads "Play random" and opens the era's random page; the daily
+is left as it was, unanswered and with the streak untouched until it is guessed, and the title or the era picker's
+Daily link goes back to it. On a random round it reads "Skip map" before a guess and "Play again" after one, and loads
+a new puzzle in place through `POST /api/random`, so a skip counts against the 60 new puzzles a minute like any other.
+When the API refuses one as too many, the page says so in the API's own words ("Too many requests. Wait a minute and
+try again.") with Try again. Under 360 px the line drops the era's years ("Ancient · Daily #8"; the era picker still
+names them), so the row keeps above the zoom buttons whatever the system font's width. A tapped country's name shows
+at a fixed place under that row, never on the country, cut short with an ellipsis when it is longer than the room. How to play
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`) opens from the header:
 the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
 streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
