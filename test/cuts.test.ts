@@ -1,12 +1,12 @@
 // Tests for the cut file (data/cuts.geojson) and for cutting atoms along it: pieces of land the table can give to another holder before 1945.
 import { readFileSync } from "node:fs";
-import type { Feature, FeatureCollection, Geometry } from "geojson";
+import type { Feature, FeatureCollection, Geometry, Polygon } from "geojson";
 import { neighbors } from "topojson-client";
 import { topology } from "topojson-server";
 import { describe, expect, test } from "vitest";
 import { CUT_ATOM_ID, areaKm2, buildAtoms, isAtomId } from "../src/atoms.ts";
 import type { Atom } from "../src/atoms.ts";
-import { cutAtoms, loadCuts } from "../src/cuts.ts";
+import { cutAtoms, loadCuts, withAdded } from "../src/cuts.ts";
 import type { Cut } from "../src/cuts.ts";
 import { loadPeriods } from "../src/periods.ts";
 import type { Period } from "../src/periods.ts";
@@ -176,6 +176,21 @@ describe("cutAtoms", () => {
     const P = (atomIds: string[]): Period => ({ polity: "a", name: "A", start: "1880-01-01", end: null, ruler: null, atoms: atomIds, source: "https://a.org", sourceKind: "official", note: "" });
     expect(checkCoverage([P(["A0:AAA", "A0:BBB"])], out.atoms, [], 1913, 1913)).toEqual([{ year: 1913, atom: "A0:AAA~north", kind: "unclaimed", polities: [] }]);
     expect(checkCoverage([P(["A0:AAA", "A0:AAA~north", "A0:BBB"])], out.atoms, [], 1913, 1913)).toEqual([]);
+  });
+});
+
+describe("withAdded", () => {
+  const ring = (g: Geometry) => (g as Polygon).coordinates[0];
+
+  test("a point on an edge goes into it, between the edge's ends", () => {
+    expect(ring(withAdded(square(0, 0, 10, 10) as Polygon, [[5, 10]]))).toEqual([[0, 0], [0, 10], [5, 10], [10, 10], [10, 0], [0, 0]]);
+  });
+
+  // A point 4e-8 degrees from a corner lies within the tolerance of both edges at that corner. Put into both, it made a spike out to the point
+  // and back (corner, point, corner's neighbour, point), as at the mouth of the Laita between Finistere and Morbihan. It is that corner.
+  test("a point within the edge tolerance of an edge's end is that end, so it is not put in and makes no spike", () => {
+    expect(ring(withAdded(square(0, 0, 10, 10) as Polygon, [[4e-8, 10]]))).toEqual(ring(square(0, 0, 10, 10)));
+    expect(ring(withAdded(square(0, 0, 10, 10) as Polygon, [[0, 10 - 4e-8], [5, 10]]))).toEqual([[0, 0], [0, 10], [5, 10], [10, 10], [10, 0], [0, 0]]);
   });
 });
 

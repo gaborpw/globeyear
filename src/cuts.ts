@@ -145,7 +145,9 @@ export function withAdded(g: Polygon | MultiPolygon, points: Point[]): Polygon |
     const out: number[][] = [ring[0]];
     for (let i = 1; i < ring.length; i++) {
       const [a, b] = [ring[i - 1], ring[i]];
-      const on = near.filter(p => !vertices.has(key(p)) && distance2(p, a, b) < ON_EDGE);
+      // A point within ON_EDGE of an end of the edge is that end. Put in, it would make an edge of almost no length, and as it lies near both
+      // edges at that corner it would go into both and make a spike (as at the mouth of the Laita).
+      const on = near.filter(p => !vertices.has(key(p)) && distance2(p, a, b) < ON_EDGE && distance2(p, a, a) >= ON_EDGE && distance2(p, b, b) >= ON_EDGE);
       const d = (p: number[]) => (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2;
       out.push(...on.sort((p, q) => d(p) - d(q)), b);
     }
