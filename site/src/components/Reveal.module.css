@@ -275,17 +275,17 @@
   white-space: nowrap;
 }
 
-/* The day card on a narrow phone (320 px wide, the smallest iPhone's): a smaller score, a lower row of bars and
-   13 px lines, so the countdown, the streak and the spread keep one line each, and Share stays in view at 320 by 568
-   with nothing scrolling. */
+/* The day card on a narrow phone (320 px wide, the smallest iPhone's): a smaller score, a lower row of bars, 13 px
+   lines and 44 px buttons, so Share stays in view at 320 by 568 with nothing scrolling, even with the day's spread
+   shown and a wide system font (Linux's, which CI's browser uses). */
 @media (max-width: 360px) {
   .day .score {
-    font-size: 32px;
+    font-size: 30px;
   }
 
   .day .off {
-    font-size: 14px;
-    line-height: 1.2;
+    font-size: 13px;
+    line-height: 1.15;
   }
 
   .day .mapScore {
@@ -293,7 +293,12 @@
   }
 
   .day .mapTrack {
-    height: 16px;
+    height: 10px;
+  }
+
+  .day .mapLabel {
+    font-size: 10px;
+    line-height: 1.2;
   }
 
   .day .next,
@@ -302,8 +307,25 @@
     font-size: 13px;
   }
 
+  .day .maps,
+  .day .next,
+  .day .beaten,
+  .day .everyone {
+    margin-top: 4px;
+  }
+
+  .day .everyone {
+    min-height: 30px;
+  }
+
   .day .actions {
     margin-top: 8px;
+  }
+
+  .day .primary,
+  .day .secondary {
+    min-height: 44px;
+    padding: 0 14px;
   }
 }
 

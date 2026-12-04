@@ -256,7 +256,7 @@ test.describe("the stats after a five-map day", () => {
 
     // A random year after the day: its round is one map, but the daily's rule is still the five-map one
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Play a random year", exact: true }).click();
+    await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Play random", exact: true }).click();
     await expect(page).toHaveURL(/\/random$/);
     await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
     await page.getByRole("button", { name: "Stats", exact: true }).click();

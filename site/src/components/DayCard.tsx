@@ -2,8 +2,8 @@
 // The day card (docs/five-map-daily.md, section 5): after the fifth map of a five-map day, in the reveal's place, and
 // what a reload or a later visit opens on once the day is finished. The five scores in a row of five small columns
 // (score over a mini bar), the day's score large (their mean, rounded: daySummary), then what a daily's reveal adds
-// (RevealDaily.tsx: the countdown, the streak, a milestone, the day's spread), Share as its main button, and a random
-// year. It is the reveal's panel (Reveal.module.css): along the bottom on a phone, the card at the right on a wide
+// (RevealDaily.tsx: the countdown, the streak, a milestone, the day's spread), Share as its main button, and Play
+// random. It is the reveal's panel (Reveal.module.css): along the bottom on a phone, the card at the right on a wide
 // screen, and "Hide" folds it to its score line, to give the globe back. The page still never scrolls.
 //
 // Share sends the day's text (dayShareText): a row per map and the average, never a year, a span or a clue.
@@ -77,8 +77,9 @@ export function DayCard({ played, era, range, number, day, streak, onRandom, jus
         <RevealDaily puzzleId={played[played.length - 1].puzzleId} day={day} score={average} streak={streak} justGuessed={justFinished} />
         <div className={styles.actions}>
           <ShareButton label="Share" text={share} className={styles.primary} copyClassName={styles.secondary} />
+          {/* the plan's words, and short, so Share and it keep one row on a 320 px phone */}
           <button type="button" className={styles.secondary} onClick={onRandom}>
-            Play a random year
+            Play random
           </button>
         </div>
       </div>
