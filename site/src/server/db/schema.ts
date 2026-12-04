@@ -257,7 +257,8 @@ export const session = pgTable(
   (t) => [
     // a SHA-256 in hex, so a token can never be stored in its place
     check("session_id_check", sql`${t.id} ~ '^[0-9a-f]{64}$'`),
-    check("session_expires_check", sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '400 days'`),
+    // 400 days as 9,600 hours: a day interval follows the connection's time zone across a clock change, hours do not
+    check("session_expires_check", sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '9600 hours'`),
     // Finds an account's sessions, to sign out everywhere, instead of reading the whole table.
     index("session_account_id_idx").on(t.accountId),
     // Finds the sessions that have ended, for the daily clean-up.

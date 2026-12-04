@@ -15,7 +15,7 @@ CREATE TABLE "session" (
 	"last_used_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "session_id_check" CHECK ("session"."id" ~ '^[0-9a-f]{64}$'),
-	CONSTRAINT "session_expires_check" CHECK ("session"."expires_at" > "session"."created_at" and "session"."expires_at" <= "session"."created_at" + interval '400 days')
+	CONSTRAINT "session_expires_check" CHECK ("session"."expires_at" > "session"."created_at" and "session"."expires_at" <= "session"."created_at" + interval '9600 hours')
 );
 --> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_player_id_player_id_fk" FOREIGN KEY ("player_id") REFERENCES "public"."player"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint

@@ -1,5 +1,5 @@
 {
-  "id": "f60c2596-affa-427b-a500-d781b412e79f",
+  "id": "36e7bfdf-6e4b-473a-bae3-d9fce09d45f8",
   "prevId": "3e2821f3-e79d-496a-bb16-4be0eebc9041",
   "version": "7",
   "dialect": "postgresql",
@@ -845,7 +845,7 @@
         },
         "session_expires_check": {
           "name": "session_expires_check",
-          "value": "\"session\".\"expires_at\" > \"session\".\"created_at\" and \"session\".\"expires_at\" <= \"session\".\"created_at\" + interval '400 days'"
+          "value": "\"session\".\"expires_at\" > \"session\".\"created_at\" and \"session\".\"expires_at\" <= \"session\".\"created_at\" + interval '9600 hours'"
         }
       },
       "isRLSEnabled": false

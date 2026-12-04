@@ -15,10 +15,11 @@
 // in its session table, and the client's IP address and user agent with it (createSession in its
 // src/db/internal-adapter.ts), and the design stores none of the three.
 //
-// Nothing here logs, and no error here holds a token or its hash.
+// Nothing here logs, and no error here holds a token or its hash: a database failure is a SessionStoreError that keeps
+// only each cause's name, code and constraint.
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { eq, lte } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
 import { account, session } from "./db/schema";
@@ -62,6 +63,42 @@ function endOf(createdAt: Date, now: Date): Date {
   return new Date(Math.min(now.getTime() + SESSION_IDLE_MS, createdAt.getTime() + SESSION_MAX_MS));
 }
 
+/** A database failure while handling a session: the failed statement's parameters (a token's hash) stay out of it. */
+export class SessionStoreError extends Error {
+  constructor(cause: unknown) {
+    super("the session store failed");
+    this.name = "SessionStoreError";
+    this.cause = scrubbed(cause);
+  }
+}
+
+/**
+ * The chain of causes behind `e`, each cut down to its name, code and constraint. Drizzle writes a failed statement's
+ * parameters into its message ("Failed query: ... params: ..."), and the parameters here include a token's hash, so no
+ * message is kept: only what src/server/errors.ts logs (describe there), which is enough to tell one failure from
+ * another.
+ */
+function scrubbed(e: unknown, depth = 0): unknown {
+  if (typeof e !== "object" || e === null || depth >= 4) return undefined;
+  const from = e as { name?: unknown; code?: unknown; constraint_name?: unknown; cause?: unknown };
+  const out: { name?: string; code?: string; constraint_name?: string; cause?: unknown } = {};
+  if (typeof from.name === "string") out.name = from.name;
+  if (typeof from.code === "string" || typeof from.code === "number") out.code = String(from.code);
+  if (typeof from.constraint_name === "string") out.constraint_name = from.constraint_name;
+  const cause = scrubbed(from.cause, depth + 1);
+  if (cause !== undefined) out.cause = cause;
+  return out;
+}
+
+/** Runs one session statement, turning a failure into a SessionStoreError that holds no parameter. */
+async function guarded<T>(run: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    throw new SessionStoreError(e);
+  }
+}
+
 /**
  * A new session for `accountId`, and the token to put in the session cookie. Only the token's hash is stored. Called
  * once the sign-in is proved (the emailed code, step 3 of the build); it makes no cookie itself.
@@ -71,7 +108,9 @@ export async function createSession(accountId: string, deps: SessionDeps = {}): 
   const database = deps.db ?? defaultDb();
   const token = newSessionToken();
   const expiresAt = endOf(now, now);
-  await database.insert(session).values({ id: sessionId(token), accountId, createdAt: now, lastUsedAt: now, expiresAt });
+  await guarded(() =>
+    database.insert(session).values({ id: sessionId(token), accountId, createdAt: now, lastUsedAt: now, expiresAt }),
+  );
   return { token, expiresAt };
 }
 
@@ -79,31 +118,54 @@ export async function createSession(accountId: string, deps: SessionDeps = {}): 
  * The account and player a session token names, or null when the token is missing, malformed, unknown, or its session
  * has ended (that row is then deleted). A good session's end moves to 90 days from now, within its 400 days, written
  * only when that moves it by a day or more. A token that is not 43 base64url characters is refused before the
- * database is asked.
+ * database is asked. A database failure is a SessionStoreError, never a null: it is not an invalid token.
+ *
+ * Two requests with the same cookie may overlap. Each write therefore says what it expects to find: an ended session
+ * is deleted only while it has still ended (another request may just have moved its end), and an end is moved only
+ * forward, and only while it is still a day or more short of the new one, so overlapping requests write it once.
  */
 export async function validateSession(token: string | undefined, deps: SessionDeps = {}): Promise<ValidSession | null> {
   if (token === undefined || !SESSION_TOKEN.test(token)) return null;
   const now = (deps.now ?? (() => new Date()))();
   const database = deps.db ?? defaultDb();
   const id = sessionId(token);
+  const read = () =>
+    guarded(() =>
+      database
+        .select({ accountId: session.accountId, playerId: account.playerId, createdAt: session.createdAt, expiresAt: session.expiresAt })
+        .from(session)
+        .innerJoin(account, eq(session.accountId, account.id))
+        .where(eq(session.id, id))
+        .limit(1),
+    );
 
-  const [found] = await database
-    .select({ accountId: session.accountId, playerId: account.playerId, createdAt: session.createdAt, expiresAt: session.expiresAt })
-    .from(session)
-    .innerJoin(account, eq(session.accountId, account.id))
-    .where(eq(session.id, id))
-    .limit(1);
+  let [found] = await read();
   if (!found) return null;
   if (now.getTime() >= found.expiresAt.getTime()) {
-    await database.delete(session).where(eq(session.id, id));
-    return null;
+    const gone = await guarded(() =>
+      database
+        .delete(session)
+        .where(and(eq(session.id, id), lte(session.expiresAt, now)))
+        .returning({ id: session.id }),
+    );
+    if (gone.length > 0) return null;
+    // Not deleted: another request moved its end (or ended it) in between. Read it again; once only.
+    [found] = await read();
+    if (!found || now.getTime() >= found.expiresAt.getTime()) return null;
   }
 
   let expiresAt = found.expiresAt;
   const moved = endOf(found.createdAt, now);
   if (moved.getTime() - expiresAt.getTime() >= REFRESH_MS) {
-    await database.update(session).set({ lastUsedAt: now, expiresAt: moved }).where(eq(session.id, id));
-    expiresAt = moved;
+    const [written] = await guarded(() =>
+      database
+        .update(session)
+        .set({ lastUsedAt: now, expiresAt: moved })
+        .where(and(eq(session.id, id), lte(session.expiresAt, new Date(moved.getTime() - REFRESH_MS))))
+        .returning({ expiresAt: session.expiresAt }),
+    );
+    // Nothing written: another request moved it at least as far already. The end read above stands for this answer.
+    if (written) expiresAt = written.expiresAt;
   }
   return { accountId: found.accountId, playerId: found.playerId, expiresAt };
 }
@@ -111,27 +173,28 @@ export async function validateSession(token: string | undefined, deps: SessionDe
 /** Ends the session of `token`, if there is one. A malformed token ends nothing. */
 export async function invalidateSession(token: string | undefined, deps: SessionDeps = {}): Promise<void> {
   if (token === undefined || !SESSION_TOKEN.test(token)) return;
-  await (deps.db ?? defaultDb()).delete(session).where(eq(session.id, sessionId(token)));
+  const database = deps.db ?? defaultDb();
+  await guarded(() => database.delete(session).where(eq(session.id, sessionId(token))));
 }
 
 /** Ends every session of `accountId` ("sign out everywhere"), and no other account's. */
 export async function invalidateAccountSessions(accountId: string, deps: SessionDeps = {}): Promise<void> {
-  await (deps.db ?? defaultDb()).delete(session).where(eq(session.accountId, accountId));
+  const database = deps.db ?? defaultDb();
+  await guarded(() => database.delete(session).where(eq(session.accountId, accountId)));
 }
 
 /** Deletes every session that has ended by now; returns how many. For a daily clean-up (section 4). */
 export async function deleteExpiredSessions(deps: SessionDeps = {}): Promise<number> {
   const now = (deps.now ?? (() => new Date()))();
-  const gone = await (deps.db ?? defaultDb())
-    .delete(session)
-    .where(lte(session.expiresAt, now))
-    .returning({ id: session.id });
+  const database = deps.db ?? defaultDb();
+  const gone = await guarded(() => database.delete(session).where(lte(session.expiresAt, now)).returning({ id: session.id }));
   return gone.length;
 }
 
 /**
  * The session cookie's attributes for a session ending at `expiresAt`: those of the player cookie (HttpOnly, Secure,
- * SameSite=Lax, Path=/, no Domain), and a Max-Age that runs to the session's end, in whole seconds rounded down, so the cookie never outlasts the session.
+ * SameSite=Lax, Path=/, no Domain), and a Max-Age that runs to the session's end, in whole seconds rounded down, so
+ * the cookie never outlasts the session.
  */
 export function sessionCookieOptions(expiresAt: Date, now: Date): PlayerCookieOptions {
   const maxAge = Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000));

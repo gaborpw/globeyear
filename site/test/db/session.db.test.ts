@@ -3,9 +3,10 @@
 // the anonymous cookie (src/server/identity.ts). Several tests are a second account, or an old cookie, trying what it
 // must not. Each test has a database of its own (test/db/helpers.ts). Needs Postgres: `docker compose up -d --wait`
 // in site/.
+import { inspect } from "node:util";
 import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { Db } from "../../src/server/db/client";
 import { account, player, session } from "../../src/server/db/schema";
 import { getPlayer } from "../../src/server/identity";
@@ -13,6 +14,7 @@ import { PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, getOrCreatePlayer, readPlayer, si
 import {
   SESSION_COOKIE,
   SESSION_IDLE_MS,
+  SessionStoreError,
   createSession,
   deleteExpiredSessions,
   expiredSessionCookie,
@@ -37,6 +39,44 @@ async function newAccount(db: Db, email: string): Promise<{ accountId: string; p
   const [p] = await db.insert(player).values({}).returning({ id: player.id });
   const [a] = await db.insert(account).values({ playerId: p.id, email }).returning({ id: account.id });
   return { accountId: a.id, playerId: p.id };
+}
+
+/**
+ * `db`, but `between` runs once, right after the first SELECT answers and before anything else is sent: another
+ * request's write landing between this request's read and its own write.
+ */
+function afterFirstRead(db: Db, between: () => Promise<void>): Db {
+  let fired = false;
+  const wrap = (target: object): object =>
+    new Proxy(target, {
+      get(t, key, receiver) {
+        const value: unknown = Reflect.get(t, key, receiver);
+        if (typeof value !== "function") return value;
+        if (key === "then") {
+          return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) =>
+            (value as (...a: unknown[]) => Promise<unknown>)
+              .call(t, async (rows: unknown) => {
+                if (!fired) {
+                  fired = true;
+                  await between();
+                }
+                return rows;
+              })
+              .then(ok, ko);
+        }
+        return (...args: unknown[]) => {
+          const out: unknown = (value as (...a: unknown[]) => unknown).apply(t, args);
+          return typeof out === "object" && out !== null ? wrap(out) : out;
+        };
+      },
+    });
+  return new Proxy(db, {
+    get(t, key, receiver) {
+      const value: unknown = Reflect.get(t, key, receiver);
+      if (key === "select") return (...args: unknown[]) => wrap((value as (...a: unknown[]) => object).apply(t, args));
+      return value;
+    },
+  });
 }
 
 /** Expects `query` to be refused by Postgres with this SQLSTATE `code` and this constraint's name. */
@@ -230,6 +270,60 @@ describe("a session", () => {
     });
   });
 
+  test("a session another request just moved forward is not deleted by a request that read its old end", async () => {
+    await withDb(async (db) => {
+      const a = await newAccount(db, "ann@example.com");
+      const { token } = await createSession(a.accountId, { db, now: () => T0 });
+      // This request reads the session at its end (day 90); another one, a moment earlier, moved it to day 150.
+      const racing = afterFirstRead(db, async () => {
+        await db.update(session).set({ expiresAt: at(150) }).where(eq(session.id, sessionId(token)));
+      });
+      // still good, and as it is used today its end moves on to day 180
+      expect(await validateSession(token, { db: racing, now: () => at(90) })).toMatchObject({ accountId: a.accountId, expiresAt: at(180) });
+      expect(await db.$count(session)).toBe(1);
+    });
+  });
+
+  test("overlapping requests move the end once, and never back", async () => {
+    await withDb(async (db) => {
+      const a = await newAccount(db, "ann@example.com");
+      const { token } = await createSession(a.accountId, { db, now: () => T0 });
+      // This request (day 2) read the end as day 90; another (day 2.5) moved it to day 92.5 before it wrote.
+      const racing = afterFirstRead(db, async () => {
+        await db.update(session).set({ lastUsedAt: at(2.5), expiresAt: at(92.5) }).where(eq(session.id, sessionId(token)));
+      });
+      expect(await validateSession(token, { db: racing, now: () => at(2) })).not.toBeNull();
+      const [row] = await db.select().from(session);
+      expect(row.expiresAt).toEqual(at(92.5));
+      expect(row.lastUsedAt).toEqual(at(2.5));
+    });
+  });
+
+  test("a database failure is a SessionStoreError that holds neither the token nor its hash, and keeps Postgres's code", async () => {
+    await withDb(async (db) => {
+      const a = await newAccount(db, "ann@example.com");
+      const { token } = await createSession(a.accountId, { db, now: () => T0 });
+      await db.execute(sql`drop table session`);
+      for (const run of [
+        () => validateSession(token, { db, now: () => T0 }),
+        () => invalidateSession(token, { db }),
+        () => createSession(a.accountId, { db, now: () => T0 }),
+      ]) {
+        const error = await run().then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(SessionStoreError);
+        const shown = `${String(error)} ${JSON.stringify(error)} ${inspect(error, { depth: 10 })}`;
+        expect(shown).not.toContain(sessionId(token));
+        expect(shown).not.toContain(token);
+        expect(shown).not.toContain("params");
+        // undefined_table, from the cause chain: what src/server/errors.ts logs
+        expect(shown).toContain("42P01");
+      }
+    });
+  });
+
   test("deleteExpiredSessions removes only the sessions that have ended", async () => {
     await withDb(async (db) => {
       const a = await newAccount(db, "ann@example.com");
@@ -341,6 +435,14 @@ describe("getPlayer: the player a request plays as", () => {
 
   test("checks the secret before reading a cookie or the database, as getOrCreatePlayer does", async () => {
     const { jar } = cookieJar();
-    await expect(getPlayer({ secret: "short", cookies: jar })).rejects.toThrow("PLAYER_COOKIE_SECRET is under 32 characters");
+    const read = vi.spyOn(jar, "get");
+    const dbRead = vi.fn();
+    const deps = { secret: "short", cookies: jar, get db(): Db | undefined {
+      dbRead();
+      return undefined;
+    } };
+    await expect(getPlayer(deps)).rejects.toThrow("PLAYER_COOKIE_SECRET is under 32 characters");
+    expect(read).not.toHaveBeenCalled();
+    expect(dbRead).not.toHaveBeenCalled();
   });
 });
