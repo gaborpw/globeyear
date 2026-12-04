@@ -2,6 +2,9 @@
 // LABEL to chord), typed, with its rules and numbers unchanged, plus one rule of Peter's (scaledFont) and, after
 // review, a light halo (nameColours in palette.ts), a place kept only inside the shape as d3 draws it, a size that
 // only rounds up to the floor no longer taken as fitting, and a full name too wide at the rim trying its short form.
+// After Peter's report of 4 December 2026 (names vanishing on zooming in, and changing size and moving a lot between
+// zooms) names are calmer: they grow with the square root of the zoom, in a few set sizes, keep their place, turn and
+// size until a change is clearly worth it, and a name already shown keeps its room against a slightly bigger neighbour.
 //
 // labelsFor works out everything costly once per map: each name's texts and their widths, and up to three places
 // inside its land with how much room each has. drawLabels runs every frame and only projects, multiplies and compares:
@@ -27,7 +30,7 @@ export const LABEL = {
   halo: [0.22, 3], // stroke width of the halo, 0.22 em up to 3 px: at small sizes a full 3 px fills the gaps and reads as a box
   gap: 3, // the least space between two names
   fade: [0.85, 1], // a name fades out as its far corner goes from 85% of the disc's radius to the rim
-  tag: 0.8, // a colony's "(Br.)" line is set at 80% of its name's size; occupied land's never under the italic floor
+  tag: 0.8, // a colony's "(Br.)" line is set at 80% of its name's size, never under the italic floor
   rows: 16, // parallels across each shape where places for its name are looked for
   margin: 1.25, // the centroid keeps the name unless another place lets it be 25% bigger
   spread: 15, // a big shape's extra places for its name are at least 15 degrees of arc from each other
@@ -35,6 +38,15 @@ export const LABEL = {
   thin: 0.6, // a shape whose level name reaches under 60% of the size its area wants is tried turned
   long: 2.5, // and is turned only where the land is at least 2.5 times longer than wide: Chile, not the Congo
   turns: [22.5, 45, 67.5, 90, 112.5, 135, 157.5], // directions tried for a turned name, degrees anticlockwise from east
+  // Calmer names on zooming (Peter, 4 December 2026):
+  sizes: [7, 7.5, 8, 9, 10.5, 12, 14, 16, 19, 22], // the only sizes a name is set at, each about 15% above the last
+  grow: 0.5, // what a name's area asks for grows with the zoom to this power: twice as big at 4x, not four times
+  hold: 1.08, // a name moves up to the next size only once it could be 8% bigger than that size, so it can't flicker
+  stay: 1.25, // a name keeps its place and its turn unless another lets it be 25% bigger
+  keep: 3, // a name shown last frame keeps its room against any name not shown, unless that country is 3 times bigger
+  spares: 32, // a big shape also keeps up to 32 spare places, at least 5 degrees apart (a third of spread), for when
+  // zooming in has carried all its usual places off the screen while much of its land is still on it; a spare need
+  // only hold the name at a tenth of the first place's size, as the name is set close up
 } as const;
 
 /**
@@ -54,7 +66,11 @@ export const REFERENCE_RADIUS = 277;
 /** The least size the shrink takes a name to, in px. A size the prototype itself sets under this is left as it is. */
 export const SHRINK_FLOOR = 9;
 
-/** A name's size on a globe of radius r: the prototype's size, shrunk in proportion below the reference radius. */
+/**
+ * A name's size on a globe of radius r: the prototype's size, shrunk in proportion below the reference radius. drawLabels
+ * passes the globe's radius at 1x, the disc's size on the screen, so zooming in does not undo the shrink: before
+ * 4 December 2026 it passed the zoomed radius, and on a phone names then grew with the square of the zoom up to 1.4x.
+ */
 export function scaledFont(font: number, r: number, reference: number = REFERENCE_RADIUS): number {
   if (font <= SHRINK_FLOOR || r >= reference) return font;
   return Math.max(SHRINK_FLOOR, (font * r) / reference);
@@ -108,6 +124,8 @@ export type Label = {
   /** The full name, then the short form when it has one. */
   variants: Variant[];
   anchors: Place[];
+  /** More places, used only when none of the anchors can show the name clear of the rim. Placed.place counts on from the anchors into these. */
+  spares: Place[];
   /** The biggest the name can be inside its land anywhere, per pixel of globe radius. */
   biggest: number;
   /** A colony's "(Br.)" line, or occupied land's "(Allied occ.)", and its width in ems; null for a country. */
@@ -116,6 +134,10 @@ export type Label = {
   last: number;
   /** The angle a turned name read at last frame, so it never flips end over end. */
   angle: number | null;
+  /** Whether the name was drawn last frame, and how: its size and whether it was turned. */
+  shown: boolean;
+  step: number;
+  turned: boolean;
 };
 
 /** The rectangle a name takes on screen, turned with it (cos and sin of its angle), and the upright box around it. */
@@ -125,7 +147,7 @@ type Box = { x: number; y: number; hw: number; hh: number; c: number; n: number;
 export type Placed = {
   index: number;
   text: string;
-  /** Which of the label's anchors it sits on. */
+  /** Which of the label's places it sits on: an anchor, or past the anchors, a spare. */
   place: number;
   turned: boolean;
   tagged: boolean;
@@ -181,11 +203,11 @@ export function labelsFor(features: readonly Shape[], names: Names, measure: Mea
     const short = n.name.split(" ").map((w) => SHORT.get(w) ?? w).join(" ");
     const variants = [variantOf(n.name, dependent, measure, capital)];
     if (short !== n.name) variants.push(variantOf(short, dependent, measure, capital));
-    const anchors = anchorsFor(largest, variants[0].layouts, LABEL.perArea * Math.sqrt(area));
+    const { anchors, spares } = anchorsFor(largest, variants[0].layouts, LABEL.perArea * Math.sqrt(area));
     if (!anchors.length) return;   // no inside place with any room: the name is never drawn
     const biggest = Math.max(...anchors.flatMap((a) => [a, a.turn].filter((p) => p !== null).flatMap((p) => variants.map((v) => fitOf(p, v.layouts)))));
     const tag = n.ruler != null ? tagFor(n.ruler, n.occupied === true, measure) : null;
-    labels.push({ index: i, feature: f, dependent, occupied: n.occupied === true && n.ruler != null, size: Math.sqrt(area), variants, anchors, biggest, tag, last: 0, angle: null });
+    labels.push({ index: i, feature: f, dependent, occupied: n.occupied === true && n.ruler != null, size: Math.sqrt(area), variants, anchors, spares, biggest, tag, last: 0, angle: null, shown: false, step: 0, turned: false });
   });
   return labels.sort((a, b) => b.size - a.size);
 }
@@ -245,12 +267,13 @@ type TurnSpot = { u: number; lat: number; theta: number; room: number; tall: num
 /**
  * Up to three places for a name. The first is the centroid of the largest part, unless another inside place lets
  * the name be clearly bigger (Britain's centroid sits at its narrow waist). A big shape gets up to two more, well
- * apart, so its name stays on the side facing the player. want is the size the shape's area asks for, per pixel of
- * globe radius.
+ * apart, so its name stays on the side facing the player, and up to LABEL.spares spare places closer together, for a
+ * close zoom that shows only part of it. want is the size the shape's area asks for, per pixel of globe radius.
  */
-function anchorsFor(rings: Position[][], layouts: Layout[], want: number): Place[] {
+function anchorsFor(rings: Position[][], layouts: Layout[], want: number): { anchors: Place[]; spares: Place[] } {
+  const none = { anchors: [], spares: [] };
   const flat = flatten(rings);
-  if (!flat) return [];
+  if (!flat) return none;
   // The scan treats each edge as straight in longitude and latitude, but d3 draws it as a great circle, which bows
   // towards the pole: on a long edge far from the equator the two part ways (a box from 15 W to 15 E along 60 N is
   // drawn through 60.86 N at 0 E). So a place is kept only where the part, as drawn, really holds it. The test is
@@ -267,7 +290,7 @@ function anchorsFor(rings: Position[][], layouts: Layout[], want: number): Place
   const found = c && centred(flat, c[0], c[1]);   // null when the centroid is not on the land (a crescent)
   const home = found && holds(found) ? found : null;
   if (home) spots.push(home);
-  if (!spots.length) return [];
+  if (!spots.length) return none;
   for (const s of spots) s.score = fitOf(s, layouts);
   // a thin shape (or a long name) is also tried turned along the land, kept only where turning clearly helps
   if (Math.max(...spots.map((s) => s.score)) < LABEL.thin * want) {
@@ -280,21 +303,30 @@ function anchorsFor(rings: Position[][], layouts: Layout[], want: number): Place
   }
   spots.sort((a, b) => b.score - a.score);
   const top = spots.find(holds);   // the best place that the part as drawn holds
-  if (!top) return [];
+  if (!top) return none;
   const chosen = [home && top.score <= LABEL.margin * home.score ? home : top], far = Math.cos(LABEL.spread * RAD);
   // another place must hold the name at about a third of the size of the first, or of what the area asks for, whichever
   // is less: it is only used when the first is near the rim or out of view, where a smaller name beats none
-  const enough = 0.35 * Math.min(chosen[0].score, want), pool = spots.filter((s) => s.score >= enough);
+  const pool = spots.filter((s) => s.score >= 0.35 * Math.min(chosen[0].score, want));
   const near = (s: Spot) => Math.max(...chosen.map((o) => dot(o.vec, s.vec)));
-  while (chosen.length < 3) {   // each extra place is the one farthest from those already chosen, so they reach the ends
-    let next: Spot | null = null, closest = far;
-    for (const s of pool) { if (checked.get(s) === false) continue; const d = near(s); if (d <= closest) { closest = d; next = s; } }
-    if (!next) break;
-    if (!holds(next)) continue;   // not on the part as drawn: look again without it
-    chosen.push(next);
-  }
+  // each extra place is the one farthest from those already chosen, so they reach the ends; then the spares, the same
+  // way but allowed closer together
+  const pick = (pool: Spot[], most: number, apart: number) => {
+    while (chosen.length < most) {
+      let next: Spot | null = null, closest = apart;
+      for (const s of pool) { if (checked.get(s) === false) continue; const d = near(s); if (d <= closest) { closest = d; next = s; } }
+      if (!next) break;
+      if (!holds(next)) continue;   // not on the part as drawn: look again without it
+      chosen.push(next);
+    }
+  };
+  pick(pool, 3, far);
+  const main = chosen.length;
+  // a name set turned along a thin shape keeps to turned places
+  const spare = spots.filter((s) => s.score >= 0.1 * Math.min(chosen[0].score, want) && (!chosen[0].turn || s.turn));
+  pick(spare, main + LABEL.spares, Math.cos((LABEL.spread / 3) * RAD));
   const at = (u: number, lat: number): [number, number] => [wrap(flat.x0 + u), lat];
-  return chosen.map((s): Place => {
+  const placeOf = (s: Spot): Place => {
     const t = s.turn;
     return {
       lonlat: at(s.u, s.lat), vec: s.vec, room: s.room, tall: s.tall,
@@ -304,7 +336,8 @@ function anchorsFor(rings: Position[][], layouts: Layout[], want: number): Place
         room: t.room, tall: t.tall,
       } : null,
     };
-  });
+  };
+  return { anchors: chosen.slice(0, main).map(placeOf), spares: chosen.slice(main).map(placeOf) };
 }
 
 /**
@@ -465,13 +498,39 @@ function chord(segs: Float64Array, u0: number, lat0: number, theta: number): [nu
 /** One way a place could carry the name at this zoom. */
 type Option = { g: Place | Turned; vi: number; lay: Layout; font: number; spill: number; rank: number; turned: boolean };
 /** An option set at a size on screen: where, how turned, whether its tag fits, its box, and how far it reaches. */
-type Setting = Option & { i: number; x: number; y: number; angle: number; tagged: boolean; box: Box; far: number; options?: Option[] };
+type Setting = Option & { i: number; x: number; y: number; angle: number; tagged: boolean; box: Box; far: number };
+
+/** The biggest of the set sizes (LABEL.sizes) not over px; 0 when px is under the smallest. */
+export function sizeAt(px: number): number {
+  let out = 0;
+  for (const size of LABEL.sizes) if (size <= px + 1e-9) out = size;
+  return out;
+}
+
+/**
+ * The set size for a name that could be px, when it was shown at `was` last frame (0 when it wasn't): sizeAt, except
+ * that it moves up from `was` only once px is clearly past the next size (LABEL.hold), so a zoom wavering at a
+ * threshold can't make the name flicker between two sizes. It never goes over px, so the name still fits.
+ */
+export function heldSize(px: number, was: number): number {
+  const size = sizeAt(px);
+  if (was > 0 && was < size) {
+    const next = LABEL.sizes.find((v) => v > was) ?? was;
+    if (px < next * LABEL.hold) return was;
+  }
+  return size;
+}
 
 /**
  * Names on the near side, biggest country first, each frame. A small country's name is small and may run past its
  * coast or a border, as on a printed globe; a name is skipped only when it would run into one already set, or be
  * absurdly bigger than its land. Everything slow was worked out in labelsFor, so a frame only projects, multiplies and
- * compares. Each label remembers the place and the turn it used, so the next frame keeps them.
+ * compares. Each label remembers whether it was drawn, where, how turned and at what size, so the next frame keeps them.
+ *
+ * Zooming in only spreads names apart (every point moves away from the disc's middle by the zoom's factor, and names
+ * grow more slowly than that), so a name drawn last frame comes first and keeps its room: a neighbour that only now
+ * has room, because the zoom freed it, gives way to it unless that neighbour's country is LABEL.keep times bigger.
+ * Without that, the neighbour took the name's room and the name vanished on zooming in (Peter, 4 December 2026).
  *
  * `reference` is the radius at which names are set at the prototype's own sizes (scaledFont); null sets them at the
  * prototype's sizes at any radius, as the prototype did.
@@ -481,15 +540,26 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
   const middle = projection.invert?.([half, half]);
   if (!middle) return [];
   const facing = unit(middle);
+  // the globe's radius at 1x, the disc's size on the screen, which the shrink follows; and the radius a name's area is
+  // measured at, which grows with the square root of the zoom (LABEL.grow), more slowly than the land does
+  const disc = r / view.zoom, grown = disc * view.zoom ** LABEL.grow;
+  // the cosine of the angle from the view's middle to the edge of what is seen: a spare place beyond it is not tried
+  const edge = Math.cos(Math.asin(Math.min(1, rim / r)));
   const placed: Box[] = [], out: Placed[] = [];
   const reach = ({ aabb: b }: Box) => Math.hypot(Math.max(Math.abs(b[0] - half), Math.abs(b[2] - half)), Math.max(Math.abs(b[1] - half), Math.abs(b[3] - half))) / rim;
   const fade = (b: Box) => Math.min(1, (LABEL.fade[1] - reach(b)) / (LABEL.fade[1] - LABEL.fade[0]));
   const free = (box: Box) => !placed.some((b) => overlaps(box, b));
-  const sized = (font: number) => (reference === null ? font : scaledFont(font, r, reference));
-  for (const l of labels) {
+  const sized = (font: number) => (reference === null ? font : scaledFont(font, disc, reference));
+  // the names drawn last frame first, by size, a shown name counting LABEL.keep times its size; the rest by size after
+  const order = labels.map((l) => ({ l, weight: l.size * (l.shown ? LABEL.keep : 1) })).sort((p, q) => q.weight - p.weight);
+  // first every name's ways to be set this frame, best first; then they are placed in order
+  const plans: Array<{ l: Label; tries: Array<Setting | null>; reserve: Setting | null; was: number }> = [];
+  for (const { l } of order) {
+    const was = l.shown ? l.step : 0, wasTurned = l.turned;
+    l.shown = false;
     const floor = l.dependent ? LABEL.floor[1] : LABEL.floor[0];
     if (LABEL.overflow * l.biggest * r < floor) continue;   // too small on screen for any name at this zoom
-    const want = Math.min(LABEL.max, Math.max(floor, LABEL.perArea * l.size * r));   // what its area asks for, never under the floor
+    const want = Math.min(LABEL.max, Math.max(floor, LABEL.perArea * l.size * grown));   // what its area asks for, never under the floor
     // one way of setting the name at place i, at its own size or the one given: where it lands on screen, its turn,
     // whether its colony tag fits, and its box; null when it would lie wholly past the rim
     const at = (o: Option, i: number, font?: number): Setting | null => {
@@ -503,56 +573,106 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
       // at any size (shrunk near the rim too), at least at the italic floor, running past the land's edge if it must,
       // as an overflowing name does: an occupation can't be read off the map any other way (Peter, 3 December 2026).
       // Either gives way when it runs into another name.
-      const tagged = l.tag != null && (l.occupied || (font == null && size * LABEL.tag >= LABEL.floor[1]
-        && size <= r * o.spill * Math.min(o.g.room / Math.max(o.lay.w1, LABEL.tag * l.tag.w1), o.g.tall / (o.lay.h1 + LABEL.leading * LABEL.tag))));
+      // A colony's tag needs its name at SHRINK_FLOOR or more: names grow more slowly than they did, so the tag is set
+      // at the italic floor under a 9 px name rather than waiting for a 9.5 px one (Peter, 4 December 2026)
+      const k = tagScale(size);
+      const tagged = l.tag != null && (l.occupied || (font == null && size >= SHRINK_FLOOR
+        && size <= r * o.spill * Math.min(o.g.room / Math.max(o.lay.w1, k * l.tag.w1), o.g.tall / (o.lay.h1 + LABEL.leading * k))));
       const s: Setting = { g: o.g, vi: o.vi, lay: o.lay, spill: o.spill, rank: o.rank, turned: o.turned, i, font: size, x, y, angle, tagged, box: null as unknown as Box, far: 0 };
       s.box = boxOf(l, s, false);
       s.far = reach(s.box);
       return fade(s.box) > 0 ? s : null;
     };
-    const ways: Setting[] = [];
-    l.anchors.forEach((a, i) => {
-      const options = optionsAt(l, a, want, r, facing, floor, sized), first = options[0];
+    const ways: Setting[] = [], spare: Setting[] = [];
+    const consider = (a: Place, i: number) => {
+      const options = optionsAt(l, a, want, r, facing, floor, sized, was), first = options[0];
       if (!first) return;
-      // the best option, set the same way (level or turned, inside or running over) in its full form, then its short
-      // form: a full name that lies wholly past the rim even at the floor size gives way to its short form, which is
-      // narrower, and the place is given up only when neither shows
-      for (const o of options) {
-        if (o.turned !== first.turned || o.spill !== first.spill) continue;
-        // near the rim a big name shrinks smoothly, half a pixel at a time, rather than running off the edge (a big
-        // country seen close up); only at the smallest size does it fade out
-        let s = at(o, i);
-        if ((!s || s.far > LABEL.fade[0]) && o.font > floor) {   // the biggest half-pixel size that stays clear of the fade
-          let lo = floor * 2, hi = o.font * 2 - 1, best = at(o, i, floor);
-          while (lo <= hi) {
-            const mid = (lo + hi) >> 1, t = at(o, i, mid / 2);
-            if (t && t.far <= LABEL.fade[0]) { best = t; lo = mid + 1; } else hi = mid - 1;
+      // the place's best option that shows, set the way the first is (level or turned): inside the land before running
+      // over it, the full form before the short one. A full name that lies wholly past the rim even at the floor size
+      // gives way to its short form, which is narrower, and the place is given up only when no form shows. The other
+      // way (turned for a level name, level for a turned one) is kept as a spare, for when this one runs into a name
+      const shown = (turned: boolean) => {
+        for (const o of options) {
+          if (o.turned !== turned) continue;
+          // near the rim a big name shrinks smoothly, a set size at a time, rather than running off the edge (a big
+          // country seen close up); only at the smallest size does it fade out
+          let s = at(o, i);
+          if ((!s || s.far > LABEL.fade[0]) && o.font > floor) {   // the biggest set size that stays clear of the fade
+            let best = at(o, i, floor);
+            for (let k = LABEL.sizes.length - 1; k >= 0; k--) {
+              const size = LABEL.sizes[k];
+              if (size >= o.font || size <= floor) continue;
+              const t = at(o, i, size);
+              if (t && t.far <= LABEL.fade[0]) { best = t; break; }
+            }
+            s = best || s;
           }
-          s = best || s;
+          if (s) return s;
         }
-        if (s) { s.options = options; ways.push(s); break; }
-      }
-    });
+        return null;
+      };
+      const main = shown(first.turned);
+      if (!main) return;
+      ways.push(main);
+      const other = shown(!first.turned);
+      if (other) spare.push(other);
+    };
+    l.anchors.forEach(consider);
+    // the spare places only when zoomed in past the canvas's edge and no usual place shows the name clear of the rim
+    // (part of a big country in view), or to keep the name where it was. At 1x the whole near side is in view and the
+    // usual places serve; spares there would only make a name hop along the rim while the globe turns
+    const n = l.anchors.length, partial = rim < r && !ways.some((s) => s.far <= LABEL.fade[0]);
+    if (partial) l.spares.forEach((a, k) => { if (dot(a.vec, facing) > edge) consider(a, n + k); });
+    else if (was && l.last >= n && l.spares[l.last - n]) consider(l.spares[l.last - n], l.last);
+    if (!ways.length) continue;
     // a place that takes the name inside its land, level and in full, beats one that needs it to run over, turned or
-    // shortened; among equals, the place farthest from the rim, except that the one used last frame keeps the name
-    // unless another is clearly better, so a small drag never makes the name jump
-    ways.sort((p, q) => p.rank - q.rank || p.far - q.far);
-    const kept = ways.find((s) => s.i === l.last);
-    if (kept && kept.rank === ways[0].rank && kept.far < ways[0].far + LABEL.switchAt) ways.unshift(kept);
-    // if that collides, the smaller name doesn't give up at once: it tries the floor size, then its other places, then turned
+    // shortened, unless it is in the fade; among equals, the place farthest from the rim. But the place used last frame keeps the name unless
+    // another is clearly better, so a small drag or a zoom never makes it jump. One that wasn't drawn keeps its place
+    // against another of the same rank unless that one is clearly further from the rim (LABEL.switchAt). One that was
+    // drawn keeps its place and its turn unless another place or turn lets it be clearly bigger (LABEL.stay: near the
+    // rim a name shrinks, so this is also how it moves away from the rim), or lets a name that ran over its land's
+    // edge lie inside it at no smaller size, or it has reached the fade and another place is clearly further in. Zooming
+    // in carries every place outwards, so with the first rule alone a name hopped to a place nearer the middle at
+    // every few steps (Peter, 4 December 2026).
+    const fading = (s: Setting) => (s.far > LABEL.fade[0] ? 1 : 0);   // a name clear of the rim beats a fading one
+    // on a part of a country, the place nearest the middle of the view comes first, whatever its rank: zooming in
+    // carries it outwards least, so the name stays there longest
+    ways.sort((p, q) => fading(p) - fading(q) || (partial ? p.far - q.far : p.rank - q.rank || p.far - q.far));
+    const best = ways[0];
+    const kept = was ? [...ways, ...spare].find((s) => s.i === l.last && s.turned === wasTurned) : ways.find((s) => s.i === l.last && s.rank === best.rank);
+    const inward = (k: Setting) => k.far >= best.far + LABEL.switchAt;
+    const better = (k: Setting) => best.font >= LABEL.stay * k.font || (k.spill > 1 && best.spill === 1 && best.font >= k.font) || (k.far > LABEL.fade[0] && inward(k));
+    if (kept && (was ? !better(kept) : !inward(kept))) ways.unshift(kept);
+    ways.push(...spare);
+    // a name that was drawn holds its room: where it was, at the size it was, wherever this zoom carries it. Growing or
+    // moving it may not take room another drawn name holds, so a bigger neighbour that grows doesn't push a name out
+    const reserve = was && kept ? (kept.font > was ? at(kept, kept.i, was) : kept) : null;
+    // if that collides, the smaller name doesn't give up at once: it tries the floor size, then its other places, then
+    // the spares, each at its own size and then the floor
     const tries: Array<Setting | null> = [];
-    for (const s of ways) { tries.push(s); if (s.font > floor) tries.push(at(s, s.i, floor)); }
     for (const s of ways) {
-      const t = !s.turned ? s.options?.find((o) => o.turned) : undefined, u = t ? at(t, s.i) : null;
-      if (t && u) { tries.push(u); if (u.font > floor) tries.push(at(t, s.i, floor)); }
+      tries.push(s);
+      if (s === ways[0] && reserve && reserve !== s) tries.push(reserve);
+      if (s.font > floor) tries.push(at(s, s.i, floor));
     }
+    plans.push({ l, tries, reserve, was });
+  }
+  const held = new Map<Label, Box>();   // the room of each drawn name not placed yet
+  for (const { l, reserve } of plans) if (reserve) held.set(l, reserve.box);
+  for (const { l, tries, reserve, was } of plans) {
+    held.delete(l);
+    const taken = (box: Box) => { for (const b of held.values()) if (overlaps(box, b)) return true; return false; };
     for (const s of tries) {   // one place only: the first that is free wins
       if (!s) continue;
+      const ok = (box: Box) => free(box) && (!was || s === reserve || !taken(box));
       const tagBox = s.tagged ? boxOf(l, s, true) : null;
-      const box = tagBox && fade(tagBox) > 0 && free(tagBox) ? tagBox : free(s.box) ? s.box : null;   // the name wins over its tag
+      const box = tagBox && fade(tagBox) > 0 && ok(tagBox) ? tagBox : ok(s.box) ? s.box : null;   // the name wins over its tag
       if (!box) continue;
       placed.push(box);
       l.last = s.i;
+      l.shown = true;
+      l.step = s.font;
+      l.turned = s.turned;
       if (s.angle) l.angle = s.angle;
       const alpha = fade(box), tagged = box === tagBox;
       setName(ctx, l, s, tagged, alpha, palette);
@@ -567,9 +687,9 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
  * Every way one place could carry the name at this zoom, best first: inside its land (level, turned, then the short
  * form level and turned), at the biggest size allowed; then the same four running over the coast or a border, in the
  * smallest type only, since running over is what a small country's small name does. The size inside the land is
- * chosen as the prototype chooses it, then shrunk for a small globe (sized, Peter's rule).
+ * chosen as the prototype chooses it, then shrunk for a small globe (sized, Peter's rule), then taken down to a set size.
  */
-function optionsAt(l: Label, a: Place, want: number, r: number, facing: Vec3, floor: number, sized: (font: number) => number): Option[] {
+function optionsAt(l: Label, a: Place, want: number, r: number, facing: Vec3, floor: number, sized: (font: number) => number, was: number): Option[] {
   const out: Option[] = [];
   let rank = 0;
   for (const spill of [1, LABEL.overflow]) {
@@ -587,10 +707,10 @@ function optionsAt(l: Label, a: Place, want: number, r: number, facing: Vec3, fl
             const f = Math.min(want, r * Math.min(g.room / option.w1, g.tall / option.h1));
             if (f > font + 0.5) { lay = option; font = f; }
           }
-          // set in half pixels; but a name whose own fit is under the floor does not fit inside its land, even when
-          // its size rounds up to the floor (6.8 px to 7 px): it is left to the running-over options, as there
+          // set at one of the set sizes, the one it was at while that still fits (heldSize); a name whose own fit is
+          // under the floor does not fit inside its land: it is left to the running-over options, as there
           const fit = sized(font);
-          font = Math.round(fit * 2) / 2;
+          font = heldSize(fit, was);
           if (fit < floor) lay = null;
         }
         if (lay && font >= floor) out.push({ g, vi, lay, font, spill, rank, turned: g !== a });
@@ -613,15 +733,15 @@ function upright(l: Label, x: number, y: number, ahead: [number, number]): numbe
   return a;
 }
 
-/** The tag's size as a share of its name's: LABEL.tag, raised for occupied land so the tag is never under the italic floor. */
-const tagScale = (l: Label, font: number) => (l.occupied ? Math.max(LABEL.tag, LABEL.floor[1] / font) : LABEL.tag);
+/** The tag's size as a share of its name's: LABEL.tag, raised so the tag is never under the italic floor. */
+const tagScale = (font: number) => Math.max(LABEL.tag, LABEL.floor[1] / font);
 
 /**
  * The rectangle a name takes on screen, turned with it, with its halo and half the gap kept between names; aabb is
  * the upright box around it, for the fade and a quick first overlap test.
  */
 function boxOf(l: Label, s: Setting, tagged: boolean): Box {
-  const k = tagScale(l, s.font);
+  const k = tagScale(s.font);
   const w = (tagged && l.tag ? Math.max(s.lay.w1, k * l.tag.w1) : s.lay.w1) * s.font;
   const h = (s.lay.h1 + (tagged ? LABEL.leading * k : 0)) * s.font;
   const halo = haloOf(s.font), hw = (w + halo + LABEL.gap) / 2, hh = (h + halo + LABEL.gap) / 2;
@@ -652,7 +772,7 @@ function overlaps(p: Box, q: Box): boolean {
  */
 function setName(ctx: CanvasRenderingContext2D, l: Label, s: Setting, tagged: boolean, alpha: number, palette: Palette): void {
   const colours = nameColours(palette, l.feature.properties.c, l.feature.properties.d, l.dependent), { lay, font } = s;
-  const n = lay.rows.length, t = font * tagScale(l, font);
+  const n = lay.rows.length, t = font * tagScale(font);
   const lift = tagged ? LABEL.leading * t * 0.6 : 0;   // the name moves up so name and tag together sit centred
   const last = -lift + font * (0.35 + (LABEL.leading * (n - 1)) / 2);
   ctx.save();

@@ -99,6 +99,14 @@ The globe is drawn on a canvas by `src/components/Globe.tsx`, ported from the te
 `src/components/globe/draw.ts`, the names in `labels.ts`, tapping in `pick.ts`, and the view and dragging in `view.ts`.
 The two palettes are in `src/game/palette.ts`; the one the player picks is kept in `localStorage` (`gy_palette`).
 
+Names are worked out once per map (`labelsFor`) and placed every frame (`drawLabels`), biggest country first, no two
+overlapping. Since Peter's report of 4 December 2026 they stay calm while zooming: a name grows with the square root
+of the zoom (twice as big at 4x), only in the set sizes of `LABEL.sizes`, and steps up only once clearly past a size.
+A name drawn last frame keeps its place, turn and room, so zooming in never takes it away for a neighbour that only
+now has room, unless that country is three times bigger (`LABEL.keep`). On a phone the shrink to the disc's size
+(`scaledFont`) follows the globe at 1x, not the zoomed one. A big country seen only in part, close up, has its name
+set on a spare place in view (`LABEL.spares`).
+
 The globe zooms from 1x to 4x by the wheel, a pinch, its own + and − buttons, and the + (or =) and − keys. A button or
 key press is one step of the square root of 2 (1x to 4x in four presses), worked out in `src/components/globe/zoom.ts`
 and handed to d3-zoom as a 200 ms transition, so every way of zooming shares one zoom and its limits; + is disabled at

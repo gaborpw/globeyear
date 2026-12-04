@@ -314,7 +314,8 @@ test.describe("the zoom buttons on the development page, on a phone", () => {
 
   // Which names show at which zoom is the labels' own work (test/labels.test.ts: a name too small at 1x is drawn at
   // 4x). Here: a button's zoom lays them out again like any other zoom. Fewer names show at 2x on a phone, as only the
-  // middle of the globe is then on the screen, and back at 1x the same number as before.
+  // middle of the globe is then on the screen, and back at 1x at least as many as before: since 4 December 2026 a name
+  // shown keeps its room (labels.ts, LABEL.keep), so names set while zoomed in may stay when zooming back out.
   test("the names are laid out again at each zoom the buttons reach", async ({ page }) => {
     await openDevGlobe(page, "?lon=10&lat=50");   // over Europe, full of small countries
     const lastNames = () => page.evaluate(() => (window as unknown as { __globeFrames: Array<{ names: number }> }).__globeFrames.at(-1)!.names);
@@ -332,7 +333,7 @@ test.describe("the zoom buttons on the development page, on a phone", () => {
     const back = await lastNames();
     test.info().annotations.push({ type: "names drawn", description: `over Europe on a Pixel 7: ${atOne} at 1x, ${atTwo} at 2x, ${back} back at 1x` });
     expect(atTwo).not.toBe(atOne);
-    expect(back).toBe(atOne);
+    expect(back).toBeGreaterThanOrEqual(atOne);
   });
 
   // CodeRabbit's review of pull request 17: d3-zoom interrupts a transition when a pinch starts, but not on its later
