@@ -270,7 +270,7 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       "A1:LTU:LT-VL~vilnius": [6250, 6900], // Polish-held, 1920 to 1939
       // 5c: the Finnish lines, North Schleswig, Bukovina and the Sanjak.
       "A1:RUS:RU-LEN~karelian-isthmus": [12300, 13700], // Finnish to 1940, north of the Tartu line (the old frontier)
-      "A1:RUS:RU-KR~ladoga-karelia": [23000, 25400], // Finnish to 1940: Ladoga Karelia and eastern Kuusamo
+      "A1:RUS:RU-KR~ladoga-karelia": [20500, 22800], // Finnish to 1940: Ladoga Karelia
       "A1:RUS:RU-MUR~petsamo": [10000, 11100], // Finnish 1920 to 1944, west of the Tartu line
       "A1:RUS:RU-MUR~salla": [5100, 5700], // Finnish to 1940: eastern Salla (Kuolajarvi)
       "A1:DNK:DK-83~north-schleswig": [3700, 4150], // Prussian and German 1864 to 1920, south of the Konge-Aa line
