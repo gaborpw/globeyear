@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { z } from "zod";
+import { parseReleased } from "./aliases.ts";
+import type { Released } from "./aliases.ts";
 import { buildAtoms } from "./atoms.ts";
 import { conformProvinces } from "./conform.ts";
 import { cutAtoms, loadCuts } from "./cuts.ts";
@@ -126,6 +128,11 @@ export function noStateEntries(): NoState[] {
 export function realPins(): Pins {
   const { visible, hidden } = json("data/fingerprint-atoms.json") as Pins;
   return { visible, hidden };
+}
+
+/** data/released-ids.json, checked: every map id of every published release, which the build aliases when it no longer draws it (src/aliases.ts). */
+export function realReleased(): Released {
+  return parseReleased(json("data/released-ids.json"));
 }
 
 /** data/regions.json, checked for shape. */

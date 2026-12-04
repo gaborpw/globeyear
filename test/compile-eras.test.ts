@@ -7,6 +7,7 @@ import type { FeatureCollection, MultiPolygon } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { emptyReleased } from "../src/aliases.ts";
 import type { ClioRow, Realm } from "../src/cliopatria.ts";
 import { CLIOPATRIA_CREDIT, absorbSlivers, buildEras, compileEraMap, eraClues, eraFingerprint, eraLayer, eraMapId } from "../src/compile-eras.ts";
 import type { EraLayer } from "../src/compile-eras.ts";
@@ -180,9 +181,11 @@ describe("buildEras on a small world", () => {
     "early-modern": { from: 51, to: 100, snapshots: [] },
   };
   const source = { repository: "Seshat-Global-History-Databank/cliopatria", commit: "0".repeat(40), licence: "CC-BY-4.0" };
+  // An earlier release drew 100 BC to 50 BC as one map that this build no longer has.
+  const released = { ...emptyReleased(), releases: ["v0.1.0"], eras: { ...emptyReleased().eras, "classical-ancient": { m0000000000aa: [[-100, -50]] as Array<[number, number]> } } };
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "globeyear-eras-"));
-    await buildEras(dir, { rows: ROWS, realms: REALMS, land: LAND, eras, source, licenceText: "the licence\n" });
+    await buildEras(dir, { rows: ROWS, realms: REALMS, land: LAND, eras, source, licenceText: "the licence\n", released });
   });
   afterAll(async () => {
     if (dir) await rm(dir, { recursive: true, force: true });
@@ -193,7 +196,7 @@ describe("buildEras on a small world", () => {
     expect(await readFile(join(dir, "eras", "LICENSE.md"), "utf8")).toBe("the licence\n");
     expect(await readFile(join(dir, "eras", "CREDITS.md"), "utf8")).toBe(`${CLIOPATRIA_CREDIT}\n`);
     const index = JSON.parse(await readFile(join(dir, "eras", "classical-ancient", "index.json"), "utf8"));
-    expect(Object.keys(index).sort()).toEqual(["credit", "era", "firstYear", "lastYear", "maps", "source"]);
+    expect(Object.keys(index).sort()).toEqual(["aliases", "credit", "era", "firstYear", "lastYear", "maps", "source"]);
     expect(index).toMatchObject({ era: "classical-ancient", firstYear: -100, lastYear: -1, source, credit: CLIOPATRIA_CREDIT });
     // Gamma ends in 40 BC, Delta starts in 50 BC and Beta is ruled from 60 BC to 1 BC: four maps.
     expect(index.maps.map((m: { startYear: number; endYear: number }) => [m.startYear, m.endYear])).toEqual([[-100, -61], [-60, -51], [-50, -40], [-39, -1]]);
@@ -201,6 +204,17 @@ describe("buildEras on a small world", () => {
     const ids = [...new Set(index.maps.map((m: { id: string }) => m.id))] as string[];
     expect(files).toEqual(ids.flatMap(id => [`${id}.play.json`, `${id}.reveal.json`]).sort());
     for (const m of index.maps) expect(Object.keys(m).sort()).toEqual(["clues", "endYear", "id", "startYear"]);
+  });
+
+  test("an era's index aliases a recorded id it no longer draws to the maps drawn at its years now, and another era has none", async () => {
+    const index = JSON.parse(await readFile(join(dir, "eras", "classical-ancient", "index.json"), "utf8"));
+    const at = (from: number, to: number) => index.maps.find((m: { startYear: number; endYear: number }) => m.startYear === from && m.endYear === to).id;
+    expect(index.aliases).toEqual([
+      { id: "m0000000000aa", startYear: -100, endYear: -61, to: at(-100, -61) },
+      { id: "m0000000000aa", startYear: -60, endYear: -51, to: at(-60, -51) },
+      { id: "m0000000000aa", startYear: -50, endYear: -50, to: at(-50, -40) },
+    ]);
+    expect(JSON.parse(await readFile(join(dir, "eras", "medieval", "index.json"), "utf8")).aliases).toEqual([]);
   });
 
   test("a medieval map, after the colony's ruler period, has Beta free again", async () => {

@@ -4,12 +4,12 @@ import { buildPlan } from "../src/build-plan.ts";
 import { buildAll } from "../src/compile.ts";
 import { buildEras } from "../src/compile-eras.ts";
 import { buildSnapshots } from "../src/compile-snapshots.ts";
-import { cliopatriaLicence, cliopatriaSource, hasCliopatria, hasSnapshots, realCliopatria, realCollections, realEras, realRealms, sourcesRequired } from "../src/real.ts";
+import { cliopatriaLicence, cliopatriaSource, hasCliopatria, hasSnapshots, realCliopatria, realCollections, realEras, realRealms, realReleased, sourcesRequired } from "../src/real.ts";
 
 const plan = buildPlan(process.env);
 
 const r = await buildAll("dist");
-console.log(`${r.maps} distinct maps, ${r.spans} spans, largest play file ${Math.round(r.largestPlayBytes / 1000)} KB`);
+console.log(`${r.maps} distinct maps, ${r.spans} spans, ${r.aliases} aliases of released ids, largest play file ${Math.round(r.largestPlayBytes / 1000)} KB`);
 for (const line of r.leftOut) console.log(`left out: ${line}`);
 
 // The snapshots are separate raw material for the older eras: without their files the modern build still succeeds.
@@ -26,9 +26,9 @@ if (!plan.snapshots) {
 if (!plan.eras) {
   console.log("older eras skipped: GLOBEYEAR_BUILD=modern");
 } else if (hasCliopatria()) {
-  const eras = await buildEras("dist", { rows: realCliopatria(), realms: realRealms(), land: realCollections().admin0, eras: realEras(), source: cliopatriaSource(), licenceText: cliopatriaLicence() });
+  const eras = await buildEras("dist", { rows: realCliopatria(), realms: realRealms(), land: realCollections().admin0, eras: realEras(), source: cliopatriaSource(), licenceText: cliopatriaLicence(), released: realReleased() });
   for (const e of eras) {
-    console.log(`${e.era}: ${e.maps} distinct maps, ${e.spans} spans, largest play file ${Math.round(e.largestPlayBytes / 1000)} KB, simplified to ${e.smallestPercent}% at most`);
+    console.log(`${e.era}: ${e.maps} distinct maps, ${e.spans} spans, ${e.aliases} aliases of released ids, largest play file ${Math.round(e.largestPlayBytes / 1000)} KB, simplified to ${e.smallestPercent}% at most`);
     for (const line of e.leftOut) console.log(`${e.era} left out: ${line}`);
   }
 } else if (sourcesRequired()) {

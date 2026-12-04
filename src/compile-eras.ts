@@ -22,6 +22,8 @@ import mapshaper from "mapshaper";
 import { feature, merge } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { topology } from "topojson-server";
+import { aliasesFor } from "./aliases.ts";
+import type { Released } from "./aliases.ts";
 import { areaKm2 } from "./atoms.ts";
 import { holdingsIn } from "./cliopatria.ts";
 import type { ClioRow, Realm } from "./cliopatria.ts";
@@ -329,15 +331,17 @@ export function eraClues(span: ClioSpan, rows: ClioRow[], visibleKm2: Map<string
   return pickClues(candidates, { firstYear: onLine(era.from), lastYear: onLine(era.to) });
 }
 
-export type EraSummary = { era: Era; maps: number; spans: number; largestPlayBytes: number; smallestPercent: number; leftOut: string[] };
+export type EraSummary = { era: Era; maps: number; spans: number; aliases: number; largestPlayBytes: number; smallestPercent: number; leftOut: string[] };
 
 /**
  * Writes eras/<era>/maps/<id>.play.json and .reveal.json and eras/<era>/index.json under `outDir` for the three eras, and eras/LICENSE.md (Cliopatria's licence
  * file, word for word) and eras/CREDITS.md (the credit line). Removes only its own old folder first. `source` is where the rows come from (the manifest's pin).
+ * Each index's `aliases` name, for each map id of a published release (`released`, data/released-ids.json) that the era no longer draws at some of its
+ * years, the id it draws there now (src/aliases.ts).
  */
 export async function buildEras(
   outDir: string,
-  input: { rows: ClioRow[]; realms: Realm[]; land: FeatureCollection; eras: Eras; source: { repository: string; commit: string; licence: string }; licenceText: string },
+  input: { rows: ClioRow[]; realms: Realm[]; land: FeatureCollection; eras: Eras; source: { repository: string; commit: string; licence: string }; licenceText: string; released: Released },
 ): Promise<EraSummary[]> {
   const dir = join(outDir, "eras");
   await rm(dir, { recursive: true, force: true });
@@ -373,9 +377,10 @@ export async function buildEras(
       }
       maps.push({ id, startYear: span.startYear, endYear: span.endYear, clues: eraClues(span, input.rows, map.visibleKm2, { from, to }) });
     }
-    const index = { era, firstYear: from, lastYear: to, source: input.source, credit: CLIOPATRIA_CREDIT, maps };
+    const aliases = aliasesFor(input.released.eras[era], maps);
+    const index = { era, firstYear: from, lastYear: to, source: input.source, credit: CLIOPATRIA_CREDIT, maps, aliases };
     await writeFile(join(dir, era, "index.json"), JSON.stringify(index));
-    out.push({ era, maps: written.size, spans: spans.length, largestPlayBytes, smallestPercent, leftOut: [...leftOut].sort() });
+    out.push({ era, maps: written.size, spans: spans.length, aliases: aliases.length, largestPlayBytes, smallestPercent, leftOut: [...leftOut].sort() });
   }
   return out;
 }
