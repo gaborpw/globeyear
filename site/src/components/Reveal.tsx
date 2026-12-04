@@ -6,6 +6,10 @@
 // over the bottom of the screen, where the globe leaves empty room and the bar was; on a wide screen it is a card at
 // the right, in the room beside the globe. Either way most of the globe stays in view, and it still turns and names
 // countries. "Hide" folds the panel down to its score line, to give the globe back.
+//
+// On a five-map day (docs/five-map-daily.md, section 5) each map's reveal is this one with a single main button
+// (`step`): "Next map (2 of 5)" after maps 1 to 4, "See your day" after the fifth. No Share and no countdown, streak
+// or spread there: those come once, on the day card (DayCard.tsx).
 import { useEffect, useRef, useState } from "react";
 import { dailyPath, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
@@ -34,9 +38,11 @@ type Props = {
   onRandom: () => void;
   /** Move focus to the score when it appears: true right after a guess, false when a played daily opens on it. */
   focus: boolean;
+  /** On a map of a five-map day, the one button that goes on through the day, in place of Share and the rest. */
+  step?: { label: string; onClick: () => void; busy: boolean } | null;
 };
 
-export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, onRandom, focus }: Props) {
+export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, onRandom, focus, step = null }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
 
@@ -76,13 +82,21 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
           </ul>
         ) : null}
         <p className={styles.hint}>Tap a country to see its name.</p>
-        {number !== null && day !== null ? <RevealDaily puzzleId={puzzleId} day={day} score={result.score} streak={streak} justGuessed={focus} /> : null}
-        <div className={styles.actions}>
-          <ShareButton label="Share" text={share} className={primary === "share" ? styles.primary : styles.secondary} copyClassName={styles.secondary} />
-          <button type="button" className={primary === "random" ? styles.primary : styles.secondary} onClick={onRandom}>
-            Play a random year
-          </button>
-        </div>
+        {step === null && number !== null && day !== null ? <RevealDaily puzzleId={puzzleId} day={day} score={result.score} streak={streak} justGuessed={focus} /> : null}
+        {step !== null ? (
+          <div className={styles.actions}>
+            <button type="button" className={styles.primary} onClick={step.onClick} disabled={step.busy} aria-busy={step.busy}>
+              {step.label}
+            </button>
+          </div>
+        ) : (
+          <div className={styles.actions}>
+            <ShareButton label="Share" text={share} className={primary === "share" ? styles.primary : styles.secondary} copyClassName={styles.secondary} />
+            <button type="button" className={primary === "random" ? styles.primary : styles.secondary} onClick={onRandom}>
+              Play a random year
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

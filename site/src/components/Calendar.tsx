@@ -4,8 +4,9 @@
 // time, back to the first month played and on to the player's own month, where it opens.
 //
 // It is a table: a caption names the month, the column headers the days of the week, and each played day is labelled
-// for a screen reader ("3 December: 86, off by 6 years"). The arrows are buttons, so a keyboard moves between months
-// with Tab and Enter; a button at its end is disabled. The days are the results' own local dates (GET /api/stats).
+// for a screen reader ("3 December: 86, off by 6 years", or "4 December: average 74 of 5 maps" for a five-map day).
+// The arrows are buttons, so a keyboard moves between months with Tab and Enter; a button at its end is disabled. The
+// days are the results' own local dates (GET /api/stats); a five-map day's score is its average, its date the day's.
 import { useState } from "react";
 import { addMonths, dayLabel, monthBefore, monthGrid, monthOf, monthTitle } from "../game/calendar";
 import type { Month } from "../game/calendar";
@@ -82,7 +83,7 @@ export function Calendar({ days, today }: { days: Day[]; today: string }) {
                   );
                 }
                 return (
-                  <td key={i} className={`${styles.played} ${shade(squares(played.score))}`} aria-label={dayLabel(played.date, played.score, played.distance)}>
+                  <td key={i} className={`${styles.played} ${shade(squares(played.score))}`} aria-label={dayLabel(played.date, played.score, played.distance, played.maps)}>
                     <span className={styles.date} aria-hidden="true">
                       {day}
                     </span>
