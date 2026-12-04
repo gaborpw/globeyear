@@ -155,6 +155,22 @@ test.describe("on a phone", () => {
     await expect(button(page, "Guess")).toBeEnabled();
   });
 
+  test("while a guess is being sent Skip map waits, so the guess's result never lands on the next puzzle", async ({ page }) => {
+    await openRound(page, "/random");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/guess", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.getByRole("textbox", { name: "Year" }).fill("1990");
+    await button(page, "Guess").click();
+    await expect(button(page, "Skip map")).toBeDisabled();
+    release();
+    await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+    await expect(button(page, "Play again")).toBeEnabled();
+  });
+
   test("the random page opened from the daily says so too when refused", async ({ page }) => {
     await openRound(page, "/");
     await page.route("**/api/random", (route) => route.fulfill({
@@ -204,6 +220,34 @@ for (const width of [375, 320]) {
       await openRound(page, "/era/classical-ancient", false);
       await checkLayout(page, width, "Play random");
     }
+  });
+}
+
+for (const width of [375, 320]) {
+  test(`on a ${width} px phone a long tapped name is cut short with an ellipsis, clear of the zoom buttons`, async ({ page }) => {
+    const LONG = "United Kingdom of Great Britain and Northern Ireland";
+    // every shape of the map gets the long name, so any tap on land shows it
+    await page.route("**/api/puzzle/*/names", async (route) => {
+      const answer = await route.fetch();
+      const body: { names: Array<{ name: string | null }> } = await answer.json();
+      await route.fulfill({ response: answer, json: { ...body, names: body.names.map((n) => ({ ...n, name: LONG })) } });
+    });
+    await page.setViewportSize({ width, height: 700 });
+    await openRound(page, "/");
+    const canvas = (await page.locator("canvas").boundingBox())!;
+    const tapped = page.getByTestId("tapped");
+    // tap across the middle of the globe until one tap lands on land
+    for (let i = 0; i < 40 && !(await tapped.isVisible()); i++) {
+      await page.mouse.click(canvas.x + canvas.width * (0.2 + 0.6 * ((i % 8) / 7)), canvas.y + canvas.height * (0.3 + 0.4 * (Math.floor(i / 8) / 4)));
+    }
+    await expect(tapped).toBeVisible();
+    await expect(tapped).toContainText(LONG);
+    const bubble = (await tapped.boundingBox())!;
+    const zoom = (await button(page, "Zoom in").boundingBox())!;
+    expect(bubble.x).toBeGreaterThanOrEqual(0);
+    expect(bubble.x + bubble.width).toBeLessThanOrEqual(zoom.x);
+    // the words are cut short (ellipsis), not spilled out of the bubble
+    expect(await tapped.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   });
 }
 
