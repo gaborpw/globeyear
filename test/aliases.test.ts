@@ -140,11 +140,13 @@ describe("the record file", () => {
     expect(() => parseReleased(released({ [A]: [[1945, 0]] }))).toThrow(/released-ids/);
   });
 
-  test("data/released-ids.json is a record in its own format, holding v0.1.0 and v0.2.0 with the spans of v0.2.0", () => {
+  test("data/released-ids.json is a record in its own format, holding every published release in order, with the spans of v0.2.0", () => {
     const text = readFileSync(new URL("../data/released-ids.json", import.meta.url), "utf8");
     const r = parseReleased(JSON.parse(text));
     expect(formatReleased(r)).toBe(text);
-    expect(r.releases).toEqual(["v0.1.0", "v0.2.0"]);
+    // each release is added after it is published (scripts/record-release.ts), so the list only grows: it starts with
+    // the first two and holds v0.3.0 from its record on
+    expect(r.releases.slice(0, 3)).toEqual(["v0.1.0", "v0.2.0", "v0.3.0"]);
     const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: Record<keyof Released["eras"], Span[]> };
     // v0.2.0's four eras and their span counts, so an empty or cut fixture cannot pass by checking nothing
     expect(Object.fromEntries(Object.entries(v020.eras).map(([era, spans]) => [era, spans.length]))).toEqual({ modern: 46, "classical-ancient": 151, medieval: 151, "early-modern": 116 });
