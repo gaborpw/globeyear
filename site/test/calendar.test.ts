@@ -44,4 +44,9 @@ describe("dayLabel", () => {
     expect(dayLabel("2027-01-21", 98, 1)).toBe("21 January: 98, off by 1 year");
     expect(dayLabel("2027-01-21", 100, 0)).toBe("21 January: 100, exact");
   });
+
+  test("a five-map day reads its average over 5 maps, and a one-map day as before", () => {
+    expect(dayLabel("2026-12-04", 74, 9, 5)).toBe("4 December: average 74 of 5 maps");
+    expect(dayLabel("2026-12-03", 86, 6, 1)).toBe("3 December: 86, off by 6 years");
+  });
 });

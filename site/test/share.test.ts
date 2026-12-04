@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { forShareSheet, scoreBand, shareText, statsShareText } from "../src/game/share";
+import { dayShareText, forShareSheet, scoreBand, shareText, statsShareText } from "../src/game/share";
+import { shareDataFor } from "../src/lib/share";
 
 // The plan's four cases (Task 9), as exact strings, with the score-band emoji of Task 10b on the third line. The plan's
 // own example pairs 4 years off with 84, from an older curve; shareText takes the score it is given, so the inputs
@@ -150,5 +151,62 @@ describe("forShareSheet", () => {
     expect(forShareSheet("Globeyear Modern #1\nExact")).toEqual({ text: "Globeyear Modern #1\nExact" });
     expect(forShareSheet("one line\nnot a url")).toEqual({ text: "one line\nnot a url" });
     expect(forShareSheet("a\nmailto:someone@example.com")).toEqual({ text: "a\nmailto:someone@example.com" });
+  });
+});
+
+// The five-map day's text (docs/five-map-daily.md, section 5): after the fifth map only, one row per map with its
+// squares, score and band, then the day's average, then the address. Never a year, a span, a clue or "off by": five of
+// those would give too much away.
+describe("dayShareText", () => {
+  const plan = [84, 61, 100, 33, 92];
+
+  test("the plan's example, exactly", () => {
+    expect(dayShareText({ number: 12, scores: plan, average: 74 }, url)).toBe(
+      [
+        "Globeyear Modern #12",
+        "🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯",
+        "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 61",
+        "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 👑",
+        "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 33",
+        "🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 92 🏆",
+        "Average 74/100",
+        "https://globeyear.example",
+      ].join("\n"),
+    );
+  });
+
+  test("an older era names its era and years, and its own address", () => {
+    const eraUrl = "https://globeyear.example/era/medieval";
+    const text = dayShareText({ number: 3, scores: [0, 10, 20, 30, 40], average: 20, era: "medieval", range: { min: 500, max: 1491 } }, eraUrl);
+    expect(text.split("\n")[0]).toBe("Globeyear Medieval (500–1491) #3");
+    expect(text.split("\n")[1]).toBe("⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0");
+    expect(text.split("\n").at(-1)).toBe(eraUrl);
+  });
+
+  test("no year, span, clue or how far off, for any scores", () => {
+    for (const scores of [plan, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
+      const text = dayShareText({ number: 40, scores, average: Math.round(scores.reduce((a, b) => a + b) / 5) }, url);
+      const body = forShareSheet(text).text;
+      expect(body).not.toMatch(/[0-9]{4}/);
+      expect(body).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
+      expect(body.split("\n")).toHaveLength(7);
+    }
+  });
+
+  test("the share sheet gets the address as its url off an iPhone, and the whole text on one", () => {
+    const text = dayShareText({ number: 12, scores: plan, average: 74 }, url);
+    const mac = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", platform: "MacIntel", maxTouchPoints: 0 };
+    const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5 };
+    expect(shareDataFor(text, mac)).toEqual({ text: text.split("\n").slice(0, -1).join("\n"), url });
+    expect(shareDataFor(text, iphone)).toEqual({ text });
+  });
+});
+
+describe("statsShareText on five-map days", () => {
+  test("Played counts days", () => {
+    expect(statsShareText({ current: 3, best: 3, played: 30, average: 74, days: true }, url)).toBe(
+      "Globeyear Modern stats\nStreak 3 🔥 (best 3)\nPlayed 30 days · average 74\nhttps://globeyear.example",
+    );
+    expect(statsShareText({ current: 0, best: 0, played: 1, average: 50, days: true }, url).split("\n")[2]).toBe("Played 1 day · average 50");
   });
 });

@@ -16,6 +16,10 @@
 // before anything is migrated or started, and so does a missing one in CI.
 // The globe's tests (e2e/globe.spec.ts) use the development page /dev/globe, which a production build serves only with
 // GLOBEYEAR_DEV_PAGES=1 (src/server/devpages.ts), so the server started here is given it. A deployed site never is.
+// The five-map daily (docs/five-map-daily.md) ships dark: unset, FIVE_MAP_FROM leaves every day one map, and every spec
+// runs against a server without it, as the site runs today. Its own spec (e2e/five-map.spec.ts) runs in a project of
+// its own against a second server, the same build on the same database one port up (or on E2E_FIVE_PORT), whose
+// FIVE_MAP_FROM is today's UTC date, so today is a five-map day there and yesterday a one-map day.
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 import { localTarget } from "./test/db/target";
@@ -23,9 +27,26 @@ import { localTarget } from "./test/db/target";
 const port = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 3100;
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`E2E_PORT must be a port number, not "${process.env.E2E_PORT}"`);
 const baseURL = `http://127.0.0.1:${port}`;
+const fivePort = process.env.E2E_FIVE_PORT ? Number(process.env.E2E_FIVE_PORT) : port + 1;
+if (!Number.isInteger(fivePort) || fivePort < 1 || fivePort > 65535 || fivePort === port) {
+  throw new Error(`E2E_FIVE_PORT must be a port number other than E2E_PORT's, not "${process.env.E2E_FIVE_PORT}"`);
+}
+/** The second server's address: the five-map daily's (FIVE_MAP_FROM set). */
+export const fiveMapURL = `http://127.0.0.1:${fivePort}`;
 /** The database the server and the tests use: DATABASE_URL, or the local one outside CI, only ever on this machine. */
 const database = localTarget(process.env, "the browser tests");
 const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+const today = new Date().toISOString().slice(0, 10);
+/** What both servers are given, added to the environment Playwright passes on, not in place of it. */
+const serverEnv = {
+  PLAYER_COOKIE_SECRET: process.env.PLAYER_COOKIE_SECRET || randomBytes(32).toString("base64url"),
+  DAILY_EPOCH: process.env.DAILY_EPOCH || sevenDaysAgo,
+  // Checked above: on this machine, and set in CI; outside CI an unset one is the local database.
+  DATABASE_URL: database.url,
+  GLOBEYEAR_DEV_PAGES: "1",
+};
+/** The spec that plays the five-map daily, against the second server only. */
+const FIVE_MAP_SPEC = /five-map\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "e2e",
@@ -41,20 +62,29 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
+      testIgnore: FIVE_MAP_SPEC,
+    },
+    {
+      name: "five-map",
+      use: { ...devices["Desktop Chrome"], baseURL: fiveMapURL },
+      testMatch: FIVE_MAP_SPEC,
     },
   ],
-  webServer: {
-    command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
-    // Added to the environment Playwright passes on, not in place of it.
-    env: {
-      PLAYER_COOKIE_SECRET: process.env.PLAYER_COOKIE_SECRET || randomBytes(32).toString("base64url"),
-      DAILY_EPOCH: process.env.DAILY_EPOCH || sevenDaysAgo,
-      // Checked above: on this machine, and set in CI; outside CI an unset one is the local database.
-      DATABASE_URL: database.url,
-      GLOBEYEAR_DEV_PAGES: "1",
+  webServer: [
+    {
+      command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
+      env: serverEnv,
+      url: baseURL,
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
-    url: baseURL,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+    {
+      // No migration of its own: the tests start once both servers answer, so the first one's has run by then.
+      command: `npm run start -- --hostname 127.0.0.1 --port ${fivePort}`,
+      env: { ...serverEnv, FIVE_MAP_FROM: today },
+      url: fiveMapURL,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
 });

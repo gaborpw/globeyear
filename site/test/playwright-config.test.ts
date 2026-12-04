@@ -47,9 +47,26 @@ describe("playwright.config.ts and DATABASE_URL", () => {
   test("never reuses a server already on the port, in CI or not: one it did not start could use any database", async () => {
     for (const CI of ["", "true"]) {
       const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear", CI });
-      const server = Array.isArray(config.webServer) ? config.webServer[0] : config.webServer;
-      expect(server?.reuseExistingServer, `CI=${CI}`).toBe(false);
+      const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer];
+      expect(servers).toHaveLength(2);
+      for (const server of servers) expect(server?.reuseExistingServer, `CI=${CI}`).toBe(false);
     }
+  });
+
+  test("the five-map server is the same server one port up, on the same database, with FIVE_MAP_FROM today", async () => {
+    const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear" });
+    const [plain, five] = Array.isArray(config.webServer) ? config.webServer : [];
+    // the specs that are not the five-map one run with the switch unset, as the site runs today
+    expect(plain.env?.FIVE_MAP_FROM).toBeUndefined();
+    expect(five.env?.FIVE_MAP_FROM).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+    expect(String(five.env?.FIVE_MAP_FROM) >= String(five.env?.DAILY_EPOCH)).toBe(true);
+    const { FIVE_MAP_FROM, ...rest } = five.env!;
+    expect(FIVE_MAP_FROM).toBeDefined();
+    expect(rest).toEqual(plain.env);
+    expect(new URL(five.url!).port).toBe(String(Number(new URL(plain.url!).port) + 1));
+    const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, p]));
+    expect(projects["five-map"].use?.baseURL).toBe(five.url);
+    expect(projects["five-map"].testMatch).toEqual(projects.chromium.testIgnore);
   });
 
   test("hands the server a local DATABASE_URL as it is, and the local database from docker-compose.yml when unset", async () => {
