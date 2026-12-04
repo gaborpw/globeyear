@@ -14,6 +14,9 @@
 //
 // Deleting a player (migration 0003) deletes their results and leaves their random puzzles in place with no owner
 // (player_id set to null), so another player's result on one of them is never deleted with it.
+//
+// Sign-in (docs/sign-in-design.md) adds an account, which owns exactly one player, and its sessions. A player that has an
+// account is deleted only after the account; deleting an account deletes its sessions.
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -151,5 +154,58 @@ export const result = pgTable(
     check("result_took_ms_check", sql`${t.tookMs} between 0 and ${sql.raw(String(MAX_TOOK_MS))}`),
     // A spread key is an HMAC-SHA256 in base64url, 43 characters, so an address can never be stored in its place.
     check("result_spread_key_check", sql`${t.spreadKey} is null or ${t.spreadKey} ~ '^[A-Za-z0-9_-]{43}$'`),
+  ],
+);
+
+/**
+ * A signed-in player's account (docs/sign-in-design.md, section 4): it owns exactly one player, whose results are its
+ * stats, and is known by the email address it proved, lower-cased. Kept until the player deletes it (section 9).
+ */
+export const account = pgTable(
+  "account",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // restrict: a player that has an account is deleted only after the account, never from under it
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => player.id, { onDelete: "restrict" }),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("account_player_id_unique").on(t.playerId),
+    unique("account_email_unique").on(t.email),
+    // Lower-cased as proven, one @ with something on each side and no white space, and at most 254 characters, the
+    // longest address SMTP carries (RFC 5321 and its errata). The sign-in code checks more; this keeps out the worst.
+    check(
+      "account_email_check",
+      sql`${t.email} = lower(${t.email}) and length(${t.email}) <= 254 and ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+$'`,
+    ),
+  ],
+);
+
+/**
+ * A signed-in browser's session (src/server/session.ts): `id` is the SHA-256 of the token in its cookie, in hex, and
+ * never the token. It ends at `expires_at`: 90 days after it was last used, and at most 400 days after sign-in.
+ */
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => account.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    // a SHA-256 in hex, so a token can never be stored in its place
+    check("session_id_check", sql`${t.id} ~ '^[0-9a-f]{64}$'`),
+    check("session_expires_check", sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '400 days'`),
+    // Finds an account's sessions, to sign out everywhere, instead of reading the whole table.
+    index("session_account_id_idx").on(t.accountId),
+    // Finds the sessions that have ended, for the daily clean-up.
+    index("session_expires_at_idx").on(t.expiresAt),
   ],
 );

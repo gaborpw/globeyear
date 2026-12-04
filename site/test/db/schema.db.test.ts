@@ -76,6 +76,10 @@ describe("tables", () => {
       return rows.map((r) => `${r.table_name}.${r.column_name} ${r.data_type}${r.is_nullable === "YES" ? " null" : ""}`);
     });
     expect(columns).toEqual([
+      "account.id uuid",
+      "account.player_id uuid",
+      "account.email text",
+      "account.created_at timestamp with time zone",
       "daily.number integer",
       "daily.map_id text",
       "daily.year integer",
@@ -110,6 +114,11 @@ describe("tables", () => {
       "result.took_ms integer",
       "result.created_at timestamp with time zone",
       "result.spread_key text null",
+      "session.id text",
+      "session.account_id uuid",
+      "session.created_at timestamp with time zone",
+      "session.last_used_at timestamp with time zone",
+      "session.expires_at timestamp with time zone",
     ]);
   });
 
@@ -131,7 +140,7 @@ describe("tables", () => {
   test("are made in the test's own database, and the database in DATABASE_URL is left as it was", async () => {
     const main = postgres(testTarget().url, { max: 1, onnotice: () => {} });
     const ours = () => main`select table_schema, table_name from information_schema.tables
-      where table_name in ('player', 'daily', 'puzzle', 'result', '__drizzle_migrations') order by 1, 2`;
+      where table_name in ('account', 'player', 'daily', 'puzzle', 'result', 'session', '__drizzle_migrations') order by 1, 2`;
     try {
       const before = await ours();
       // CI starts from an empty database, so there `public` must hold none of the tables, before or after.
@@ -142,7 +151,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["daily", "era_daily", "player", "puzzle", "result"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["account", "daily", "era_daily", "player", "puzzle", "result", "session"]);
         await newPlayer(db);
         return name;
       });
