@@ -10,9 +10,9 @@ import { join, resolve } from "node:path";
 import { ERAS } from "../game/eras";
 import type { Era, OlderEra } from "../game/eras";
 import { isMapId, parseCatalogue, parseJson, parseReveal } from "./catalogue-schema";
-import type { Catalogue, MapEntry, Reveal } from "./catalogue-schema";
+import type { Alias, Catalogue, MapEntry, Reveal } from "./catalogue-schema";
 
-export type { Catalogue, MapEntry, Reveal };
+export type { Alias, Catalogue, MapEntry, Reveal };
 
 /**
  * The data folder: `data/` in the working directory. `next dev`, `next start` and Vitest all run with the working
@@ -73,9 +73,17 @@ export function distinctIds(c: Catalogue): string[] {
   return [...new Set(c.maps.map((m) => m.id))];
 }
 
-/** The entry of `mapId` whose span holds `year` (both ends included), if there is one. */
+/**
+ * The entry of `mapId` whose span holds `year` (both ends included), if there is one. When `mapId` has no span there,
+ * the alias of `mapId` holding `year` leads to the entry drawn there now: a stored day or puzzle whose map a later
+ * release renamed keeps its map. The entry's own id is then the new one, and its files are read under that id.
+ */
 export function spanFor(c: Catalogue, mapId: string, year: number): MapEntry | undefined {
-  return c.maps.find((m) => m.id === mapId && m.startYear <= year && year <= m.endYear);
+  const holds = (m: { startYear: number; endYear: number }) => m.startYear <= year && year <= m.endYear;
+  const own = c.maps.find((m) => m.id === mapId && holds(m));
+  if (own) return own;
+  const alias = c.aliases?.find((a) => a.id === mapId && holds(a));
+  return alias && c.maps.find((m) => m.id === alias.to && holds(m));
 }
 
 /** The path of a map's file. The id is checked first, so a path is only ever built from a well-formed id. */

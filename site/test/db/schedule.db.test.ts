@@ -125,6 +125,22 @@ describe("ensureSchedule", () => {
     });
   });
 
+  test("after a release renamed the last stored day's map, the next cycle does not start with its new id", async () => {
+    await withDb(async (db) => {
+      // Day 1 showed B, which the release renamed E (its holders changed) and aliased.
+      await db.insert(daily).values({ number: 1, mapId: B, year: 1950, viewLon: 0, viewLat: 0 });
+      const renamed: Catalogue = {
+        ...FOUR,
+        maps: [{ id: A, startYear: 1945, endYear: 1949, clues }, { id: E, startYear: 1950, endYear: 1950, clues }, { id: C, startYear: 1951, endYear: 1990, clues }],
+        aliases: [{ id: B, startYear: 1950, endYear: 1950, to: E }],
+      };
+      // With every random number 0 the shuffle of [A, E, C] puts E first, so only knowing that B is E now moves it.
+      await ensureSchedule(2, { db, catalogue: renamed, rng: () => 0 });
+      const stored = await rows(db);
+      expect(stored.map((r) => r.mapId).slice(0, 2)).toEqual([B, C]);
+    });
+  });
+
   test("two calls at once leave exactly one schedule", async () => {
     await withDb(async (db) => {
       await Promise.all([

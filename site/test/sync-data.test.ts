@@ -319,6 +319,22 @@ describe("the release way", () => {
     expect(summary).toMatchObject({ maps: 3, eras: { "classical-ancient": 12, medieval: 3 }, files: 7 + ERA_FILES.length });
   });
 
+  // A release after v0.2.0 carries aliases in its index (renamed map ids, src/aliases.ts at the repository root); v0.2.0
+  // and earlier have none, as the fixture's index, and are taken as they are (the tests above).
+  test("takes an index with aliases as it is, and refuses one whose alias leads to a map it does not draw", async () => {
+    const index = JSON.parse(await readFile(join(FIXTURE, "index.json"), "utf8"));
+    const withAliases = (to: string) => JSON.stringify({ ...index, aliases: [{ id: "m0000000000aa", startYear: 1945, endYear: 1950, to }] });
+    const entries = async (text: string) => [tarEntry("index.json", text), ...(await fixtureEntries()).slice(1)];
+
+    const w = await workspace();
+    await (await release(w, tgz(await entries(withAliases("m0f3a5c7e9b1d"))))).run;
+    expect(await readFile(join(w.target, "index.json"), "utf8")).toBe(withAliases("m0f3a5c7e9b1d"));
+
+    const bad = await workspace();
+    await expect((await release(bad, tgz(await entries(withAliases("m6d2b8e4a1c3f"))))).run).rejects.toThrow(/aliases\[0\]: its map is not drawn/);
+    expect(await readdir(bad.site)).toEqual([]);
+  });
+
   test("refuses an era's map files without the era's index", async () => {
     const w = await workspace();
     const archive = tgz([...(await fixtureEntries()), tarEntry("eras/medieval/maps/mb00000000001.play.json", "{}")]);

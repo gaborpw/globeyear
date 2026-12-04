@@ -128,6 +128,52 @@ describe("distinctIds and spanFor", () => {
   });
 });
 
+// A release renames a map whose holders changed (PR 31 at the repository root renamed the ten maps of 1945 to 1954). Its index then carries
+// `aliases`: the earlier id, at the years it covered, is the map drawn there now. spanFor follows them, so a stored day or puzzle keeps its map.
+describe("aliases", () => {
+  const OLD = "m0000000000aa"; // the id of 1951 to 1955 in an earlier release
+  const OLDER = "m0000000000bb"; // that map's id in a release before it, aliased straight to the newest
+  const renamed = () => ({
+    ...goodIndex(),
+    aliases: [
+      { id: OLD, startYear: 1951, endYear: 1955, to: SECOND },
+      { id: OLDER, startYear: 1951, endYear: 1960, to: SECOND },
+    ],
+  });
+
+  test("an index without aliases, as releases before them (v0.2.0) are, has none", () => {
+    expect(loadCatalogue(FIXTURE).aliases).toBeUndefined();
+    expect(spanFor(loadCatalogue(FIXTURE), OLD, 1952)).toBeUndefined();
+  });
+
+  test("spanFor follows an alias at the years it covers to the entry drawn there now, and nowhere else", async () => {
+    const c = loadCatalogue(await withIndex(renamed()));
+    expect(c.aliases).toEqual(renamed().aliases);
+    expect(spanFor(c, OLD, 1951)).toBe(c.maps[1]);
+    expect(spanFor(c, OLD, 1955)).toBe(c.maps[1]);
+    expect(spanFor(c, OLDER, 1960)).toBe(c.maps[1]);
+    expect(spanFor(c, OLD, 1956)).toBeUndefined();
+    expect(spanFor(c, OLD, 1950)).toBeUndefined();
+    expect(spanFor(c, FIRST, 1950)).toBe(c.maps[0]);
+    expect(spanFor(c, ABSENT, 1952)).toBeUndefined();
+  });
+
+  const bad: Array<[string, (a: ReturnType<typeof renamed>["aliases"]) => unknown[], RegExp]> = [
+    ["an alias to an id the index does not have", (a) => [{ ...a[0], to: ABSENT }], /aliases\[0\]: its map is not drawn/],
+    ["an alias to a map that does not cover all its years", (a) => [{ ...a[0], startYear: 1950 }], /aliases\[0\]: its map is not drawn/],
+    ["an alias over years its own id still has", (a) => [{ ...a[0], id: FIRST, startYear: 1951, endYear: 1951 }, { ...a[0], id: SECOND }], /aliases\[1\]: the id has a span there/],
+    ["two aliases of one id over the same year", (a) => [a[0], { ...a[0], startYear: 1955, endYear: 1955 }], /aliases\[1\]: overlaps/],
+    ["an alias outside firstYear..lastYear", (a) => [{ ...a[0], endYear: 1961 }], /aliases\[0\]/],
+    ["an alias that runs backwards", (a) => [{ ...a[0], startYear: 1955, endYear: 1951 }], /aliases\[0\]/],
+    ["an alias with a bad id", (a) => [{ ...a[0], id: "../m0123" }], /aliases\[0\]\.id: bad map id/],
+    ["an alias with a bad target", (a) => [{ ...a[0], to: "m0123" }], /aliases\[0\]\.to: bad map id/],
+  ];
+  test.each(bad)("refuses %s", async (_name, change, message) => {
+    const dir = await withIndex({ ...renamed(), aliases: change(renamed().aliases) });
+    expect(() => loadCatalogue(dir)).toThrow(message);
+  });
+});
+
 // The plan's first draft said playFile("nope") resolves to null. "nope" is not a well-formed map id, and ids are
 // checked before any path is built, so it is refused instead: a well-formed id with no file resolves to null, and a
 // malformed id ("nope", one with "/" or "..", "", upper case) rejects with Error("bad map id").
