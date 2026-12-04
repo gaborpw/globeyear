@@ -3,9 +3,9 @@
 // This file holds no data and no secret, so it does not import "server-only": Drizzle Kit loads it under plain Node to
 // generate migrations, where that package throws on import. The connection lives in client.ts, which is server only.
 //
-// Every column is required unless it says otherwise; only a puzzle's daily_number, era_day and player_id, and a
-// result's spread_key, may be empty.
-// `year` on daily, era_daily and puzzle is the hidden answer year: it never leaves the server before the guess is stored.
+// Every column is required unless it says otherwise; only a puzzle's daily_number, era_day, round_day, round_no and
+// player_id, and a result's spread_key, may be empty.
+// `year` on daily, era_daily, day_round and puzzle is the hidden answer year: it never leaves the server before the guess is stored.
 //
 // The older eras (migration 0002) were added without changing what the previous version reads or writes: a puzzle's
 // `era` defaults to modern, an older era's schedule is a table of its own (era_daily), and its daily puzzle names its
@@ -16,6 +16,11 @@
 // (player_id set to null), so another player's result on one of them is never deleted with it.
 // An owner-less random puzzle that nobody's result points at is left in place too: it is a map, a year and a view,
 // with nothing of the deleted player in it, and deleting it would need a sweep that buys nothing.
+//
+// The five-map daily (migration 0004, docs/five-map-daily.md, section 3) is added the same way: each era's five-map
+// days are a table of their own (day_round), and a round's puzzle is a new kind, day_round, that names its day and round
+// in round_day and round_no, never in daily_number or era_day, so the one-a-day indexes and the previous version's
+// statements see only the one-map dailies. The one change to an existing rule: puzzle_kind_check also takes day_round.
 //
 // Sign-in (docs/sign-in-design.md) adds an account, which owns exactly one player, and its sessions. A player that has an
 // account is deleted only after the account; deleting an account deletes its sessions.
@@ -76,17 +81,47 @@ export const eraDaily = pgTable(
 );
 
 /**
+ * The five-map daily's schedule: round `round_no` (1 to 5) of day `number` of `era` shows this map, at this year and
+ * view, to everyone. Every era's, the modern one's too; numbered as the one-map days (the epoch day is 1), and started
+ * no earlier than FIVE_MAP_FROM's day (ensureDaySchedule, src/server/five-map-schedule.ts). The last day stored may hold
+ * fewer than five rounds: the next cycle finishes it.
+ */
+export const dayRound = pgTable(
+  "day_round",
+  {
+    era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern"] }).notNull(),
+    number: integer("number").notNull(),
+    roundNo: integer("round_no").notNull(),
+    mapId: text("map_id").notNull(),
+    year: integer("year").notNull(),
+    viewLon: real("view_lon").notNull(),
+    viewLat: real("view_lat").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "day_round_pkey", columns: [t.era, t.number, t.roundNo] }),
+    // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
+    check("day_round_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern')`),
+    check("day_round_number_check", sql`${t.number} >= 1`),
+    check("day_round_round_no_check", sql`${t.roundNo} between 1 and 5`),
+    // there is no year 0 (src/game/years.ts)
+    check("day_round_year_check", sql`${t.year} <> 0`),
+    mapIdCheck("day_round_map_id_check", t.mapId),
+  ],
+);
+
+/**
  * A round, under the random id the browser asks for. A daily puzzle is shared by everyone: it names its day in the
  * schedule and belongs to no player, so deleting a player never takes it, or anyone else's result, with them. A random
  * puzzle belongs to the player it was made for and names no day; once that player is deleted it has no owner and stays,
  * with anyone else's result on it. `era` is the era it is from: a modern daily names its
- * day in daily_number (the daily table), an older era's in era_day (that era's rows of era_daily).
+ * day in daily_number (the daily table), an older era's in era_day (that era's rows of era_daily). A round of a five-map
+ * day (kind day_round) is shared as a daily is, and names its day and round in round_day and round_no (day_round).
  */
 export const puzzle = pgTable(
   "puzzle",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    kind: text("kind", { enum: ["daily", "random"] }).notNull(),
+    kind: text("kind", { enum: ["daily", "random", "day_round"] }).notNull(),
     mapId: text("map_id").notNull(),
     year: integer("year").notNull(),
     viewLon: real("view_lon").notNull(),
@@ -97,9 +132,11 @@ export const puzzle = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern"] }).notNull().default("modern"),
     eraDay: integer("era_day"),
+    roundDay: integer("round_day"),
+    roundNo: integer("round_no"),
   },
   (t) => [
-    check("puzzle_kind_check", sql`${t.kind} in ('daily', 'random')`),
+    check("puzzle_kind_check", sql`${t.kind} in ('daily', 'random', 'day_round')`),
     // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
     check("puzzle_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern')`),
     // Written as "if this kind, then", so a row of any other kind fails only puzzle_kind_check above. A modern daily
@@ -114,6 +151,22 @@ export const puzzle = pgTable(
     foreignKey({ name: "puzzle_era_day_fk", columns: [t.era, t.eraDay], foreignColumns: [eraDaily.era, eraDaily.number] }),
     // One daily puzzle per era and day; this index also finds it by its day. A row with no era_day is never a duplicate.
     uniqueIndex("puzzle_era_day_unique").on(t.era, t.eraDay),
+    // A round of a five-map day names both its day and its round (a null in either would let the foreign key below pass
+    // with no day_round row behind it), and belongs to no player and to neither one-map schedule.
+    check(
+      "puzzle_day_round_shape_check",
+      sql`${t.kind} <> 'day_round' or (${t.roundDay} is not null and ${t.roundNo} is not null and ${t.roundNo} between 1 and 5 and ${t.playerId} is null and ${t.dailyNumber} is null and ${t.eraDay} is null)`,
+    ),
+    // Every other kind leaves both empty; one check each, so a later kind can take one of them alone.
+    check("puzzle_round_day_check", sql`${t.roundDay} is null or ${t.kind} = 'day_round'`),
+    check("puzzle_round_no_check", sql`${t.roundNo} is null or ${t.kind} = 'day_round'`),
+    foreignKey({
+      name: "puzzle_day_round_fk",
+      columns: [t.era, t.roundDay, t.roundNo],
+      foreignColumns: [dayRound.era, dayRound.number, dayRound.roundNo],
+    }),
+    // One puzzle per era, day and round; this index also finds it by its round. A row with no round is never a duplicate.
+    uniqueIndex("puzzle_day_round_unique").on(t.era, t.roundDay, t.roundNo),
     mapIdCheck("puzzle_map_id_check", t.mapId),
     // One modern daily puzzle per day (an older era's daily has no daily_number); this index also finds it by its day.
     uniqueIndex("puzzle_daily_number_unique").on(t.dailyNumber).where(sql`${t.kind} = 'daily'`),

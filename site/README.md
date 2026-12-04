@@ -24,7 +24,9 @@ git-ignored; never commit a real value. `docker compose down` stops the database
 (`YYYY-MM-DD`). `npm run dev` and `npm run start` check both when the server starts (`src/instrumentation.ts`). If the
 secret is unset or under 32 characters, or the epoch is not a real date, both print why: `npm run dev` then stops, and
 `npm run start` keeps running but answers every request with an error. `openssl rand -base64 32` makes a good secret.
-`npm run build` needs neither, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
+`FIVE_MAP_FROM`, optional, is the first date whose dailies are five maps (see "The five-map daily" below); unset,
+every day stays one map, and when set it must be a real date no earlier than `DAILY_EPOCH`, checked at start the same
+way. `npm run build` needs none of them, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
 back for their server when they are not set.
 
 The player cookie is `__Host-gy_player`: HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain, which the `__Host-`
@@ -51,6 +53,23 @@ Without `DATABASE_URL` they use the local database from `docker-compose.yml`; in
 only run against a Postgres on this machine. Each test gets a new database with a random name, migrated from
 `drizzle/`, and drops it afterwards, so the tests can run side by side and never change the database in
 `DATABASE_URL`. If Postgres is not running they stop within seconds and say how to start it.
+
+## The five-map daily
+
+Being built, in the pull requests of `docs/five-map-daily.md`, section 7, and dark until `FIVE_MAP_FROM` is set: a day
+becomes five maps of one era, played in order. What is in so far:
+
+- **Schedule.** `ensureDaySchedule` (`src/server/five-map-schedule.ts`) writes each era's five-map days, round by
+  round, to the table `day_round`, from `FIVE_MAP_FROM`'s day on; for any earlier day, or with the variable unset, it
+  writes nothing and says the day is one map. It appends whole cycles of the generator in `src/server/day-schedule.ts`
+  (five different maps a day, at least 5 places apart in the era's list; in an older era also 5 from the day before;
+  no map again within R days, R = maps / 10), the last day of a cycle finished by the next. Its first cycle keeps away
+  from the one-map days before it; what was shown is read through the catalogue's aliases. It locks, starts and fills
+  backwards as the older eras' schedule does (`ensureEraSchedule`), and never stops for what is stored.
+- **Database.** Migration `0004_five-map-daily` adds `day_round`, and a puzzle kind `day_round` that names its day
+  and round in two new columns, `round_day` and `round_no`, never in `daily_number` or `era_day`, so the one-a-day
+  indexes and every statement of the previous version run as before (`test/db/schema.db.test.ts` checks). Nothing
+  writes such a puzzle yet, and this version's routes answer `not_found` for one.
 
 ## The game API
 
