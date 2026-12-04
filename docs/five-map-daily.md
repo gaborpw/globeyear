@@ -51,10 +51,15 @@ At R = 4 up to 26 stay open.
 
 Built as `spacedCycle` is now: shuffle, then one mending pass, retried up
 to 2,000 times, stepping down when a cycle cannot be found (first rule 3
-across days, then the gap, then R, down to a plain shuffle). It **never
-throws** for the data's shape, as PR 23 requires, so the schedule extends
-forever: whole cycles are appended as days are asked for. With fewer than
-five maps (test catalogues only) a day repeats maps. The first cycle also
+across days, then the gap, then R). The last step, with five maps or
+more, is a shuffle that keeps only rule 1: no map twice in a day, across a
+cycle join too (a cycle that ends with F and a next one that starts with F
+would otherwise put F twice in one day). That always succeeds by mending:
+at most four maps of the day are taken, so a fifth is always free. It
+**never throws** for the data's shape, as PR 23 requires, so the schedule
+extends forever: whole cycles are appended as days are asked for. Only
+with fewer than five maps (test catalogues only) does a day repeat maps,
+through a plain shuffle. The first cycle also
 avoids the maps of the last R single-map days, read from `daily` and
 `era_daily`. Each cycle took 0.3 to 3.2 ms in the simulation.
 
@@ -90,16 +95,19 @@ All additive, in one migration, `0003_five-map-daily`:
 - **New table `day_round`**: era (all four), number, round_no (1 to 5),
   map_id, year, view_lon, view_lat; key (era, number, round_no); the same
   checks as `era_daily` (map id form, no year 0, number from 1).
-- **`puzzle`, two new nullable columns**: `round_day` and `round_no`. A
+- **`puzzle`, two new nullable columns**: `round_day` and `round_no`
+  (nullable for the other kinds only; the check below makes both required
+  on a `day_round` puzzle). A
   new kind, `day_round`, names its day and round there, never in
   `daily_number` or `era_day`, so the one-a-day indexes and the previous
   version's statements are untouched. Foreign key
   (era, round_day, round_no) to `day_round`; unique index on it.
 - **Checks**: `puzzle_kind_check` is replaced by one that also takes
   `day_round` (every existing row passes it, as `0002` did for its rule); a
-  new check that a `day_round` puzzle has no player, no daily_number, no
-  era_day, and round_no 1 to 5; and that other kinds leave both new
-  columns empty.
+  new check that a `day_round` puzzle has `round_day` and `round_no` not
+  null (a null in either would let the composite foreign key pass with no
+  `day_round` row behind it), no player, no daily_number, no era_day, and
+  round_no 1 to 5; and that other kinds leave both new columns empty.
 - **`result` is unchanged**: one row per player per round, as now.
 - **The switch**: `FIVE_MAP_FROM` (YYYY-MM-DD), a new variable, checked at
   start as `DAILY_EPOCH` is. Unset, every day is one map, as today. Set,
@@ -116,12 +124,17 @@ Rules:
   results counts as five, else its single result, if any.
 - **A half-played day resumes.** `GET /api/day` answers the rounds played
   with their results, and the next round. A reload, or a visit later that
-  day on the same browser, opens on the next unplayed map. The page keeps
-  the day's date for all five rounds, so a day started before midnight can
-  be finished after it, while the server still takes that date (one day
-  either side of its UTC date), as a single daily can now.
-- **Unfinished day and the streak**: proposed, the streak needs all five.
-  An unfinished day is not played. Alternatives in section 8, A.
+  day on the same browser, opens on the next unplayed map.
+- **A day belongs to the date it was started.** The page keeps that date
+  for all five rounds, and the day can be finished after the player's
+  midnight for as long as the server still takes the date (one day either
+  side of its UTC date), as a single daily can now. Finished then, it
+  counts for that date and its day number: in the streak, the calendar
+  and the spread. A reload after midnight asks for the new date, so a day
+  left open is finished only from a page still holding its date.
+- **Unfinished day and the streak**: proposed, the streak needs all five
+  on the day's own date (finished late as above still counts). A day never
+  finished is not played. Alternatives in section 8, A.
 - **The next round's id is sent only once the previous guess is stored**,
   and a guess on round k is refused (`bad_request`) until rounds 1 to k-1
   have results. With all five ids at once a player could fetch the five
@@ -151,7 +164,8 @@ Rules:
   played day whose score is its one score.
   - Played: days played, both kinds.
   - Average, best score, buckets: over day scores, both kinds.
-  - Streaks: over days played, so a streak runs across the switch.
+  - Streaks: over days played, each on its own date (section 3), so a
+    streak runs across the switch.
   - Calendar: each day's score; its label says "average 74 of 5 maps"
     for a five-map day and "86, off by 6 years" for a one-map day.
   - Milestones: from the streaks, unchanged. A milestone is reached on
@@ -205,7 +219,8 @@ Rules:
   today's spread, Share (main button) and Play random. The era line reads
   "Daily #12 · Map 3 of 5".
 - **Stats sheet**: "Played" counts days; the streak rule reads "Finish
-  all five maps before your midnight to keep your streak"; How to play
+  all five maps of each day's daily to keep your streak. A day you start
+  before midnight can still be finished after it."; How to play
   says "Five maps a day; your day's score is the average".
 - **Phone**: the page still never scrolls. The day card is the bottom
   panel; five columns instead of five rows keep it about the height of
@@ -241,7 +256,8 @@ Database:
   schedule; `schedule_too_far`; a renamed map (alias) counts as shown.
 - Rounds: round 1 before any guess; round 2's id only after round 1;
   a guess out of order refused; one result per round; resuming after a
-  reload; a wrong date is `bad_date`; a day before the switch is one map;
+  reload; a day started before midnight and finished after it counts for
+  its own date (stats and streak); a wrong date is `bad_date`; a day before the switch is one map;
   `GET /api/daily` after the switch gives the current round.
 - Stats: finished and unfinished days, one-map days before the switch,
   a streak across it, each era on its own.
