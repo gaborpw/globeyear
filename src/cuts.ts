@@ -50,7 +50,7 @@ const featureSchema = z
         atom: z.string().refine(s => WHOLE_ATOM_ID.test(s) || PROVINCE_ATOM_ID.test(s), "not the id of a whole-country or province atom"),
         piece: z.string().regex(SLUG, "not a lowercase slug"),
         name: z.string().trim().min(1, "empty"),
-        source: z.string().refine(isCitableUrl, "must be an https URL, not Wikipedia, Wikidata or Wikimedia"),
+        source: z.string().refine(isCitableUrl, "must be an https URL, not Wikipedia, Wikidata, Wikimedia or Omniatlas"),
         licence: z.enum(LICENCES, `must be one of ${LICENCES.join(", ")}`),
         credit: z.string(),
         note: z.string().optional(),
