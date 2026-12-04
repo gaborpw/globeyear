@@ -92,7 +92,8 @@ Days between two showings of the same map (5,000 simulated days per row):
 
 ## 3. Stored data
 
-All additive, in one migration, `0003_five-map-daily`:
+All additive, in one migration, `0004_five-map-daily` (`0003` went to the
+sign-in work's `random-owner-set-null`):
 
 - **New table `day_round`**: era (all four), number, round_no (1 to 5),
   map_id, year, view_lon, view_lat; key (era, number, round_no); the same
@@ -245,7 +246,7 @@ Rules:
   written when the set is made, kind `random` as now; a check requires
   `set_id` and `round_no` together, only on kind `random`, with a unique
   index on (set_id, round_no). Results are one row per round in `result`,
-  as now. Additive, in its own migration `0004`.
+  as now. Additive, in its own migration, the next after `0004`.
 - **Played in order, ids one at a time**: as the daily's, the next
   round's id comes only with the previous guess's answer, and a guess out
   of order is refused.
@@ -301,7 +302,7 @@ Unit:
 
 Database:
 
-- Migration `0003`: the previous version's statements after it; each new
+- Migration `0004`: the previous version's statements after it; each new
   check refuses a bad row.
 - The schedule: whole cycles appended; it starts at the switch day or
   the day asked for less two, whichever is later; fills backwards; never
@@ -316,7 +317,7 @@ Database:
   a streak across it, each era on its own.
 - Spread: finished days only; 3 per address per day, counted at round 1;
   under 5 only the count; `beaten` from day scores.
-- Random sets: migration `0004` with the previous version's statements;
+- Random sets: their migration with the previous version's statements;
   all five rows written at once; ids one at a time; order rule; resume;
   a new set replaces the open one; only finished sets and old single
   rounds in the random stats; another player's set is `not_found`.
@@ -344,7 +345,7 @@ PR 36 (share; changes `share.ts`). The calmer labels work touches only
 1. **The generator** (S, about 350 lines with tests): a pure module,
    `src/server/day-schedule.ts`, rules 1 to 4 and the step-down. Can start
    now; touches no file the open PRs touch.
-2. **Storage and schedule** (M, about 600): migration `0003`,
+2. **Storage and schedule** (M, about 600): migration `0004`,
    `ensureDaySchedule`, `FIVE_MAP_FROM`, the schema test. After PR 35.
 3. **Server** (L, about 1,200): `GET /api/day`, the guess order rule, the
    next round in the guess's answer, `/api/daily` for old tabs, stats,
@@ -352,7 +353,7 @@ PR 36 (share; changes `share.ts`). The calmer labels work touches only
 4. **Page** (L, about 1,000): the round over five maps, Next map, the day
    card, the share text, the stats sheet, How to play, the browser tests
    on phone and desktop. After PRs 34 and 36.
-5. **Random sets** (M, about 500): migration `0004`, the set picker,
+5. **Random sets** (M, about 500): the next migration, the set picker,
    `POST` and `GET /api/random/set`, the random page over five maps, New
    set and Play again, the random stats line, the set's share text, its
    tests. After 4, which it reuses (the order rule, the day card, the

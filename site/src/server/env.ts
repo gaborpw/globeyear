@@ -1,8 +1,8 @@
 // The settings the server reads from its environment, checked: PLAYER_COOKIE_SECRET, the secret that signs the
-// anonymous player cookie, and DAILY_EPOCH, the date of daily puzzle number 1. Server only: the secret is the key to
-// every player's cookie.
+// anonymous player cookie, DAILY_EPOCH, the date of daily puzzle number 1, and FIVE_MAP_FROM, the date the five-map
+// daily starts (optional: unset, every day is one map). Server only: the secret is the key to every player's cookie.
 //
-// Both are checked when the server starts (src/instrumentation.ts), so a server without them fails at start-up, not
+// All three are checked when the server starts (src/instrumentation.ts), so a server without them fails at start-up, not
 // at its first player, and again where they are used: src/server/rounds.ts checks the epoch each time it numbers a
 // day, and player.ts checks the secret each time it signs or reads a cookie, so no path can ever sign with an empty
 // or short key, even one that skips the start-up check (a test, a script).
@@ -11,7 +11,7 @@
 //
 // The errors name the variable and the rule, never the value, and give no length beyond "under 32 characters".
 import "server-only";
-import { isLocalDate } from "../game/dates";
+import { dailyNumber, isLocalDate } from "../game/dates";
 
 /** The fewest characters the secret may have. */
 export const MIN_SECRET_LENGTH = 32;
@@ -48,4 +48,25 @@ export function dailyEpoch(env: Record<string, string | undefined> = process.env
   }
   if (!isLocalDate(value)) throw new Error("DAILY_EPOCH is not a real date in the form YYYY-MM-DD");
   return value;
+}
+
+/**
+ * FIVE_MAP_FROM from `env` (the process's environment by default): the first date whose dailies are five maps
+ * (docs/five-map-daily.md, section 3), as YYYY-MM-DD, or null when it is unset or empty, and every day stays one map.
+ * The switch is this variable, set on the host a day or two ahead, so it happens at each player's own midnight. Throws
+ * when it is not a real date, or is before DAILY_EPOCH (which must then be set and real too).
+ */
+export function fiveMapFrom(env: Record<string, string | undefined> = process.env): string | null {
+  const value = env.FIVE_MAP_FROM;
+  if (value === undefined || value === "") return null;
+  if (!isLocalDate(value)) throw new Error("FIVE_MAP_FROM is not a real date in the form YYYY-MM-DD");
+  // Both are checked YYYY-MM-DD dates, so comparing the text compares the days.
+  if (value < dailyEpoch(env)) throw new Error("FIVE_MAP_FROM is before DAILY_EPOCH: the five-map daily starts on a numbered day");
+  return value;
+}
+
+/** The day number of FIVE_MAP_FROM (DAILY_EPOCH's day is 1), the first five-map day; null when it is unset. */
+export function fiveMapDay(env: Record<string, string | undefined> = process.env): number | null {
+  const from = fiveMapFrom(env);
+  return from === null ? null : dailyNumber(from, dailyEpoch(env));
 }
