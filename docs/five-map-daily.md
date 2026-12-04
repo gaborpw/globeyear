@@ -1,11 +1,13 @@
 # The five-map daily: a plan
 
-Status: plan for Peter, 4 December 2026. Nothing is built. His decision,
+Status: plan, 4 December 2026; Peter answered every decision the same
+day (section 8). Nothing is built. His decision,
 in his words: "for the daily stuff, it should be a 5 set daily thing so not
 just 1 map year but 5 and then it tracks your score acorss the 5 and then
 gives ytou the rating after of each and the average." His pick on where the
 five come from: "Five from the picked era". Each era keeps its own daily,
-now five maps. The open choices are in section 8.
+now five maps. Random rounds become sets of five too (his answer C2,
+section 5, "Random sets").
 
 The numbers in section 2 come from the v0.2.0 release index (SHA-256
 `b3a29198…5d5`, checked) and a scratch simulation of the rules below over
@@ -132,7 +134,7 @@ Rules:
   counts for that date and its day number: in the streak, the calendar
   and the spread. A reload after midnight asks for the new date, so a day
   left open is finished only from a page still holding its date.
-- **Unfinished day and the streak**: proposed, the streak needs all five
+- **Unfinished day and the streak** (Peter, A1): the streak needs all five
   on the day's own date (finished late as above still counts). A day never
   finished is not played. Alternatives in section 8, A.
 - **The next round's id is sent only once the previous guess is stored**,
@@ -160,7 +162,7 @@ Rules:
   days after). The tables stay.
 - **Numbering**: day numbers do not change, so "Daily #N" carries on and
   every old result keeps its number and date.
-- **Stats** (proposed, section 8, B, option 1): an old one-map day is a
+- **Stats** (Peter, B1): an old one-map day is a
   played day whose score is its one score.
   - Played: days played, both kinds.
   - Average, best score, buckets: over day scores, both kinds.
@@ -173,7 +175,7 @@ Rules:
   - `GET /api/stats` keeps its shape and adds `maps: 1 | 5` to each day;
     a five-map day's `distance` is the mean of its five, rounded, so an
     old tab still draws it.
-  - Random rounds: unchanged (section 8, C).
+  - Random: counted in finished sets (section 5, "Random sets").
 
 ## 5. How it meets the rest
 
@@ -229,6 +231,55 @@ Rules:
   the title holds "Play random" on the daily; the day's progress sits
   in the era line beside it.
 
+### Random sets (Peter, C2)
+
+- **Picked**: `POST /api/random/set` with the era draws five different
+  maps of it at random, with the same 5-place gap inside the set as a
+  day (rule 3 inside a day, all eras), each with a year from its spans
+  (`pickYear`) and a starting view, as a random round's are now. It never
+  throws: the gap steps down as the schedule's does, and an era of fewer
+  than five maps repeats maps.
+- **Stored**: a new table `random_set` (id, player_id with cascade, era,
+  created_at), and two more nullable `puzzle` columns, `set_id` (foreign
+  key to it, cascade) and the `round_no` above. All five puzzle rows are
+  written when the set is made, kind `random` as now; a check requires
+  `set_id` and `round_no` together, only on kind `random`, with a unique
+  index on (set_id, round_no). Results are one row per round in `result`,
+  as now. Additive, in its own migration `0004`.
+- **Played in order, ids one at a time**: as the daily's, the next
+  round's id comes only with the previous guess's answer, and a guess out
+  of order is refused.
+- **Resumed**: `GET /api/random/set?era=` answers the player's latest
+  set of that era while it is unfinished: its played rounds and the next.
+  `/random` and `/era/<era>/random` open on it after a reload or a later
+  visit, on any day, until it is finished or replaced. A new set replaces
+  it; an unfinished set never counts.
+- **Buttons** (PR 34's row): on the daily "Play random" opens the era's
+  random page, as now. On a random set, "New set" before the fifth map
+  (it starts a fresh set and drops the open one) and "Play again" after
+  it. "Skip map" goes: skipping inside a set would let a player pick
+  their maps.
+- **Stats**: the random line counts finished sets, "Random sets: 4
+  played, average 71". A single random round from before is a one-map
+  set with its one score, as B1 does for old days.
+- **Share** (after the fifth map), as the daily's with no number and the
+  era's random address:
+
+  ```
+  Globeyear Modern, random set
+  🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
+  (four more rows)
+  Average 74/100
+  https://globeyear.com/random
+  ```
+
+- **Rate limit**: a set writes five puzzle rows, so it counts 5 against
+  the 60 new puzzles a minute (12 sets a minute).
+- **Old tabs**: `POST /api/random` stays as it is and makes a single
+  random round, which counts as a one-map set.
+- **Switch**: sets start with the daily's, once the server's UTC date
+  reaches `FIVE_MAP_FROM`; before that `/random` plays one map, as now.
+
 ## 6. Tests
 
 Unit:
@@ -241,7 +292,9 @@ Unit:
   that comes back, or a catalogue that grows from 46 to 80; seeded runs
   repeat; 2,000 days of the largest era in under a second.
 - Day score and stats merging: rounding, one-map and five-map days
-  together, the streak rule with an unfinished day (each option of A).
+  together, the streak rule with an unfinished day (A1).
+- Random set picking: five different maps, the gap inside the set,
+  never throws for 0 to 12 maps; the set's share text.
 - Share: the day text above; no year, span or clue (`test/leaks.ts`);
   the address split off by `forShareSheet`.
 - `FIVE_MAP_FROM`: unset, a bad date, a date before `DAILY_EPOCH`.
@@ -263,6 +316,10 @@ Database:
   a streak across it, each era on its own.
 - Spread: finished days only; 3 per address per day, counted at round 1;
   under 5 only the count; `beaten` from day scores.
+- Random sets: migration `0004` with the previous version's statements;
+  all five rows written at once; ids one at a time; order rule; resume;
+  a new set replaces the open one; only finished sets and old single
+  rounds in the random stats; another player's set is `not_found`.
 
 Browser (Playwright, phone 375 by 667 and desktop 1280 by 800):
 
@@ -274,6 +331,8 @@ Browser (Playwright, phone 375 by 667 and desktop 1280 by 800):
 - A one-map day stored before the switch shows in the calendar beside
   a five-map day.
 - An older era's five-map day, when the data has eras.
+- A whole random set on phone and desktop: five guesses, the set card,
+  Share; reload after map 2 resumes; New set starts a fresh one.
 
 ## 7. Pull requests, in order
 
@@ -293,14 +352,26 @@ PR 36 (share; changes `share.ts`). The calmer labels work touches only
 4. **Page** (L, about 1,000): the round over five maps, Next map, the day
    card, the share text, the stats sheet, How to play, the browser tests
    on phone and desktop. After PRs 34 and 36.
-5. **Switch on** (XS): `docs/deploy.md` gets the variable; Peter sets
+5. **Random sets** (M, about 500): migration `0004`, the set picker,
+   `POST` and `GET /api/random/set`, the random page over five maps, New
+   set and Play again, the random stats line, the set's share text, its
+   tests. After 4, which it reuses (the order rule, the day card, the
+   share rows).
+6. **Switch on** (XS): `docs/deploy.md` gets the variable; Peter sets
    `FIVE_MAP_FROM` on Railway. Then section 17 of the design spec gets an
    item for the format and his answers below.
 
-If Peter picks C2 (random rounds as sets too), one more pull request
-(M, about 500) after 4.
-
 ## 8. Decisions for Peter
+
+**Peter's answers, 4 December 2026**, in his words:
+
+- A: "Needs all five (Recommended)"
+- B: "Count as played (Recommended)"
+- C: "Sets of five". Random rounds become sets of five too (section 5,
+  "Random sets"; pull request 5).
+- D: "Same day as the eras (Recommended)"
+
+The options as they were put to him:
 
 **A. An unfinished day and the streak**
 1. (Recommended) The streak needs all five. Gets one clear rule; costs the
