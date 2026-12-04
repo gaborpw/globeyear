@@ -29,8 +29,8 @@ The map for a year is the world on 31 December of that year. Nothing between two
 - Never cite Wikipedia, Wikidata or Wikimedia (the loader refuses them). You may read them to find a primary page.
 - The `source` is the exact page that shows the date, not a home page.
 - CShapes may not be downloaded, opened or copied.
-- Omniatlas (`omniatlas.com`) is reference only (Peter, 3 December 2026). You may look at its maps to check a date or find where to look for a primary page. Copy no border, shape or outline from it (traced or otherwise), and never cite it as a `source`. Its own page says its maps may be shared if Omniatlas is notified and credited, names no licence, says nothing about derivative or commercial use, and offers no border data, which does not allow republishing its borders in this repository or in the maps the site serves.
-- If two sources give different dates, use the more primary one and put the other date and its source in `note`.
+- Omniatlas (`omniatlas.com`) is reference only (Peter, 3 December 2026). You may look at its maps to check a date or find where to look for a primary page. Copy no border, shape or outline from it (traced or otherwise), and never cite it, neither as a `source` nor in `note`. Its own page says its maps may be shared if Omniatlas is notified and credited, names no licence, says nothing about derivative or commercial use, and offers no border data, which does not allow republishing its borders in this repository or in the maps the site serves.
+- If two sources give different dates, use the more primary one and put the other date and its source in `note`. A date seen only on Omniatlas is not such a source: find the primary page behind it, or leave it out.
 
 ## The floor (things that already existed)
 
