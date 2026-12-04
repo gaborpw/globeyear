@@ -11,8 +11,9 @@ import type { Cut } from "../src/cuts.ts";
 import { loadPeriods } from "../src/periods.ts";
 import type { Period } from "../src/periods.ts";
 import { compileMap, prepare } from "../src/compile.ts";
-import { hasSources, realAtoms, realCollections, realCuts, splitCodes } from "../src/real.ts";
-import { checkCoverage } from "../src/world.ts";
+import { hasSources, realAtoms, realCollections, realCuts, realPeriods, splitCodes } from "../src/real.ts";
+import { checkCoverage, worldAt } from "../src/world.ts";
+import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 
 const square = (x0: number, y0: number, x1: number, y1: number): Geometry => ({ type: "Polygon", coordinates: [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]] });
 const atomFeature = (id: string, g: Geometry): Feature => ({ type: "Feature", properties: { id, name: id.slice(3), parent: id.slice(3, 6) }, geometry: g });
@@ -224,5 +225,39 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       expect(ids.has(c.id)).toBe(true);
       expect(ids.has(c.atom)).toBe(true);
     }
+  });
+
+  test("Europe and the former USSR have the pieces their borders before 1945 need, at the sizes the lines give", () => {
+    const area = new Map(realAtoms().map(a => [a.id, a.areaKm2]));
+    // Lowest and highest km2 each piece may have: the line's own size, with room for the lattice-free measure of d3 on Natural Earth's land.
+    const expected: Record<string, [number, number]> = {
+      "A1:RUS:RU-SAK~south-sakhalin": [32000, 36000], // Karafuto, south of the 50th parallel
+      "A1:RUS:RU-SAK~kuril-islands": [9500, 11500],
+      "A1:RUS:RU-KYA~severnaya-zemlya": [35000, 38500],
+      "A1:RUS:RU-ARK~franz-josef-land": [14500, 16500],
+      "A1:RUS:RU-CHU~wrangel-island": [7000, 8000],
+      "A1:UKR:UA-51~budjak": [12000, 13500],
+      "A0:MDA~left-bank": [3000, 4200],
+      "A1:GRC:GR-A~western-thrace": [8500, 10000],
+      "A0:SVN~littoral": [4000, 5000],
+      "A0:MNE~north-east": [3300, 4200],
+    };
+    for (const [id, [lo, hi]] of Object.entries(expected)) {
+      expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
+      expect(area.get(id), id).toBeLessThanOrEqual(hi);
+    }
+  });
+
+  test("from 1945 every piece has the holder of the rest of its atom, so the modern maps keep their land", () => {
+    const periods = realPeriods();
+    const wrong: string[] = [];
+    for (let year = FIRST_YEAR; year <= lastFullYear(); year++) {
+      const world = worldAt(periods, `${year}-12-31`);
+      for (const c of realCuts()) {
+        const [piece, rest] = [world.get(c.id), world.get(c.atom)];
+        if (piece?.polity !== rest?.polity || piece?.ruler !== rest?.ruler || piece?.name !== rest?.name) wrong.push(`${year} ${c.id}`);
+      }
+    }
+    expect(wrong.slice(0, 10)).toEqual([]);
   });
 });

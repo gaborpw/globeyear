@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
-import { PROVINCE_ATOM_ID, WHOLE_ATOM_ID, buildAtoms } from "../src/atoms.ts";
+import { CUT_ATOM_ID, PROVINCE_ATOM_ID, WHOLE_ATOM_ID, buildAtoms } from "../src/atoms.ts";
 import { hasSources, realAtoms, realCollections, realWholeCountries, splitCodes, unclaimedIds } from "../src/real.ts";
 
 const load = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8")) as FeatureCollection;
@@ -199,7 +199,8 @@ describe.skipIf(!hasSources())("real Natural Earth data", () => {
   });
 
   test("every real atom id matches the id patterns", () => {
-    for (const a of built.atoms) expect(a.id).toMatch(a.id.startsWith("A0:") ? WHOLE_ATOM_ID : PROVINCE_ATOM_ID);
+    // A piece cut along data/cuts.geojson carries its atom's id, a tilde and its slug.
+    for (const a of built.atoms) expect(a.id).toMatch(a.id.includes("~") ? CUT_ATOM_ID : a.id.startsWith("A0:") ? WHOLE_ATOM_ID : PROVINCE_ATOM_ID);
   });
 
   test("every id in unclaimed.json is a real atom", () => {
