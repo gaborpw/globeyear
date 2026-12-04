@@ -133,7 +133,9 @@ is left as it was, unanswered and with the streak untouched until it is guessed,
 Daily link goes back to it. On a random round it reads "Skip map" before a guess and "Play again" after one, and loads
 a new puzzle in place through `POST /api/random`, so a skip counts against the 60 new puzzles a minute like any other.
 When the API refuses one as too many, the page says so in the API's own words ("Too many requests. Wait a minute and
-try again.") with Try again. A tapped country's name shows at a fixed place under that row, never on the country. How to play
+try again.") with Try again. Under 360 px the line drops the era's years ("Ancient · Daily #8"; the era picker still
+names them), so the row keeps above the zoom buttons whatever the system font's width. A tapped country's name shows
+at a fixed place under that row, never on the country, cut short with an ellipsis when it is longer than the room. How to play
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`) opens from the header:
 the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
 streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played

@@ -155,15 +155,24 @@
   }
 }
 
-/* the narrowest phones (320 px): tighter still, so the longest line ("Ancient (1000 BC–AD 499) · Daily #8") keeps to
-   three lines, above the zoom buttons */
+/* The narrowest phones (320 px): tighter still, and the line drops the era's years ("Ancient · Daily #8"; the era
+   picker still names them), so it keeps to the row above the zoom buttons whatever the system font's width (Linux's
+   is wider than Apple's). Three lines at most, whatever happens. */
 @media (max-width: 359px) {
   .pill {
     padding: 0 9px;
   }
 
   .row p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
     letter-spacing: 0;
+  }
+
+  .row .years {
+    display: none;
   }
 }
 

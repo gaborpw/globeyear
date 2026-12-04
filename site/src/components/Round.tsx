@@ -27,12 +27,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { randomPath } from "../game/eras";
+import { ERA_NAMES, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
 import { nextRoundLabel } from "../game/nextRound";
-import { eraTitle, yearText } from "../game/years";
+import { rangeText, yearText } from "../game/years";
 import { ApiFailure, TOO_MANY, getDaily, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
 import type { PuzzleView, RoundResult } from "../lib/api";
 import { Eras } from "./Eras";
@@ -268,8 +268,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const picker = eras.length > 1;
   // land with no name: nobody's in the modern maps; in an older era's, land where Cliopatria records no state
   const unnamed = era === "modern" ? "Unclaimed land" : "No state recorded here";
-  // the era's name with its years, "Medieval (500–1491)", once the puzzle has said them
-  const eraName = eraTitle(era, round?.puzzle.range);
+  // the era's years, "500–1491", once the puzzle has said them; the line gives them after the era's name
+  const eraYears = round ? rangeText(round.puzzle.range) : null;
 
   return (
     <main className={styles.round} data-one-screen="">
@@ -323,7 +323,13 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             {label ? (
               <p data-testid="era-line">
                 {/* on a narrow phone the line breaks after the era's name, never inside "Daily #8" */}
-                {picker || era !== "modern" ? <>{eraName} · <span className={styles.keep}>{label}</span></> : label}
+                {/* the years give way on the narrowest phones (Round.module.css); the era picker still names them */}
+                {picker || era !== "modern" ? (
+                  <>
+                    {ERA_NAMES[era]}
+                    {eraYears ? <span className={styles.years}> ({eraYears})</span> : null} · <span className={styles.keep}>{label}</span>
+                  </>
+                ) : label}
               </p>
             ) : null}
           </div>
