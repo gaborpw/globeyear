@@ -250,12 +250,16 @@ describe.skipIf(!hasSources())("the real cuts", () => {
 
   test("from 1945 every piece has the holder of the rest of its atom, so the modern maps keep their land", () => {
     const periods = realPeriods();
+    const cuts = realCuts();
+    expect(cuts.length).toBeGreaterThan(0);
     const wrong: string[] = [];
     for (let year = FIRST_YEAR; year <= lastFullYear(); year++) {
       const world = worldAt(periods, `${year}-12-31`);
-      for (const c of realCuts()) {
+      for (const c of cuts) {
         const [piece, rest] = [world.get(c.id), world.get(c.atom)];
-        if (piece?.polity !== rest?.polity || piece?.ruler !== rest?.ruler || piece?.name !== rest?.name) wrong.push(`${year} ${c.id}`);
+        // A piece or a rest with no holder is a fault of its own, not a match of two missing holders.
+        if (!piece || !rest) wrong.push(`${year} ${c.id} ${piece ? "" : "piece"}${!piece && !rest ? " and " : ""}${rest ? "" : "rest"} unheld`);
+        else if (piece.polity !== rest.polity || piece.ruler !== rest.ruler || piece.name !== rest.name) wrong.push(`${year} ${c.id}`);
       }
     }
     expect(wrong.slice(0, 10)).toEqual([]);
