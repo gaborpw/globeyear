@@ -1,0 +1,450 @@
+# Optional sign-in: design
+
+Status: **design, not built.** Nothing here is built until Peter approves it. Written 3 December 2026 (US time) from
+Peter's pick of 4 December (UTC): "Optional sign-in (Recommended)".
+
+## 1. What it is, and what it is not
+
+- A player may sign in to keep one set of stats and streaks across devices (phone and computer).
+- Playing without an account stays exactly as it is today: the signed `__Host-gy_player` cookie
+  (`site/src/server/player.ts`) and its stats.
+- Not public profiles, not a leaderboard, not visitor counting. No usernames, no display names, no pictures.
+- No prizes or public rankings on scores, ever: a daily's map can also turn up in random rounds, so a score is not
+  proof of skill (a known design limit, `docs/security-audit-gaps.md` and the site design, section 9).
+- A signed-in player sees what an anonymous one sees. Sign-in only changes where the stats are kept.
+
+Peter's answers to the six choices (4 December 2026) are in section 13. Where he chose other than the
+recommendation, the section concerned says so. The design still needs his approval as a whole before anything is
+built.
+
+## 2. How it fits today's model
+
+Today a player is a row in `player`; `result` and random `puzzle` rows hang off `player.id`; stats are worked out
+from `result` every time (`site/src/server/stats.ts`). Streaks are never stored: `streaks()` in
+`site/src/game/streak.ts` counts them from the day numbers of the player's daily results.
+
+The design keeps that. **An account owns exactly one player row.** Every query that reads or writes stats keeps
+using a player id; only the way a request finds its player changes:
+
+1. A valid session cookie names an account, and the account names its player. That player is used.
+2. Otherwise the anonymous `__Host-gy_player` cookie is read as today, except that a player owned by an account
+   is never taken from it: such a cookie is treated as no cookie, and the device gets a new anonymous player.
+
+The account's player id never goes into the anonymous cookie. It is reachable only through a valid session, so
+signing out (section 7) cannot leave a device still writing to the account.
+
+Because streaks and every stat are derived from `result`, joining two players is only a matter of moving rows
+(section 6). Nothing stored needs recounting.
+
+**The five-map daily.** Peter decided on 4 December 2026 that a daily becomes five rounds in order, scored as
+their average, each era keeping its own five-map daily; a half-played day resumes. That is planned and built in
+its own branch (`docs/five-map-daily.md` when it lands) and changes the schedule, rounds, results and stats code.
+Nothing here depends on today's one-map shape: an account owns a player, and whatever rows the five-map daily keeps
+per player (per-round results, a day's progress) belong to that player and move, or are dropped, with it. The
+build follows whatever schema that work lands, and its tests cover a half-played day on a device that signs in.
+
+## 3. How people sign in
+
+Three methods were asked about. All three end in the same session (section 8).
+
+### 3.1 Emailed one-time code (Recommended as the first and possibly only method)
+
+The player types an email address, gets a 6-digit code, and types it in. The same flow signs up and signs in, so
+the answer never says whether an address has an account. A code beats a link: it can be read on the phone and typed
+on the computer, and no mail client has to open the site.
+
+- **Code rules.** 6 digits from a cryptographic random source. Stored as an HMAC under a server secret, never in
+  plain text, and stored **with the address it was sent to**; the check compares both (a lesson from Peter's other
+  app: a code kept against the account confirmed an address it was never sent to). Good for 10 minutes, as NIST
+  SP 800-63B rev 4 allows for an out-of-band secret. At most 5 tries, counted in the same `UPDATE` that checks it
+  (`... set attempts = attempts + 1 where id = $1 and attempts < 5 returning ...`), never read-then-write (the same
+  app found that race). A new code for the same address ends the old one. A used code is spent.
+- **Honest limit.** NIST SP 800-63B says email shall not be used as an out-of-band authenticator. That rule is
+  written for government assurance levels; for a free game's stats, an emailed code is the usual choice and the
+  risk is someone reading the player's mailbox. Stated here so it is a known choice, not a surprise.
+- **Needs from Peter:** an email sender and DNS records on `globeyear.com` (section 3.4). No new account if he uses
+  his existing Resend account.
+
+### 3.2 Sign in with Google
+
+- **How.** The standard OpenID Connect redirect, asking only for `openid email`. The server checks the ID token as
+  Google's guide lists: signature against Google's keys, `aud` is our client id, `iss` is `accounts.google.com` or
+  `https://accounts.google.com`, `exp` not passed; plus `state` (CSRF) and `nonce` (replay), and PKCE.
+- **Who is who.** Matched on Google's `sub`, never on email: Google says only `sub` identifies a user, and an email
+  can change. Google says it is authoritative for an address only when it ends in `@gmail.com`, or when
+  `email_verified` is true and `hd` is set (Workspace). Only then may a Google sign-in join an account that holds
+  the same address; any other match is offered as "link from Settings" after the player proves the address by code.
+- **Needs from Peter:** a Google Cloud project for Globeyear (its consent screen shows its own app name, so not the
+  Playthroughd one), an OAuth web client, and the consent screen filled in. Showing the name "Globeyear" and a logo
+  on the consent screen needs Google's brand verification: a public homepage on a verified domain that describes
+  the app, a privacy policy on the same domain linked from it and from the consent screen, and `globeyear.com`
+  verified in Google Search Console (a DNS TXT record in Cloudflare). Google says review takes 2 to 3 business days.
+  Without it, only the domain shows. Verification is "not mandatory" for these non-sensitive scopes. No cost was
+  found on Google's pages. Google's API Services User Data Policy also requires a privacy policy that says how
+  Google user data is used.
+
+### 3.3 Sign in with Apple
+
+- **How.** On the web this is Apple's OAuth redirect with a Services ID. Asking for the email means Apple answers by
+  a cross-site POST to our callback (`response_mode=form_post`; Apple's REST page shows it in its example, and
+  Apple's developer forums report Apple refuses other modes when `email` or `name` is asked for: to confirm at build).
+  That POST arrives without our `SameSite=Lax` cookies, so the short-lived `state` cookie for Apple must be
+  `SameSite=None; Secure; __Host-` (section 8.3). Matched on Apple's `sub`.
+- **Hide My Email.** Many Apple users give a relay address. Mail to it bounces unless the sending domain (or
+  address) is registered with Apple's private email relay and passes SPF (or DKIM aligned with the From domain).
+  Peter did this for Playthroughd's `mail.playthroughd.com`; Globeyear's sending domain needs the same.
+- **Account changes.** Apple sends server-to-server notifications. One endpoint per app group. Two kinds, handled
+  differently:
+  - `email-disabled` and `email-enabled` only change whether Apple forwards mail to the relay address. They set a
+    "can email" flag on the account; they delete nothing.
+  - `consent-revoked` and the account-deleted notice end the account: Apple's technote TN3194 says to delete the
+    user's data and sign them out (section 9). A forum report says the payload says `account-deleted` while the
+    docs say `account-delete`; accept both.
+- **Needs from Peter:** the Apple Developer Program, which he already pays for Playthroughd (99 USD a year, Apple's
+  enrol page); a Services ID tied to a primary App ID with Sign in with Apple, the domain and return URL, a Sign in
+  with Apple key (.p8), the relay registration and the notification endpoint. The client secret is a JWT signed
+  with that key that has to be renewed on a schedule (Apple's maximum lifetime was not found on the pages read;
+  check at build).
+
+### 3.4 What each method needs from Peter, side by side
+
+| | Emailed code | Google | Apple |
+| --- | --- | --- | --- |
+| New account or membership | None (existing Resend) | Google Cloud project (free) | None (existing Apple Developer Program) |
+| DNS on `globeyear.com` | Resend's DKIM, SPF and MX records, DMARC | Search Console TXT | Relay check uses the email records |
+| Pages needed first | Privacy page | Privacy page, homepage that describes the game | Privacy page |
+| Ongoing | Watch sending volume | None | Renew the client secret; answer Apple's notices |
+| Peter's time, roughly | 30 minutes | 1 hour plus 2 to 3 days of review | 1 hour |
+| Cost | $0 extra on Resend Pro | $0 found | $0 extra |
+
+**Email sender options** (prices from each vendor's page, read 3 December 2026):
+
+- **Resend, Peter's existing Pro account (Recommended).** $20 a month already paid for Playthroughd: 50,000 emails a
+  month, no daily limit, 10 domains. Globeyear adds a second domain at no extra cost. Logs kept 30 days. Account
+  data is stored in the United States whatever the sending region; Resend has a DPA with EU and UK standard
+  contractual clauses. Railway allows outbound SMTP only on its Pro plan (Playthroughd's hosting notes), so the site
+  calls Resend's HTTPS API. Cost: both apps share one account, so one app's bounces affect the account's reputation.
+- **A separate Resend Free account.** $0, but 100 emails a day, 3,000 a month: about 50 sign-ins a day.
+- **Postmark Basic.** $15 a month for 10,000 emails, 45-day retention. A second vendor to manage.
+- **Amazon SES.** About $0.10 per 1,000 emails, but AWS account setup and its sending-limit review.
+- **Cloudflare Email Sending.** Still in beta; sending to any recipient needs the Workers Paid plan. Not yet.
+
+The records, whichever sender: send from a subdomain such as `mail.globeyear.com` (Resend recommends a subdomain),
+add exactly the DKIM, SPF and MX records the sender's dashboard shows, and a DMARC record starting at `p=none`.
+Gmail's rules for all senders ask for SPF or DKIM, TLS and a spam rate under 0.3%; over 5,000 a day they ask for
+both, plus DMARC. Each record is a Cloudflare change and needs Peter's yes.
+
+## 4. What is stored, and for how long
+
+New tables (names are a proposal):
+
+| Table | Holds | Kept |
+| --- | --- | --- |
+| `account` | id, its `player_id` (unique), email (lower-cased, as proven), created and last-seen dates | Until the player deletes it (section 9); no expiry (Peter, section 13, Q5) |
+| `account_identity` | provider (`email`, `google`, `apple`), the provider's subject id, the email it gave | With the account |
+| `session` | SHA-256 of the session token, account id, created, last used, expires | Until sign-out or expiry; expired rows removed daily |
+| `login_code` | HMAC of the code, the address sent to, expiry, tries, used | 24 hours, then removed |
+| `auth_limit` | rate-limit counters by hashed key and window | Until the window ends |
+
+Not stored: names, pictures, birthdays, IP addresses (rate limits keep a keyed hash, as the spread does), the
+user agent, Google or Apple access tokens (Apple's refresh token only if revocation at deletion needs it).
+
+Unchanged and already stored for every player: results, random puzzles, the result's local date, and the spread's
+keyed hash. No player row expires (Peter, Q5); the privacy page says so.
+
+Elsewhere: Resend keeps sent-mail logs (address, subject, status) for 30 days. Railway's Postgres backups, once
+turned on, keep deleted rows until the backup expires (6 days for daily, 27 for weekly, 89 for monthly, per
+`docs/deploy.md`). Server logs never hold an email, code, token or cookie, as today.
+
+## 5. Rate limits on anything guessable
+
+Today's limits live in the server's memory and reset on every deploy (`site/src/server/ratelimit.ts`). Sign-in
+limits go in Postgres, in the same statement that counts them, so a restart or two requests at once cannot get
+past them.
+
+| What | Limit (proposal) | Why |
+| --- | --- | --- |
+| Tries on one code | 5, then the code is spent | 5 in a million per code |
+| Code lifetime | 10 minutes | NIST's limit for out-of-band secrets |
+| Codes sent to one address | 3 per 15 minutes and 10 per day | Stops mail-bombing an address |
+| Codes requested from one client address | 10 per hour | Stops one machine spraying addresses |
+| Code checks from one client address | 30 per hour, across all codes | Stops guessing across many fresh codes |
+| Codes sent by the whole site | 500 per day, then an alert to Peter | Protects the sender's reputation and quota |
+| OAuth callbacks from one client address | 30 per hour | Cheap work, but each one calls out |
+
+With these, guessing a code for one address succeeds with odds of about 1 in 20,000 a day (10 codes x 5 tries over
+a million). Who can spend each budget: the per-address-only caps (10 a day) can be spent by a stranger to stop the
+owner getting codes for a day; that is the price of stopping mail-bombing, and the owner can still use Google or
+Apple if offered. Every answer to "send a code" is the same, whether the address has an account, is limited or
+fails to send, so no answer says which addresses play.
+
+## 6. Joining anonymous stats to an account, and the second device
+
+### 6.1 First sign-in on a device
+
+The device has an anonymous player P (from its cookie, read on the server, never from the request body).
+
+- **New account:** the account gets a new player Q, and P's rows (results, random puzzles, any five-map day in
+  progress) move into Q in the same transaction that makes the account; then P is deleted. Signing up never loses a
+  streak. Because P is gone, any copy of the old anonymous cookie (another browser profile, a backup, a stolen
+  value) now names a deleted player and gets a new empty one: it can never reach the account without a session.
+- **Existing account with player Q:** Peter's choice (section 13, Q3): **the account wins.** P and its rows are
+  deleted in the same transaction as the sign-in, and the device plays as Q. The sign-in screen warns first.
+- In both cases the device's anonymous cookie is cleared, and section 2's rule refuses an account's player from an
+  anonymous cookie anyway (defence in depth).
+
+### 6.2 Merge rules (proposed, not chosen: Peter picked "the account wins", Q3)
+
+Kept for the record, in case the choice is revisited. They would apply to the existing-account case only.
+
+
+- **Random rounds:** all move. Random puzzles change owner to Q.
+- **A daily played on both devices:** two results for one puzzle. **The earlier guess is kept** (by `created_at`),
+  the later one dropped. The later guess was usually made after seeing the answer on the other device, so "best of
+  the two" would reward replaying; "earlier" is also what "one guess per daily" means.
+- **Streaks:** nothing to do. They are counted from the union of day numbers, so a streak played half on the phone
+  and half on the computer joins up by itself.
+- **The spread:** a dropped result with a `spread_key` stops being counted; that is correct, as one person was
+  counted twice.
+- **Afterwards:** the stats sheet says, once, "Added N games from this device to your account".
+
+### 6.3 What it must not allow (tests at build)
+
+- A second account can never move another player's rows: P comes only from the signed anonymous cookie of the
+  request that just proved the sign-in, and never from a parameter.
+- A device already signed in to account A that signs in to account B does not move A's stats: it signs out of A
+  first, and only an anonymous P is ever merged.
+- An old copy of a device's anonymous cookie, kept from before sign-up, gets a new empty player, never the
+  account's (the case the review of this design found).
+- A sign-in to an existing account deletes only that browser's anonymous player, and only after the code is
+  proved. The sign-in screen says so before the code is checked: "Games played on this browser without signing in
+  will be deleted." A new account says instead: "Games played on this browser will join your new account."
+
+## 7. Sign-out
+
+- Deletes the session row and expires the session cookie.
+- The device then plays as a new, empty anonymous player (a new `__Host-gy_player`). It does not get back the
+  anonymous stats it had before signing in: those were merged into the account. The sign-out button says so.
+- "Sign out everywhere" in Settings deletes every session of the account.
+- Any request still in flight after sign-out checks its session at write time (another lesson from Peter's other
+  app), so a late guess cannot land in the account after sign-out.
+
+## 8. Sessions, cookies and CSRF
+
+### 8.1 The session cookie
+
+- `__Host-gy_session`: HttpOnly, Secure, `SameSite=Lax`, `Path=/`, no `Domain` (the `__Host-` prefix makes the
+  browser enforce the last three), like the player cookie.
+- Value: 32 random bytes (256 bits; OWASP asks at least 128 for self-made ids). The database keeps only its
+  SHA-256, so a database leak gives no working session.
+- A new token at every sign-in (OWASP: renew on any privilege change), never reused from before sign-in.
+- Lifetime (proposal): ends after 90 days unused, and in all cases 400 days after sign-in (Chrome's cookie maximum).
+  Each visit slides the idle end, as the player cookie does today. Shorter limits (NIST's 30 days for its lowest
+  level) would mean an emailed code most months, which a game does not need.
+
+### 8.2 Cross-site forgery
+
+Everything that signs in, signs out, merges or deletes is a `POST` route handler, apart from the OAuth callbacks
+(section 8.3). Next.js checks `Origin` against `Host` only for Server Actions, not for route handlers, so each route
+checks for itself:
+
+- the body must be JSON (`Content-Type: application/json`, as the game API already insists), which a plain
+  cross-site form cannot send;
+- `Origin`, when present, must be `https://` plus the site's host. Today's `fromThisSite` compares the host only
+  (an open hardening note); the sign-in routes compare the scheme too;
+- `Sec-Fetch-Site`, when present, must be `same-origin` (OWASP's primary signal, in all major browsers since 2023);
+- `SameSite=Lax` on the session cookie stays as defence in depth.
+
+Login CSRF (being signed in as someone else): a code check needs JSON from our own origin, and the OAuth callbacks
+need a `state` that matches a cookie set for this browser.
+
+### 8.3 OAuth state
+
+Only if Google or Apple is added later (Peter chose the emailed code alone, Q1).
+
+For Google and Apple, the start route sets a short-lived cookie (10 minutes) holding `state`, the PKCE verifier and
+the `nonce`, signed with the server secret and spent on first use. The callbacks are the two routes that come from
+another site, so they skip section 8.2's JSON, `Origin` and `Sec-Fetch-Site` rules and rely on these checks instead,
+all made before any session or account is created: a `state` that matches the cookie, the code exchanged with the
+PKCE verifier, then the token's signature, issuer, audience, expiry and `nonce`.
+
+- **Google's callback** is a `GET`: Google redirects the browser back with `code` and `state` in the query. The
+  state cookie is `SameSite=Lax`, which a top-level `GET` navigation carries.
+- **Apple's callback** is a cross-site form `POST` (`application/x-www-form-urlencoded`). Its state cookie is
+  `SameSite=None; Secure` (Lax would not be sent with it).
+
+## 9. Deleting an account
+
+- In Settings, "Delete account". It needs a fresh proof: a new emailed code, or a Google or Apple sign-in in the
+  last 10 minutes, then typing DELETE. A stolen session alone cannot delete.
+- **Deletes:** the account, its identities, sessions, codes and limit rows, its player, and with the player every
+  result and random puzzle (existing cascades). For Apple, the server calls Apple's revoke endpoint first.
+- **Keeps:** daily puzzles, which belong to no one, and other players' results. The spread counts drop by the
+  deleted results.
+- **A fix first:** today, deleting a player cascades to *other* players' results on that player's random puzzles
+  (`docs/security-audit-gaps.md`). Before any delete path exists, that changes (proposal: the random puzzle's owner
+  becomes empty on delete, so others' results stay).
+- **Afterwards:** the device becomes a new anonymous player. A confirmation email is sent to the address (the last
+  thing that uses it). Copies in Railway backups and Resend logs end when those expire (section 4); the privacy page
+  says so.
+- An Apple "account deleted" or "consent revoked" notice deletes the same way, without the proof step.
+
+## 10. The privacy page
+
+A new `/privacy`, linked from the foot of every page and the sign-in screen, before anyone can sign in. What it
+must say, from the rules read (section 12). The wording is for Peter and a lawyer; this is a checklist, not a draft
+to publish.
+
+- Who runs Globeyear and how to reach him (a contact address, for example `privacy@globeyear.com` forwarded by
+  Cloudflare Email Routing, as Playthroughd's `support@` is).
+- What is collected, for anonymous players and for accounts, and why (section 4): the cookie, results, the keyed
+  hash of the address for limits and the spread, and with an account the email and provider ids.
+- That the cookies are only those the game needs (player, session, sign-in state) and none track or advertise.
+- The legal basis, if GDPR applies: likely "performance of a contract" or "legitimate interests" for play, and the
+  player's request for sign-in. For the lawyer.
+- Who else processes data: Railway (hosting and database, United States), Resend (email, United States), Google or
+  Apple if used; Cloudflare only as DNS, so no traffic passes through it today.
+- That data is stored in the United States, and what protects transfers (Resend names EU and UK standard
+  contractual clauses and the EU-US Data Privacy Framework; Railway's terms to be read at build).
+- How long each thing is kept (section 4 and Peter's Q5 answer), including backups and email logs.
+- Rights: see, download, correct (there is only an email), delete, and how; for GDPR, the right to complain to a
+  supervisory authority.
+- Children (Peter's Q4 answer).
+- The effective date, and how changes are announced (CalOPPA asks for both, per secondary summaries of section
+  22575; the statute's text could not be opened).
+- How "Do Not Track" signals are handled (CalOPPA topic): there is no tracking to stop.
+- For Google sign-in, what is done with Google user data (Google's User Data Policy).
+
+## 11. Law to look at (options for Peter and a lawyer, not rulings)
+
+- **EU GDPR.** It reaches a controller outside the EU who offers services to people in the EU (Art. 3(2)); Recital
+  23 says a site merely reachable from the EU, or in English, is not enough, and asks whether offering to people in
+  the EU is apparent. A free game is covered "irrespective of whether a payment" is asked. If it applies: tell
+  people what Art. 13 lists, keep data no longer than needed (Art. 5(1)(e)), delete on request (Art. 17), and
+  possibly name an EU representative (Art. 27), which is not needed for processing that is occasional and unlikely
+  to be a risk. Children: consent from a child needs a parent below 16, or a lower age a country sets, never below
+  13 (Art. 8).
+- **UK GDPR and the ICO's Children's code.** The code covers online services, games named, "likely to be accessed
+  by children" (more probable than not), including services outside the UK that offer to UK users. It asks for
+  high privacy by default. The design already has no profiles, no sharing and no tracking. The UK age of consent
+  for these services is 13 (general knowledge; the Data Protection Act 2018 section that set it now shows as
+  folded into UK GDPR, and the age was not confirmed on a page read).
+- **Cookies (UK PECR, EU ePrivacy).** Cookies strictly necessary for a service the user asked for need no consent;
+  the ICO names security session cookies. All Globeyear's cookies are of that kind, so no cookie banner is proposed.
+  For the lawyer to confirm.
+- **US COPPA.** Covers sites directed to children under 13, and general-audience sites with actual knowledge that a
+  user is under 13. An email address is personal information. A general-audience site may ask age "in a neutral
+  fashion" and rely on the answer. The amended rule took effect 23 June 2025, with compliance due 22 April 2026
+  (Federal Register, from search results). Penalties reach $53,088 per violation (FTC FAQ). A history game is not
+  aimed at children, but children may well play.
+- **California.** CalOPPA asks any operator of a commercial site collecting personal information from Californians
+  to post a privacy policy, with no size threshold (secondary sources; the statute page refused the fetch). The
+  CCPA applies only over $25 million revenue, 100,000 California residents or households, or half of revenue from
+  selling data (California AG, updated 28 August 2026), so it is unlikely to apply.
+- **Ohio and other states.** Ohio has no comprehensive privacy law; bills are pending (secondary sources, mid-2026).
+  More than 20 states have one, each with thresholds; a free game with no sales is unlikely to meet them, but the
+  lawyer should check the lowest.
+
+## 12. Build notes (for after approval)
+
+- **Library.** The site design (section 12) asks for an established sign-in library. Auth.js is now part of Better
+  Auth (Better Auth's announcement, 22 September 2025); Lucia and Arctic were deprecated into example code. So the
+  proposal is **Better Auth** with its email OTP plugin and Drizzle, checked against this design before use: its OTP
+  tries must be counted atomically, its limits kept in Postgres, its cookies `__Host-`, and no email or code in
+  logs. Where it cannot meet a rule here, that piece is written by hand following Lucia's session guide.
+- **Tests first,** including tests that try to break it: a second account trying to read, merge, sign out or delete
+  the first; a code used for another address; the sixth try on a code, with requests racing; a reused or expired
+  code; a session token after sign-out; a forged or missing OAuth `state`; a cross-origin POST to every route; a
+  deleted account's session.
+- **A security review** of the finished code before it ships, as Peter's rules ask.
+- **One PR per piece,** in order: the delete-cascade fix; tables and sessions; emailed code; merge; sign-out and
+  deletion; privacy page; then Google and Apple if chosen.
+- **Peter's yes each time** for anything on Resend, Cloudflare, Google, Apple or Railway.
+
+## 13. Peter's choices
+
+Asked one at a time on 4 December 2026; his answers, in his words where they are options.
+
+1. Sign-in methods: **emailed code only** (Peter, 4 December 2026, the recommended option). Google and Apple
+   (sections 3.2 and 3.3) are not built; they stay here for later.
+2. Email sender: **Peter's existing Resend Pro account** (Peter, 4 December 2026, recommended), sending from a
+   subdomain such as `mail.globeyear.com`.
+3. Second-device merge: **"Account wins, device dropped"** (Peter, 4 December 2026; not the recommended merge). A
+   device's anonymous games are discarded when it signs in to an account that already exists (section 6.1). A new
+   account still keeps the device's games (nothing lost at sign-up). The merge rules of section 6.2 apply only if
+   this is revisited.
+4. Children and age: **"No age question"** (Peter; not the recommended neutral 13+ age question). Sign-up asks no
+   age. The privacy page says accounts are for people 13 and over, and an account found to belong to a child under
+   13 is deleted (COPPA's "actual knowledge"). The cost, as put to him: weaker if a history game is seen as
+   appealing to children. No lawyer was asked.
+5. How long data is kept: **"Keep until deleted"** (Peter; not the recommended two years idle). Accounts and
+   anonymous players never expire; players delete their own (section 9). Codes, sessions and limit rows still
+   expire as section 4 says. The privacy page says so plainly. The cost, as put to him: harder to justify under
+   GDPR's storage limit (Art. 5(1)(e)) if GDPR applies, and the tables grow.
+6. Privacy page: **"Publish our own draft"** (Peter; not the recommended lawyer review). Claude drafts `/privacy`
+   from section 10's checklist and Peter reads and approves it before anyone can sign in. No professional check.
+
+## Sources
+
+Opened on 3 December 2026 unless marked "search result" (seen only in search results, not opened).
+
+- Resend, pricing: https://resend.com/pricing
+- Resend, domains: https://resend.com/docs/dashboard/domains/introduction and https://resend.com/docs/add-a-domain.md
+- Resend, DMARC: https://resend.com/docs/dashboard/domains/dmarc.md
+- Resend, regions: https://resend.com/docs/dashboard/domains/regions
+- Resend, DPA: https://resend.com/legal/dpa
+- Google, email sender guidelines: https://support.google.com/a/answer/81126
+- Postmark, pricing: https://postmarkapp.com/pricing
+- Amazon SES, pricing: https://aws.amazon.com/ses/pricing/
+- Cloudflare Email Service: https://developers.cloudflare.com/email-service/ and
+  https://developers.cloudflare.com/email-service/platform/pricing/
+- Google, verify the ID token: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+- Google, OpenID Connect: https://developers.google.com/identity/openid-connect/openid-connect
+- Google, brand verification:
+  https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification,
+  https://support.google.com/cloud/answer/13463073 and https://support.google.com/cloud/answer/15549049
+- Google, API Services User Data Policy: https://developers.google.com/terms/api-services-user-data-policy
+- Apple, enrol: https://developer.apple.com/programs/enroll/
+- Apple, Sign in with Apple for the web:
+  https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web
+- Apple, private key: https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key
+- Apple, private email relay:
+  https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service
+- Apple, server-to-server notifications:
+  https://developer.apple.com/help/account/capabilities/enabling-server-to-server-notifications
+- Apple, request an authorization:
+  https://developer.apple.com/tutorials/data/documentation/signinwithapplerestapi/request-an-authorization-to-the-sign-in-with-apple-server..md
+- Apple, TN3194:
+  https://developer.apple.com/tutorials/data/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple.md
+- Apple forums, form_post with name or email (search result): https://developer.apple.com/forums/thread/121760
+- Apple forums, account-deleted spelling (search result): https://developer.apple.com/forums/thread/808898
+- GDPR Art. 3, 5, 8, 13, 17, 27 and Recital 23: https://gdpr-info.eu/art-3-gdpr/, https://gdpr-info.eu/art-5-gdpr/,
+  https://gdpr-info.eu/art-8-gdpr/, https://gdpr-info.eu/art-13-gdpr/, https://gdpr-info.eu/art-17-gdpr/,
+  https://gdpr-info.eu/art-27-gdpr/, https://gdpr-info.eu/recitals/no-23/
+- ICO, Children's code:
+  https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/introduction-to-the-childrens-code/
+  and
+  https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/services-covered-by-this-code/
+- ICO, cookies:
+  https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+- Data Protection Act 2018, s. 9: https://www.legislation.gov.uk/ukpga/2018/12/section/9
+- FTC, COPPA FAQ: https://www.ftc.gov/business-guidance/resources/complying-coppa-frequently-asked-questions
+- COPPA amended rule (search result):
+  https://www.federalregister.gov/documents/2025/04/22/2025-05904/childrens-online-privacy-protection-rule
+- CalOPPA, section 22575 (search results; the statute pages refused the fetch):
+  https://california.public.law/codes/ca_bus_and_prof_code_section_22575 and
+  https://oag.ca.gov/privacy/facts/online-privacy/privacy-policy
+- California AG, CCPA: https://oag.ca.gov/privacy/ccpa
+- Ohio (search results): https://www.hinshawlaw.com/en/insights/privacy-cyber-and-ai-decoded-alert/privacy-bill-essentials-ohio-personal-privacy-act
+  and https://www.legislature.ohio.gov/legislation/136/hb801
+- OWASP, Session Management, Authentication and CSRF cheat sheets:
+  https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html,
+  https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html,
+  https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+- NIST SP 800-63B rev 4 (page partly read): https://pages.nist.gov/800-63-4/sp800-63b.html
+- Next.js, data security: https://nextjs.org/docs/app/guides/data-security
+- Better Auth: https://www.better-auth.com/docs/introduction, https://www.better-auth.com/docs/plugins/email-otp,
+  https://www.better-auth.com/blog/authjs-joins-better-auth; Auth.js: https://authjs.dev/; Lucia:
+  https://lucia-auth.com/; Arctic: https://arctic.pilcrowonpaper.com/
+- Peter's other app (Playthroughd, `~/PeterG/docs`): ADRs 0006, 0008, 0009, `hosting.md`, `next.md` and
+  `lessons.md`, for what he already has (Resend Pro, Apple Developer Program, relay registration) and its lessons.
