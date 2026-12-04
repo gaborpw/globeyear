@@ -1,7 +1,7 @@
 // Proof that e2e/fixtures.ts works: each browser test has a client address of its own, so one test's use of the
 // server's per-address rate limit leaves the next test's budget whole. The first test below spends its address's
 // whole budget of new puzzles; the second, run right after it in the same worker and the same minute, still gets
-// puzzles, from its requests, from Node's fetch and from its page. Without the fixture both tests come from 127.0.0.1,
+// puzzles, from its requests, from Node's fetch and from its page. Without the fixture both tests share one address,
 // the server counts them together, and the second test's first request is refused (too_many).
 //
 // The second test also checks that a header a test sets itself is the one the server reads: a request that names the
@@ -10,7 +10,7 @@
 // These tests are meant to be refused three times between them, so each run's server log holds three too_many lines
 // from this file. Each refusal's request id is printed, so they can be told from any other.
 import { isIP } from "node:net";
-import { expect, test } from "./fixtures";
+import { expect, forwardedFor, test } from "./fixtures";
 
 /** New puzzles one address may ask for in a minute: PUZZLE_LIMIT.max in src/server/ratelimit.ts, a server-only module. */
 const PUZZLE_LIMIT = 60;
@@ -52,15 +52,15 @@ test.describe("each test's own client address", () => {
     await page.goto("/");
     const answer = await puzzle;
     expect(answer.status()).toBe(200);
-    expect(await answer.request().headerValue("x-forwarded-for")).toBe(clientAddress);
+    expect(await answer.request().headerValue("x-forwarded-for")).toBe(forwardedFor(clientAddress));
 
     // A test's own X-Forwarded-For wins over the fixture's: the server reads the first test's address and refuses.
-    const own = await request.get(daily, { headers: { "X-Forwarded-For": spent! } });
+    const own = await request.get(daily, { headers: { "X-Forwarded-For": forwardedFor(spent!) } });
     expect(own.status()).toBe(429);
     const ownBody = await own.json();
     expect(ownBody.code).toBe("too_many");
     console.log(`client-address.spec.ts: too_many as meant, for ${spent} from the request context, request id ${ownBody.requestId}`);
-    const ownFetch = await fetch(daily, { headers: { "x-forwarded-for": spent! } });
+    const ownFetch = await fetch(daily, { headers: { "x-forwarded-for": forwardedFor(spent!) } });
     expect(ownFetch.status).toBe(429);
     const ownFetchBody = await ownFetch.json();
     expect(ownFetchBody.code).toBe("too_many");

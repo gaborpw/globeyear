@@ -6,7 +6,8 @@
 // Requests go through Node's fetch, which keeps no cookies: a test that wants the player kept sends the cookie itself,
 // and every other request is a new player, as with cookies blocked. They carry the test's own client address in
 // X-Forwarded-For (e2e/fixtures.ts). The one exception is a body the server refuses without reading it all
-// (postOnItsOwnConnection, below), which goes over node:http and so from 127.0.0.1.
+// (postOnItsOwnConnection, below), which goes over node:http with no X-Forwarded-For, so the server counts it under the
+// one key every request without a client address shares.
 import { request } from "node:http";
 import { expect, test } from "./fixtures";
 

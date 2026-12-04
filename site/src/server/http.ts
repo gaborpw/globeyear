@@ -8,8 +8,11 @@
 // the request has one, and otherwise the Host header. The request's own URL is not used, because `next start` builds
 // it from the address the server listens on and the X-Forwarded-Proto header, not from what the browser asked for
 // (next/dist/server/lib/router-utils/resolve-routes.js): behind Railway's proxy it would name the container, never
-// the site. Railway's proxy sets X-Forwarded-Host to the host the browser asked for and overwrites any the client sent
-// (docs.railway.com/networking/public-networking/specs-and-limits); without a proxy, Next.js sets it from Host.
+// the site. Railway's proxy sets X-Forwarded-Host to the host the browser asked for, and overwrites any the client
+// sent: Railway's page (docs.railway.com/networking/public-networking/specs-and-limits) says only that the header
+// identifies the original host, but a request that sent `X-Forwarded-Host: example.com` to the test address on
+// 4 December 2026 arrived with the Railway host (docs/deploy.md, "Measuring the forwarded headers"). Without a proxy,
+// Next.js sets it from Host.
 // The scheme is not compared: the proxy ends TLS, so the server may see http where the browser sent https.
 // A page on another site cannot set Host or X-Forwarded-Host on a browser's request (a custom header needs a CORS
 // preflight, which this site never grants), so a cross-site page cannot make its Origin match.
@@ -116,12 +119,15 @@ export function parseJson(text: string): unknown {
 
 /**
  * How many entries at the right end of X-Forwarded-For the platform's proxies add: the client's address is the
- * entry this far from the right. 1 is the right-most entry, the one the proxy in front of the server appends, which
- * is what this site trusts. The entries to its left are whatever the client sent, so they are never used: a client
- * that could pick its own key could walk past every limit. Check this on the platform before trusting it (see the
- * Task 7 report: Railway's forum has reports of its edge adding an infrastructure hop after the client's address).
+ * entry this far from the right. On Railway it is 2, as measured on the test address on 4 December 2026
+ * (docs/deploy.md, "Measuring the forwarded headers"): Railway's edge throws away any X-Forwarded-For the client
+ * sent and writes "<client>, <edge>", the address it saw the request come from, then an address of Railway's own
+ * that changes with the edge the request came in on (152.233.30.102 on one run, 152.233.40.1 on the next). With 1,
+ * every player who came in on one edge would share one key. Entries further left than the client's are whatever an
+ * earlier hop or the client wrote, so they are never used: a client that could pick its own key could walk past
+ * every limit. Measure again after any change in front of the site (a custom domain, Cloudflare's proxy).
  */
-export const TRUSTED_PROXY_HOPS = 1;
+export const TRUSTED_PROXY_HOPS = 2;
 
 /**
  * The eight 16-bit groups of an IPv6 address that `isIP` accepted, or null if it cannot be read. A zone (`%eth0`) is
@@ -151,9 +157,11 @@ function ipv6Groups(address: string): number[] | null {
 
 /**
  * The client's address, as the key of the per-address rate limits: the X-Forwarded-For entry TRUSTED_PROXY_HOPS from
- * the right. Several X-Forwarded-For headers count as one list, in order. When there is no such entry, or it is not
- * an IP address, the answer is "unknown", one key shared by every such request. (Behind no proxy at all, `next start`
- * sets X-Forwarded-For to the address of the connection.)
+ * the right. Several X-Forwarded-For headers count as one list, in order. When there is no such entry, or it or an
+ * entry to its right (the ones the proxies add) is not an IP address, the header did not come the way the platform
+ * sends it, and the answer is "unknown", one key shared by every such request. Behind no proxy at all, `next start`
+ * sets X-Forwarded-For to the address of the connection, one entry, so every request there is "unknown" (the browser
+ * tests send a header shaped like Railway's, e2e/fixtures.ts).
  *
  * An IPv4 address is the key as it is. An IPv6 address counts by its /64: a client is usually given a whole /64 (a
  * home router's network, a cloud server's range), so it could send each request from another address in it and
@@ -166,8 +174,9 @@ export function clientIp(headers: Headers): string {
   const header = headers.get("x-forwarded-for");
   if (header === null) return "unknown";
   const entries = header.split(",").map((e) => e.trim());
-  const entry = entries[entries.length - TRUSTED_PROXY_HOPS];
-  if (entry === undefined) return "unknown";
+  if (entries.length < TRUSTED_PROXY_HOPS) return "unknown";
+  const [entry, ...proxies] = entries.slice(entries.length - TRUSTED_PROXY_HOPS);
+  if (!proxies.every((p) => isIP(p) !== 0)) return "unknown";
   const family = isIP(entry);
   if (family === 4) return entry;
   if (family !== 6) return "unknown";

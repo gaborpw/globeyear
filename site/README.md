@@ -87,7 +87,10 @@ Every answer has `Cache-Control: private, no-store`, and every error is `{ error
 request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily, stats and spread
 together) to 60 a minute, per player and per address, in the server's memory. A puzzle's map and its names are
 limited to 120 a minute each, per address only (they need no player): a round fetches each once after a new puzzle, so
-a player meets the new puzzles' limit first. An IPv6 address counts by its /64, since
+a player meets the new puzzles' limit first. The address is the second `X-Forwarded-For` entry from the right, the one
+before Railway's edge, as measured on Railway (`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`,
+`docs/deploy.md`); a header with fewer entries, as `next start` alone sets, is one key for every such request. An IPv6
+address counts by its /64, since
 one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## The globe
@@ -245,9 +248,9 @@ and only once the new files are checked, so a failed run leaves the old data in 
   reused, since its database and settings cannot be checked: the run stops at once, saying the port is in use; stop
   that server or pick another `E2E_PORT`. `e2e/headers.spec.ts` also starts a second
   production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
-  404 there. Each test sends a client address of its own in `X-Forwarded-For` (`e2e/fixtures.ts`, which every spec
-  takes `test` and `expect` from), so the per-address rate limits count each test on its own, as they would each
-  player. `e2e/eras.spec.ts` plays the older eras when `data/` has them, and otherwise checks that the site hides
+  404 there. Each test sends a client address of its own in `X-Forwarded-For`, followed by a stand-in for Railway's edge
+  as Railway writes the header (`e2e/fixtures.ts`, which every spec takes `test` and `expect` from), so the
+  per-address rate limits count each test on its own, as they would each player. `e2e/eras.spec.ts` plays the older eras when `data/` has them, and otherwise checks that the site hides
   them.
 - `npm run check`: lint, then typecheck, then `npm test`. CI runs this against its own Postgres, then the build and
   the browser tests (`.github/workflows/site.yml`).

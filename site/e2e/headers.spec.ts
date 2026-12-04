@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import path from "node:path";
 import type { APIResponse, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { EDGE_ADDRESS, expect, forwardedFor, test } from "./fixtures";
 
 const FOOT = "Borders are approximate, drawn for world scale";
 const PAGES = ["/", "/random", "/credits", "/no-such-page"];
@@ -284,16 +284,17 @@ function freePort(): Promise<number> {
 
 test.describe("the forwarded-headers page", () => {
   // The server under test has the development pages on, so /dev/forwarded answers: with this test's own client address
-  // (e2e/fixtures.ts) in X-Forwarded-For, the address the rate limits use, and none of the request's other headers.
+  // (e2e/fixtures.ts) in X-Forwarded-For before the edge's, the address the rate limits use, and none of the request's
+  // other headers.
   test("/dev/forwarded shows the forwarding headers and the client address the server takes, and nothing else", async ({ request, clientAddress }) => {
     const response = await request.get("/dev/forwarded", { headers: { "X-Forwarded-Host": "globeyear.example", Cookie: "probe=secret-value" } });
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("private, no-store");
     const report = await response.json();
-    expect(report.headers["x-forwarded-for"]).toBe(clientAddress);
-    expect(report.forwardedForFromRight).toEqual([clientAddress]);
+    expect(report.headers["x-forwarded-for"]).toBe(forwardedFor(clientAddress));
+    expect(report.forwardedForFromRight).toEqual([EDGE_ADDRESS, clientAddress]);
     expect(report.clientIp).toBe(clientAddress);
-    expect(report.trustedProxyHops).toBe(1);
+    expect(report.trustedProxyHops).toBe(2);
     expect(report.siteHost).toBe("globeyear.example");
     expect(JSON.stringify(report)).not.toContain("secret-value");
     expectSecurityHeaders(response.headers(), "/dev/forwarded");

@@ -21,6 +21,7 @@ import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
 import type { PuzzleView, RoundResult } from "../../src/server/rounds";
 import { cookieJar } from "../cookie-jar";
+import { viaRailway } from "../forwarded-for";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, headerText, yearsIn } from "../leaks";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
@@ -68,7 +69,7 @@ function setup(db: Db, extra: Partial<ApiDeps> = {}) {
 }
 
 function headersFor(browser: Browser, extra: Record<string, string> = {}): Record<string, string> {
-  return { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10", ...extra };
+  return { host: "localhost:3000", "x-forwarded-for": viaRailway(browser.ip ?? "203.0.113.10"), ...extra };
 }
 
 function get(browser: Browser, path: string, extra: Record<string, string> = {}): Request {
@@ -474,7 +475,7 @@ describe("rate limits", () => {
       for (let i = 0; i < 30; i++) {
         // A new player each time (cookies blocked), from the same address as the platform's proxy saw it.
         const tab: Browser = { blocked: true };
-        const spoofed = { "x-forwarded-for": `10.0.${i}.1, 203.0.113.10` };
+        const spoofed = { "x-forwarded-for": viaRailway(`10.0.${i}.1, 203.0.113.10`) };
         expect((await as(tab, (d) => guessPost(post(tab, "/api/guess", guessBody(view.puzzleId), spoofed), d))).status).toBe(200);
       }
       const before = await counts(db);
@@ -534,7 +535,7 @@ describe("rate limits", () => {
           as(browser, (d) => handler(get(browser, `/api/puzzle/${id}/${route}`, extra), id, d));
         for (let i = 0; i < 120; i++) {
           // Whatever the client puts on the left of X-Forwarded-For, the address is the one the proxy saw.
-          const spoofed = { "x-forwarded-for": `10.0.${i}.1, 203.0.113.10` };
+          const spoofed = { "x-forwarded-for": viaRailway(`10.0.${i}.1, 203.0.113.10`) };
           const answer = await ask(me, i % 2 === 0 ? view.puzzleId : unknown, spoofed);
           expect(answer.status).toBe(i % 2 === 0 ? 200 : 404);
         }
