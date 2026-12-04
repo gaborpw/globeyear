@@ -1,0 +1,219 @@
+// A random year one tap away (Peter, 4 December 2026): a button under the title starts a random round of the page's
+// era, on the daily and on a random round, before the guess and after it (src/game/nextRound.ts). On the daily it is
+// "Play random" and opens the era's random page; on a random round it is "Skip map" before a guess and "Play again"
+// after one, and loads a new puzzle in place. Played through the real API with the real maps; each test is a new
+// browser context, so a new player with today's daily unplayed.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { devices } from "@playwright/test";
+import type { Locator, Page, Request, Response } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
+const desktop = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
+
+const TOO_MANY = "Too many requests. Wait a minute and try again.";
+const HAS_ERAS = existsSync(join(process.cwd(), "data", "eras", "medieval", "index.json"));
+
+type PuzzleView = { puzzleId: string; kind: "daily" | "random"; number: number | null; result: unknown };
+type Stats = { daily: { played: number; current: number; best: number }; random: { played: number } };
+
+const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
+const isRandom = (r: Response) => r.url().endsWith("/api/random");
+const isGuessRequest = (r: Request) => r.url().endsWith("/api/guess");
+
+/** Today's date in UTC as YYYY-MM-DD: the server takes it whatever the test machine's zone. */
+const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Opens a round. On the context's first visit How to play shows and is closed; it shows once per device, so a later
+ * visit (`first` false) finds none. Returns the puzzle the page asked for.
+ */
+async function openRound(page: Page, path: string, first = true): Promise<PuzzleView> {
+  const puzzle = page.waitForResponse(isPuzzle);
+  expect((await page.goto(path))?.status()).toBe(200);
+  const help = page.getByRole("dialog", { name: "How to play" });
+  if (first) await help.getByRole("button", { name: "Close" }).click();
+  await expect(help).toBeHidden();
+  const view: PuzzleView = await (await puzzle).json();
+  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  return view;
+}
+
+async function guess(page: Page, year: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Year" }).fill(year);
+  const answer = page.waitForResponse((r) => r.url().endsWith("/api/guess"));
+  await page.getByRole("button", { name: "Guess" }).click();
+  expect((await answer).status()).toBe(200);
+  await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+/** The player's own stats, as the page's cookie gives them. */
+async function stats(page: Page): Promise<Stats> {
+  const answer = await page.request.get(`/api/stats?date=${today()}`);
+  expect(answer.status()).toBe(200);
+  return answer.json();
+}
+
+test.describe("on a phone", () => {
+  test.use(pixel7);
+
+  test("the daily offers Play random before the guess and after it, and it opens a random round", async ({ page }) => {
+    await openRound(page, "/");
+    await expect(button(page, "Play random")).toBeVisible();
+    await guess(page, "1990");
+    await expect(button(page, "Play random")).toBeVisible();
+    const next = page.waitForResponse(isRandom);
+    await button(page, "Play random").click();
+    await expect(page).toHaveURL(/\/random$/);
+    expect((await next).status()).toBe(200);
+    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(button(page, "Skip map")).toBeVisible();
+  });
+
+  test("a random round's Skip map loads a new puzzle with no guess sent, and Play again follows a guess", async ({ page }) => {
+    const guesses: Request[] = [];
+    page.on("request", (r) => { if (isGuessRequest(r)) guesses.push(r); });
+    const first = await openRound(page, "/random");
+    expect(first.kind).toBe("random");
+
+    const skipped = page.waitForResponse(isRandom);
+    await button(page, "Skip map").click();
+    const second: PuzzleView = await (await skipped).json();
+    expect(second.kind).toBe("random");
+    expect(second.puzzleId).not.toBe(first.puzzleId);
+    await expect(button(page, "Guess")).toBeEnabled();
+    expect(guesses).toHaveLength(0);
+    // a skipped map is no game played
+    expect((await stats(page)).random.played).toBe(0);
+
+    await guess(page, "1975");
+    await expect(button(page, "Skip map")).toHaveCount(0);
+    const again = page.waitForResponse(isRandom);
+    await button(page, "Play again").click();
+    const third: PuzzleView = await (await again).json();
+    expect(third.puzzleId).not.toBe(second.puzzleId);
+    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(button(page, "Skip map")).toBeVisible();
+    // the reveal's own button still plays a random year after a guess
+    await guess(page, "1980");
+    const fourth = page.waitForResponse(isRandom);
+    await page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Play a random year" }).click();
+    expect((await fourth).status()).toBe(200);
+    await expect(button(page, "Guess")).toBeEnabled();
+    expect((await stats(page)).random.played).toBe(2);
+  });
+
+  test("leaving the daily for a random round before guessing leaves the daily unanswered and the streak untouched", async ({ page }) => {
+    const guesses: Request[] = [];
+    page.on("request", (r) => { if (isGuessRequest(r)) guesses.push(r); });
+    const daily = await openRound(page, "/");
+    expect(daily.kind).toBe("daily");
+    expect(daily.result).toBeNull();
+
+    await button(page, "Play random").click();
+    await expect(page).toHaveURL(/\/random$/);
+    await expect(button(page, "Guess")).toBeEnabled();
+    await button(page, "Skip map").click();
+    await expect(button(page, "Guess")).toBeEnabled();
+    expect(guesses).toHaveLength(0);
+    expect(await stats(page)).toMatchObject({ daily: { played: 0, current: 0, best: 0 }, random: { played: 0 } });
+
+    // back to the daily by the title: the same puzzle, still to be guessed
+    const back = page.waitForResponse(isPuzzle);
+    await page.getByRole("link", { name: "Globeyear" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    const again: PuzzleView = await (await back).json();
+    expect([again.kind, again.puzzleId, again.number, again.result]).toEqual(["daily", daily.puzzleId, daily.number, null]);
+    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
+
+    // and it still plays, and counts
+    await guess(page, "1990");
+    expect(await stats(page)).toMatchObject({ daily: { played: 1, current: 1 }, random: { played: 0 } });
+  });
+
+  test("a new puzzle refused for too many requests shows the API's sentence, and Try again loads one", async ({ page }) => {
+    await openRound(page, "/random");
+    let refuse = true;
+    await page.route("**/api/random", (route) => refuse
+      ? route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({ error: TOO_MANY, code: "too_many", requestId: "00000000-0000-4000-8000-000000000000" }),
+      })
+      : route.continue());
+    await button(page, "Skip map").click();
+    await expect(page.getByText(TOO_MANY, { exact: true })).toBeVisible();
+    await expect(page.getByText("Can't reach Globeyear", { exact: false })).toHaveCount(0);
+    refuse = false;
+    const next = page.waitForResponse(isRandom);
+    await button(page, "Try again").click();
+    expect((await next).status()).toBe(200);
+    await expect(button(page, "Guess")).toBeEnabled();
+  });
+
+  test("the random page opened from the daily says so too when refused", async ({ page }) => {
+    await openRound(page, "/");
+    await page.route("**/api/random", (route) => route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ error: TOO_MANY, code: "too_many", requestId: "00000000-0000-4000-8000-000000000000" }),
+    }));
+    await button(page, "Play random").click();
+    await expect(page).toHaveURL(/\/random$/);
+    await expect(page.getByText(TOO_MANY, { exact: true })).toBeVisible();
+  });
+});
+
+/** True when the two boxes share no area. */
+const apart = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+async function checkLayout(page: Page, width: number, name: string) {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const random = await box(button(page, name));
+  expect(random.height).toBeGreaterThanOrEqual(44);
+  expect(random.width).toBeGreaterThanOrEqual(44);
+  expect(random.x).toBeGreaterThanOrEqual(0);
+  expect(random.x + random.width).toBeLessThanOrEqual(width);
+  const palette = await box(page.getByRole("combobox", { name: "Colours" }));
+  // the header's row is as it was (the palette menu's words are cut short only under 375 px, as before), and the
+  // button is in a row under it
+  if (width >= 375) expect(palette.width).toBeGreaterThanOrEqual(100);
+  expect(random.y).toBeGreaterThanOrEqual(palette.y + palette.height);
+  const others = [page.getByRole("link", { name: "Globeyear" }), page.getByRole("combobox", { name: "Colours" }), button(page, "Stats"), button(page, "How to play"), button(page, "Zoom in"), button(page, "Zoom out")];
+  if (HAS_ERAS) others.push(button(page, "Change era"));
+  for (const other of others) expect(apart(random, await box(other)), await other.textContent() ?? "").toBe(true);
+  // the line beside it fits on the screen and keeps clear of the zoom buttons
+  const line = await box(page.getByTestId("era-line"));
+  expect(line.x + line.width).toBeLessThanOrEqual(width);
+  expect(apart(line, await box(button(page, "Zoom in")))).toBe(true);
+}
+
+for (const width of [375, 320]) {
+  test(`on a ${width} px phone the button is 44 px, in its own row under the title, beside nothing it covers`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await openRound(page, "/");
+    await checkLayout(page, width, "Play random");
+    await openRound(page, "/random", false);
+    await checkLayout(page, width, "Skip map");
+    if (HAS_ERAS) {
+      await openRound(page, "/era/classical-ancient", false);
+      await checkLayout(page, width, "Play random");
+    }
+  });
+}
+
+test.describe("on a desktop, 1920 by 1080", () => {
+  test.use(desktop);
+
+  test("the button sits under the title, clear of the header and the zoom buttons", async ({ page }) => {
+    await openRound(page, "/");
+    await checkLayout(page, 1920, "Play random");
+    await guess(page, "1990");
+    await checkLayout(page, 1920, "Play random");
+  });
+});
