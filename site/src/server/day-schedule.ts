@@ -79,8 +79,11 @@ export function dayCycle(n: number, rng: () => number, options: DayCycleOptions 
   const { ids, acrossDays = false } = options;
   if (ids && ids.length !== n) throw new Error("ids must name the map of each place");
   const valid = (p: number) => Number.isInteger(p) && p >= 0 && p < n;
-  const open = (options.open ?? []).filter(valid);
-  if ((options.open ?? []).length >= DAY_MAPS) throw new Error(`an open day has fewer than ${DAY_MAPS} maps`);
+  // A place gone from the catalogue keeps no rule, but still fills its slot of the open day, as its stored round does,
+  // so the cycle's days end where cutIntoDays (given the same open day) ends them.
+  const slots = (options.open ?? []).length;
+  if (slots >= DAY_MAPS) throw new Error(`an open day has fewer than ${DAY_MAPS} maps`);
+  const open = { places: (options.open ?? []).filter(valid), slots };
   const previous = (options.previous ?? []).map((day) => day.filter(valid));
 
   const key = (p: number): string | number => (ids ? ids[p] : p);
@@ -104,10 +107,12 @@ export function dayCycle(n: number, rng: () => number, options: DayCycleOptions 
 /**
  * The steps down, strictest first. Each starts no higher than the catalogue's size allows at all, so a small one does
  * not spend its tries on what cannot be: five places at least g apart need 4g + 1 places, ten (a day and the day
- * before) 9g + 1, and a map kept back R days needs 5(R + 1) maps.
+ * before) 9g + 1, and with distinct ids, every map kept back R days needs 5(R + 1) maps. The first level's R is the
+ * largest map's own (repeatWindow(n)), so each map starts at its own window; with repeated ids no cap is put on it, as
+ * the maps shown less often can keep a longer one than the count of maps alone would allow.
  */
 function levels(n: number, maps: number, acrossDays: boolean): Level[] {
-  const repeat = Math.min(repeatWindow(n), Math.floor(maps / DAY_MAPS) - 1);
+  const repeat = maps === n ? Math.min(repeatWindow(n), Math.floor(maps / DAY_MAPS) - 1) : repeatWindow(n);
   const gap = Math.min(DAY_GAP, Math.floor((n - 1) / (DAY_MAPS - 1)));
   const across = acrossDays ? Math.min(gap, Math.floor((n - 1) / (2 * DAY_MAPS - 1))) : 0;
   const out: Level[] = [];
@@ -125,7 +130,7 @@ function levels(n: number, maps: number, acrossDays: boolean): Level[] {
 function mendedShuffle(
   n: number,
   rng: () => number,
-  open: readonly number[],
+  open: { places: readonly number[]; slots: number },
   previous: readonly (readonly number[])[],
   { key, windowOf }: Rules,
   level: Level,
@@ -141,7 +146,8 @@ function mendedShuffle(
   const from = Math.max(0, previous.length - level.repeat);
   for (let d = from; d < previous.length; d++) for (const p of previous[d]) shown.set(key(p), d);
   let today = previous.length;
-  let day = [...open];
+  let day = [...open.places];
+  let filled = open.slots;
   for (const p of day) shown.set(key(p), today);
   let before = previous.at(-1) ?? [];
 
@@ -174,9 +180,11 @@ function mendedShuffle(
     }
     day.push(cycle[k]);
     shown.set(key(cycle[k]), today);
-    if (day.length === DAY_MAPS) {
+    filled += 1;
+    if (filled === DAY_MAPS) {
       before = day;
       day = [];
+      filled = 0;
       today += 1;
     }
   }

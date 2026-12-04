@@ -205,6 +205,19 @@ describe("history", () => {
     expect(() => dayCycle(46, seeded(1), { previous: [[46, 99, -1, 3, 4]], open: [200] })).not.toThrow();
   });
 
+  test("a place gone from the catalogue still fills its slot of the open day, so the days cut as they were made", () => {
+    // the open day holds one stored round whose map is gone: the cycle finishes that day with four, then days of five
+    for (const seed of range(50)) {
+      const open = [200];
+      const cycle = dayCycle(46, seeded(seed), { open });
+      const days = cutIntoDays(open, cycle);
+      expect(days[0]).toHaveLength(DAY_MAPS);
+      const kept = days.map((day) => day.filter((p) => p < 46));
+      expectNoMapTwice(kept);
+      expectGaps(kept, DAY_GAP, false);
+    }
+  });
+
   test("a catalogue that grows from 46 to 80 goes on: the new maps join at the next cycle, under R = 8", () => {
     for (const seed of range(10)) {
       const rng = seeded(seed);
@@ -272,6 +285,19 @@ describe("catalogues the data build can write, never stopping", () => {
       expectGaps(days, DAY_GAP, true);
     }
   });
+
+  test("each map keeps its own R from the first day, though few distinct maps would cap a single R lower", () => {
+    // 100 places, 50 maps: one shown once a cycle (R 10), one three times (R 3), 48 twice (R 5). 50 maps alone would
+    // allow an R of only 9 for all; the map shown once must still wait its 10 days, here from a one-map day 10 days back.
+    const ids = range(100).map((p) => (p === 0 ? "once" : p <= 3 ? "thrice" : `w${(p - 4) >> 1}`));
+    const window = (map: string) => (map === "once" ? 10 : map === "thrice" ? 3 : 5);
+    const previous = range(10).map((d) => [d * 10]);
+    for (const seed of range(100)) {
+      const { days } = run(100, 60, seeded(seed), { ids, previous, acrossDays: true });
+      expectNoRepeatWithin([...previous, ...days], window, ids);
+      expectNoMapTwice(days, ids);
+    }
+  }, 30_000);
 
   test("ids repeated in every way up to 40 places never stop it", () => {
     const shapes = [
