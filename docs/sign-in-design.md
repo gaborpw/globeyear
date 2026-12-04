@@ -278,9 +278,11 @@ PKCE verifier, then the token's signature, issuer, audience, expiry and `nonce`.
 - In Settings, "Delete account". It needs a fresh proof: a new emailed code, or a Google or Apple sign-in in the
   last 10 minutes, then typing DELETE. A stolen session alone cannot delete.
 - **Deletes:** the account, its identities, sessions, codes and limit rows, its player, and with the player every
-  result and random puzzle (existing cascades). For Apple, the server calls Apple's revoke endpoint first.
-- **Keeps:** daily puzzles, which belong to no one, and other players' results. The spread counts drop by the
-  deleted results.
+  one of its results (cascade). For Apple, the server calls Apple's revoke endpoint first.
+- **Keeps:** daily puzzles, which belong to no one; other players' results; and the player's random puzzles, with no
+  owner (`player_id` set to null, migration 0003), even when no result is left on them. A random puzzle without an
+  owner holds only a map, a year, a view and its creation time, nothing that points to the person. The spread
+  counts drop by the deleted results.
 - **Fixed first:** deleting a player used to cascade to *other* players' results on that player's random puzzles
   (`docs/security-audit-gaps.md`). Migration 0003 (build step 1) empties the random puzzle's owner instead, so
   others' results stay.
