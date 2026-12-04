@@ -76,8 +76,11 @@ export function keepTabInside(event: KeyboardEvent<HTMLDialogElement>): void {
   }
 }
 
-/** `olderEras` is true when the data holds an older era, which the Change era button then offers (Eras.tsx). */
-export function HowToPlay({ open, onClose, olderEras = false }: { open: boolean; onClose: () => void; olderEras?: boolean }) {
+/**
+ * `olderEras` is true when the data holds an older era, which the Change era button then offers (Eras.tsx);
+ * `fiveMaps` when today's daily is five maps (docs/five-map-daily.md), whose score is their average.
+ */
+export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }: { open: boolean; onClose: () => void; olderEras?: boolean; fiveMaps?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -97,9 +100,16 @@ export function HowToPlay({ open, onClose, olderEras = false }: { open: boolean;
       <div className={styles.sheet}>
         <h2 id="howto-title" className={styles.title}>How to play</h2>
         <p>The globe shows the world&rsquo;s borders as they were in one year. Turn it, zoom in, and read the names.</p>
-        <p>Guess the year. You get one guess, scored out of 100.</p>
+        {fiveMaps ? (
+          <>
+            <p>Guess the year. You get one guess per map, scored out of 100.</p>
+            <p>Five maps a day; your day&rsquo;s score is the average.</p>
+          </>
+        ) : (
+          <p>Guess the year. You get one guess, scored out of 100.</p>
+        )}
         <p>The answer is a span of years: the borders on the globe stayed the same all through it. A guess inside the span scores 100.</p>
-        <p>A new daily map comes at midnight. Random years are there any time.</p>
+        <p>{fiveMaps ? "A new day of five maps comes at midnight." : "A new daily map comes at midnight."} Random years are there any time.</p>
         {olderEras ? (
           <p>
             For older maps, tap Change era: each era has its own daily. Years before AD 1 are BC: type 200 BC, or use the

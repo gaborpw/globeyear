@@ -17,6 +17,17 @@
 //   Played 30 · average 78
 //   https://<site>
 //
+// On a five-map day (docs/five-map-daily.md, section 5) Share comes after the fifth map only, and sends a row per map
+// (its squares, score and band) and the day's average, with no "off by": five of those would give too much away.
+//
+//   Globeyear Modern #12
+//   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
+//   (four more rows)
+//   Average 74/100
+//   https://<site>
+//
+// and Share stats then counts days: "Played 30 days · average 74".
+//
 // Every text names its era (Peter, 3 December 2026): "Modern" as above, an older era with its years as the page writes
 // them ("Globeyear Medieval (500–1491) #12", "Globeyear Ancient (1000 BC–AD 499), random year", "Globeyear Medieval
 // (500–1491) stats"), and the page gives an older era's own address. The modern era's years are left out: its last year
@@ -71,18 +82,41 @@ export function shareText(r: { number: number | null; distance: number; score: n
   ].join("\n");
 }
 
+/** A row of ten squares, `squares(score)` of them filled. */
+function squaresOf(score: number): string {
+  const filled = Math.min(10, Math.max(0, squares(score)));
+  return `${FILLED.repeat(filled)}${EMPTY.repeat(10 - filled)}`;
+}
+
+/**
+ * The text Share sends after a five-map day: the era's name and the day's number, a row per map in order (squares,
+ * score and its band), the day's average out of 100, and the address. `average` is the day's score (dayScore).
+ */
+export function dayShareText(d: { number: number; scores: readonly number[]; average: number; era?: Era; range?: Range }, url: string): string {
+  return [
+    `${titleOf(d.era, d.range)} #${d.number}`,
+    ...d.scores.map((score) => {
+      const band = scoreBand(score);
+      return `${squaresOf(score)} ${score}${band === "" ? "" : ` ${band}`}`;
+    }),
+    `Average ${d.average}/100`,
+    url,
+  ].join("\n");
+}
+
 /**
  * The text Share stats sends: the era's name when it is an older one, the current streak (with a fire only while there
  * is one), the best streak, the dailies played and their average (left out while nothing is played), and the address.
+ * `days` names the count as days, as it reads once dailies are five maps (a day is all five).
  */
 export function statsShareText(
-  s: { current: number; best: number; played: number; average: number | null; era?: Era; range?: Range },
+  s: { current: number; best: number; played: number; average: number | null; era?: Era; range?: Range; days?: boolean },
   url: string,
 ): string {
   return [
     `${titleOf(s.era, s.range)} stats`,
     `Streak ${s.current}${s.current > 0 ? " 🔥" : ""} (best ${s.best})`,
-    `Played ${s.played}${s.average === null ? "" : ` · average ${s.average}`}`,
+    `Played ${s.played}${s.days ? (s.played === 1 ? " day" : " days") : ""}${s.average === null ? "" : ` · average ${s.average}`}`,
     url,
   ].join("\n");
 }

@@ -9,11 +9,11 @@
 import type { PlayFile } from "../components/globe/draw";
 import type { Era } from "../game/eras";
 import type { Names } from "../components/globe/labels";
-import type { EraRange, PuzzleView, RoundResult } from "../server/rounds";
+import type { DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult } from "../server/rounds";
 import type { Spread } from "../server/spread";
 import type { Stats } from "../server/stats";
 
-export type { EraRange, PuzzleView, RoundResult, Spread, Stats };
+export type { DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult, Spread, Stats };
 
 /** `&era=<era>` for an older era, nothing for the modern one, whose addresses are as they always were. */
 const eraQuery = (era: Era) => (era === "modern" ? "" : `&era=${encodeURIComponent(era)}`);
@@ -70,6 +70,19 @@ export function getDaily(date: string, era: Era = "modern"): Promise<PuzzleView>
   return call<PuzzleView>(`/api/daily?date=${encodeURIComponent(date)}${eraQuery(era)}`);
 }
 
+/**
+ * GET /api/day: the player's day of the era's daily for their local date. On a five-map day (`maps` 5) the rounds
+ * played with their results and the next round to play; on a one-map day (before FIVE_MAP_FROM, or with it unset) the
+ * page plays the day through getDaily, as it always has.
+ */
+export async function getDay(date: string, era: Era = "modern"): Promise<DayView> {
+  const day = await call<DayView>(`/api/day?date=${encodeURIComponent(date)}${eraQuery(era)}`);
+  // the page walks the rounds, so an answer in any other shape is no answer
+  if ((day.maps !== 1 && day.maps !== 5) || !Array.isArray(day.played) || typeof day.number !== "number") throw new ApiFailure(null);
+  if (day.maps === 5 && day.next === null && day.played.length === 0) throw new ApiFailure(null);
+  return day;
+}
+
 /** POST /api/random: a new random puzzle of the era. */
 export function newRandom(era: Era = "modern"): Promise<PuzzleView> {
   return call<PuzzleView>("/api/random", post(era === "modern" ? {} : { era }));
@@ -83,9 +96,12 @@ export async function getPuzzleMap(puzzleId: string): Promise<{ map: PlayFile; n
   return { map, names: named.names };
 }
 
-/** POST /api/guess: the stored result. A second guess at the same puzzle answers the first one's result. */
-export function sendGuess(guess: { puzzleId: string; year: number; tookMs: number; localDate: string }): Promise<RoundResult> {
-  return call<RoundResult>("/api/guess", post(guess));
+/**
+ * POST /api/guess: the stored result. A second guess at the same puzzle answers the first one's result. On a round of
+ * a five-map day the answer also holds the next round (`next`, null after the fifth).
+ */
+export function sendGuess(guess: { puzzleId: string; year: number; tookMs: number; localDate: string }): Promise<GuessResult> {
+  return call<GuessResult>("/api/guess", post(guess));
 }
 
 /** GET /api/stats: this browser's player's stats in the era, counted up to the player's local date. */

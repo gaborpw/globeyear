@@ -25,6 +25,9 @@ import styles from "./Stats.module.css";
 
 export const KEPT_HERE = "Your progress is kept on this browser.";
 export const STREAK_RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
+/** The streak rule once dailies are five maps (docs/five-map-daily.md, section 5; Peter's answer A1). */
+export const FIVE_MAP_STREAK_RULE =
+  "Finish all five maps of each day's daily to keep your streak. A day you start before midnight can still be finished after it.";
 const FAILED = "Can't load your stats. Check your connection and try again.";
 
 /**
@@ -72,6 +75,8 @@ type Props = {
   /** The era whose stats these are, named over them when the data holds older eras, and its years once known. */
   era?: Era;
   range?: { min: number; max: number };
+  /** True on a five-map day: the streak rule and Share stats speak of days of five maps. */
+  fiveMaps?: boolean;
 };
 
 /** "1 game", "2 games". */
@@ -153,7 +158,7 @@ function Badges({ best, current }: { best: number; current: number }) {
   );
 }
 
-export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", range }: Props) {
+export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", range, fiveMaps = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -195,7 +200,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
     const { daily } = stats;
     const share = () =>
       statsShareText(
-        { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range },
+        { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range, days: fiveMaps },
         window.location.origin + (era === "modern" ? "" : dailyPath(era)),
       );
     body = (
@@ -208,7 +213,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
           <Tile label="Current streak" value={daily.current} />
           <Tile label="Best streak" value={daily.best} />
         </dl>
-        <p className={styles.rule}>{STREAK_RULE}</p>
+        <p className={styles.rule}>{fiveMaps ? FIVE_MAP_STREAK_RULE : STREAK_RULE}</p>
         <Badges best={daily.best} current={daily.current} />
         <h3 className={styles.heading}>Your dailies</h3>
         {/* the player's own date as the stats are drawn: the calendar's last month */}

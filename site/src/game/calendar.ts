@@ -59,10 +59,14 @@ export function monthGrid(m: Month): Array<Array<number | null>> {
   return weeks;
 }
 
-/** "3 December: 86, off by 6 years", or "...: 100, exact": a played day as a screen reader reads it. */
-export function dayLabel(date: string, score: number, distance: number): string {
+/**
+ * "3 December: 86, off by 6 years", or "...: 100, exact": a played day as a screen reader reads it. A five-map day
+ * (`maps` 5) reads its average instead: "4 December: average 74 of 5 maps".
+ */
+export function dayLabel(date: string, score: number, distance: number, maps: 1 | 5 = 1): string {
   const day = Number(date.slice(8, 10));
   const { month } = monthOf(date);
+  if (maps === 5) return `${day} ${MONTH_NAMES[month - 1]}: average ${score} of 5 maps`;
   const off = offBy(distance);
   return `${day} ${MONTH_NAMES[month - 1]}: ${score}, ${off[0].toLowerCase()}${off.slice(1)}`;
 }

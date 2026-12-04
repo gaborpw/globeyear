@@ -23,18 +23,29 @@
 // random round of the page's era, before the guess and after it (src/game/nextRound.ts). On the daily, "Play random"
 // opens the era's random page and leaves the daily as it is, unanswered until it is guessed; on a random round, "Skip
 // map" before a guess and "Play again" after one load a new random puzzle in place.
+//
+// The five-map daily (docs/five-map-daily.md; it ships dark, behind FIVE_MAP_FROM on the server). The daily asks
+// GET /api/day first. On a one-map day (the switch unset, or a day before it) it then asks GET /api/daily and plays
+// exactly as before. On a five-map day it plays the day's maps in order: the era line says "Daily #12 · Map 3 of 5",
+// each map has its reveal with "Next map (4 of 5)" as its one button, the fifth's says "See your day", and the day
+// card (DayCard.tsx) shows the five scores, their average and Share. The next map's id comes in the guess's answer,
+// and its map is fetched while the reveal is read. A reload, or a visit later that day, opens on the next unplayed
+// map, or on the day card once all five are played. Every guess of the day carries the date it was started on, so a
+// day started before midnight can still be finished after it. Random rounds stay one map at a time.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { mapOf, nextMapLabel, DAY_MAPS } from "../game/day";
 import { ERA_NAMES, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
 import { nextRoundLabel } from "../game/nextRound";
 import { rangeText, yearText } from "../game/years";
-import { ApiFailure, TOO_MANY, getDaily, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
-import type { PuzzleView, RoundResult } from "../lib/api";
+import { ApiFailure, TOO_MANY, getDaily, getDay, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
+import type { DayRound, PlayedRound, PuzzleView, RoundResult } from "../lib/api";
+import { DayCard } from "./DayCard";
 import { Eras } from "./Eras";
 import { Globe } from "./Globe";
 import type { PlayFile } from "./globe/draw";
@@ -54,8 +65,14 @@ const NO_ERA = "This era is not here yet.";
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
 
-/** A round once loaded; `day` is the local date a daily was asked for with (the countdown's), null for a random one. */
-type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null };
+/**
+ * A round once loaded; `day` is the local date a daily was asked for with (the countdown's, and on a five-map day the
+ * date every guess of the day carries), null for a random one. `mapNo` is the map's place in a five-map day, 1 to 5,
+ * and null on a one-map daily or a random round.
+ */
+type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null; mapNo: number | null };
+/** A five-map day as far as this player has played it: the maps guessed, with results, and the next one, if any. */
+type FiveDay = { played: PlayedRound[]; next: DayRound | null };
 /** "busy": the API refused the puzzle as too many requests (too_many), and the page says so in the API's words. */
 type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "busy" | "failed";
 
@@ -64,6 +81,16 @@ const retiredOrNot = (e: unknown): Status => {
   const code = codeOf(e);
   return code === "puzzle_retired" ? "retired" : code === "not_found" ? "absent" : code === "too_many" ? "busy" : "failed";
 };
+
+/** A round of a five-map day as the round plays it: the day's own fields, the round's id and view, its result if any. */
+function puzzleOf(day: Pick<PuzzleView, "era" | "number" | "range" | "eras">, r: DayRound, result: RoundResult | null): PuzzleView {
+  return { puzzleId: r.puzzleId, kind: "daily", era: day.era, number: day.number, range: day.range, eras: day.eras, view: r.view, result };
+}
+
+/** A guess's answer without the next round, as the reveal and the day's played rounds keep it. */
+function resultOnly({ guess, distance, score, span, clues }: RoundResult): RoundResult {
+  return { guess, distance, score, span, clues };
+}
 
 /** The year the slider starts on: the middle of the range, never year 0, which does not exist. */
 function middleOf(range: { min: number; max: number }): number {
@@ -125,6 +152,13 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const [message, setMessage] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  // the five-map day being played (null on a one-map daily and a random round), whether its day card is up in the
+  // reveal's place, and whether the next map is on its way after "Next map"
+  const [fiveDay, setFiveDay] = useState<FiveDay | null>(null);
+  const [dayShown, setDayShown] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
+  // the next map of the day and its names, asked for as soon as the guess's answer names it
+  const nextMap = useRef<{ puzzleId: string; files: Promise<{ map: PlayFile; names: Names }> } | null>(null);
   const inFlight = useRef(false);
   // the puzzle on screen, so a guess's answer that arrives after the round has moved on is dropped
   const current = useRef<string | null>(null);
@@ -151,16 +185,33 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         // the date the daily is picked by: the reveal counts down to the midnight that ends it, even when the map
         // arrives, or the guess is made, after that midnight
         const day = kind === "daily" ? localDate() : null;
-        const puzzle = day !== null ? await getDaily(day, era) : await newRandom(era);
+        // a daily asks for its day first: five maps from FIVE_MAP_FROM's day on, else one, played as it always was
+        const fives = day !== null ? await getDay(day, era) : null;
+        let puzzle: PuzzleView;
+        let five: FiveDay | null = null;
+        let mapNo: number | null = null;
+        if (fives !== null && fives.maps === DAY_MAPS) {
+          // the next unplayed map, or the last one once the day is finished (getDay never answers neither)
+          const last = fives.played.at(-1) ?? null;
+          const shown: DayRound | null = fives.next ?? last;
+          if (shown === null) throw new ApiFailure(null);
+          puzzle = puzzleOf(fives, shown, fives.next === null ? (last?.result ?? null) : null);
+          five = { played: fives.played, next: fives.next };
+          mapNo = shown.round;
+        } else puzzle = day !== null ? await getDaily(day, era) : await newRandom(era);
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
         const middle = middleOf(puzzle.range);
         startedAt.current = performance.now();
         current.current = puzzle.puzzleId;
-        setRound({ puzzle, map, names, day });
+        nextMap.current = null;
+        setRound({ puzzle, map, names, day, mapNo });
+        setFiveDay(five);
+        // a finished five-map day opens on its day card
+        setDayShown(five !== null && five.next === null);
         setResult(puzzle.result);
         setJustGuessed(false);
-        // a played daily opens on its reveal, which shows the streak
+        // a played daily opens on its reveal (or a finished day on its card), which shows the streak
         if (puzzle.kind === "daily" && puzzle.result) loadStats();
         setYear(middle);
         setText(yearText(middle, puzzle.range.min < 0));
@@ -189,6 +240,9 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     setResult(null);
     setMessage(null);
     setPicked(null);
+    setFiveDay(null);
+    setDayShown(false);
+    nextMap.current = null;
     setAttempt((n) => n + 1);
   }, []);
 
@@ -231,11 +285,26 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       const date = round.day ?? localDate();
       const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: date });
       if (current.current !== round.puzzle.puzzleId) return;
-      setResult(scored);
+      const stored = resultOnly(scored);
+      const next = scored.next ?? null;
+      if (fiveDay !== null && round.mapNo !== null) {
+        const played: PlayedRound = { round: round.mapNo, puzzleId: round.puzzle.puzzleId, view: round.puzzle.view, result: stored };
+        setFiveDay({ played: [...fiveDay.played, played], next });
+        if (next !== null) {
+          // fetched while the reveal is read, so "Next map" shows it at once; a failure is met when it is pressed
+          const files = getPuzzleMap(next.puzzleId);
+          files.catch(() => {});
+          nextMap.current = { puzzleId: next.puzzleId, files };
+        }
+      }
+      setResult(stored);
       setJustGuessed(true);
-      // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile
-      resetStats();
-      loadStats();
+      // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile. On a five-map day
+      // only the last map's guess changes them (a day counts once all five are played).
+      if (fiveDay === null || next === null) {
+        resetStats();
+        loadStats();
+      }
     } catch (e) {
       if (current.current !== round.puzzle.puzzleId) return;
       if (retiredOrNot(e) === "retired") {
@@ -253,6 +322,38 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     }
   };
 
+  /** "Next map": the day's next map in place of this one, its year to guess. */
+  const goNext = async () => {
+    const next = fiveDay?.next;
+    if (!round || !next || advancing) return;
+    setAdvancing(true);
+    try {
+      const prefetched = nextMap.current?.puzzleId === next.puzzleId ? nextMap.current.files : null;
+      // a fetch that failed while the reveal was read is tried once more now
+      const { map, names } = await (prefetched ?? getPuzzleMap(next.puzzleId)).catch(() => getPuzzleMap(next.puzzleId));
+      if (current.current !== round.puzzle.puzzleId) return;
+      nextMap.current = null;
+      const middle = middleOf(round.puzzle.range);
+      startedAt.current = performance.now();
+      current.current = next.puzzleId;
+      setRound({ puzzle: puzzleOf(round.puzzle, next, null), map, names, day: round.day, mapNo: next.round });
+      setResult(null);
+      setJustGuessed(false);
+      setPicked(null);
+      setMessage(null);
+      setYear(middle);
+      setText(yearText(middle, round.puzzle.range.min < 0));
+    } catch (e) {
+      if (current.current !== round.puzzle.puzzleId) return;
+      // "Try again" asks for the day again, which opens on this same next map
+      current.current = null;
+      setRound(null);
+      setStatus(retiredOrNot(e));
+    } finally {
+      setAdvancing(false);
+    }
+  };
+
   const onPick = useCallback((index: number | null) => setPicked(index), []);
   const closeHelp = useCallback(() => {
     markSeen();
@@ -263,6 +364,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
 
   const tapped = round && picked !== null ? round.names[picked] : null;
   const label = round ? (round.puzzle.number === null ? "Random year" : `Daily #${round.puzzle.number}`) : null;
+  // on a five-map day, the map being played (or the last one, under the day card)
+  const progress = round?.mapNo != null ? mapOf(round.mapNo) : null;
   // the era picker is offered once the data is known to hold an older era
   const eras = round?.puzzle.eras ?? [];
   const picker = eras.length > 1;
@@ -276,7 +379,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       <div className={styles.stage}>
         {status === "ready" && round ? (
           <div className={styles.globe}>
-            <Globe map={round.map} names={round.names} view={round.puzzle.view} palette={palette} onPick={onPick} />
+            {/* keyed by the puzzle, so the next map of a day starts a globe of its own */}
+            <Globe key={round.puzzle.puzzleId} map={round.map} names={round.names} view={round.puzzle.view} palette={palette} onPick={onPick} />
           </div>
         ) : null}
 
@@ -328,6 +432,11 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
                   <>
                     {ERA_NAMES[era]}
                     {eraYears ? <span className={styles.years}> ({eraYears})</span> : null} · <span className={styles.keep}>{label}</span>
+                    {progress ? <> · <span className={styles.keep} data-testid="day-progress">{progress}</span></> : null}
+                  </>
+                ) : progress ? (
+                  <>
+                    <span className={styles.keep}>{label}</span> · <span className={styles.keep} data-testid="day-progress">{progress}</span>
                   </>
                 ) : label}
               </p>
@@ -392,7 +501,18 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         {status === "ready" && result ? <p className={styles.after}>Turn the globe and tap a country to see its name.</p> : null}
       </div>
 
-      {status === "ready" && round && result ? (
+      {status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
+        <DayCard
+          played={fiveDay.played}
+          era={era}
+          range={round.puzzle.range}
+          number={round.puzzle.number}
+          day={round.day}
+          streak={stats ? stats.daily.current : null}
+          onRandom={playRandom}
+          justFinished={justGuessed}
+        />
+      ) : status === "ready" && round && result ? (
         <Reveal
           result={result}
           era={era}
@@ -404,11 +524,18 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           streak={stats ? stats.daily.current : null}
           onRandom={playRandom}
           focus={justGuessed}
+          step={
+            fiveDay !== null && round.mapNo !== null
+              ? fiveDay.next !== null
+                ? { label: nextMapLabel(round.mapNo), onClick: () => void goNext(), busy: advancing }
+                : { label: "See your day", onClick: () => setDayShown(true), busy: false }
+              : null
+          }
         />
       ) : null}
 
-      <HowToPlay open={!seen || helpAsked} onClose={closeHelp} olderEras={picker} />
-      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} range={round?.puzzle.range} />
+      <HowToPlay open={!seen || helpAsked} onClose={closeHelp} olderEras={picker} fiveMaps={fiveDay !== null} />
+      <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} range={round?.puzzle.range} fiveMaps={fiveDay !== null} />
       {picker ? <Eras open={erasOpen} onClose={closeEras} eras={eras} era={era} kind={kind} /> : null}
     </main>
   );
