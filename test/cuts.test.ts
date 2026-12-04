@@ -268,6 +268,14 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       "A1:BLR:BY-MI~maladzyechna-nyasvizh": [11400, 12600], // Polish under the Treaty of Riga
       "A1:BLR:BY-VI~braslaw-hlybokaye": [10000, 11000], // Polish under the Treaty of Riga
       "A1:LTU:LT-VL~vilnius": [6250, 6900], // Polish-held, 1920 to 1939
+      // 5c: the Finnish lines, North Schleswig, Bukovina and the Sanjak.
+      "A1:RUS:RU-LEN~karelian-isthmus": [12300, 13700], // Finnish to 1940, north of the Tartu line (the old frontier)
+      "A1:RUS:RU-KR~ladoga-karelia": [20500, 22800], // Finnish to 1940: Ladoga Karelia
+      "A1:RUS:RU-MUR~petsamo": [10000, 11100], // Finnish 1920 to 1944, west of the Tartu line
+      "A1:RUS:RU-MUR~salla": [5100, 5700], // Finnish to 1940: eastern Salla (Kuolajarvi)
+      "A1:DNK:DK-83~north-schleswig": [3700, 4150], // Prussian and German 1864 to 1920, south of the Konge-Aa line
+      "A1:ROU:RO-SV~bukovina": [5600, 6200], // Austrian until 1918
+      "A1:SRB:RS-16~sanjak": [2800, 3150], // Ottoman until 1912, beyond the old Serbian frontier
     };
     for (const [id, [lo, hi]] of Object.entries(expected)) {
       expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
@@ -316,6 +324,28 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       ["Trakai", [24.934, 54.638], "A1:LTU:LT-VL~vilnius"],
       ["Ukmerge", [24.750, 55.250], "A1:LTU:LT-VL"],
       ["Sirvintos", [24.954, 55.044], "A1:LTU:LT-VL"],
+      ["Vyborg", [28.753, 60.708], "A1:RUS:RU-LEN~karelian-isthmus"], // ceded by Finland in 1940 (FRUS 1940 vol. I p. 315)
+      ["Priozersk", [30.139, 61.040], "A1:RUS:RU-LEN~karelian-isthmus"], // Kexholm, the same
+      ["Toksovo", [30.517, 60.153], "A1:RUS:RU-LEN"],
+      ["Sortavala", [30.710, 61.712], "A1:RUS:RU-KR~ladoga-karelia"], // the same
+      ["Suoyarvi", [32.373, 62.088], "A1:RUS:RU-KR~ladoga-karelia"], // the same
+      ["Reboly", [30.809, 63.830], "A1:RUS:RU-KR"], // Repola, left to Russia by the Treaty of Tartu (Art. 10)
+      ["Olonets", [32.973, 60.981], "A1:RUS:RU-KR"],
+      ["Pechenga", [31.170, 69.526], "A1:RUS:RU-MUR~petsamo"], // Petsamo, Finnish 1920 to 1944
+      ["Nikel", [30.222, 69.413], "A1:RUS:RU-MUR~petsamo"],
+      ["Murmansk", [33.099, 68.968], "A1:RUS:RU-MUR"],
+      ["Alakurtti", [30.349, 66.967], "A1:RUS:RU-MUR~salla"], // in Kuolajarvi, ceded in 1940
+      ["Kandalaksha", [32.413, 67.151], "A1:RUS:RU-MUR"],
+      ["Haderslev", [9.488, 55.249], "A1:DNK:DK-83~north-schleswig"], // German 1864 to 1920
+      ["Tonder", [8.867, 54.933], "A1:DNK:DK-83~north-schleswig"],
+      ["Kolding", [9.472, 55.490], "A1:DNK:DK-83"],
+      ["Ribe", [8.770, 55.331], "A1:DNK:DK-83"], // Danish: the 1864 line runs south of the parish of Ribe
+      ["Suceava", [26.250, 47.633], "A1:ROU:RO-SV~bukovina"], // Austrian Suczawa
+      ["Radauti", [25.917, 47.850], "A1:ROU:RO-SV~bukovina"],
+      ["Falticeni", [26.300, 47.450], "A1:ROU:RO-SV"], // Moldavian, Romanian throughout
+      ["Priboj", [19.525, 43.583], "A1:SRB:RS-16~sanjak"], // an Austro-Hungarian garrison in the Sanjak from 1879
+      ["Prijepolje", [19.649, 43.390], "A1:SRB:RS-16~sanjak"], // the same
+      ["Uzice", [19.849, 43.859], "A1:SRB:RS-16"],
     ];
     // Even-odd ray casting on the plane, which does not depend on the rings' winding (d3's geoContains does).
     const inside = (g: Geometry, [x, y]: [number, number]): boolean => {
