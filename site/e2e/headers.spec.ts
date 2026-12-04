@@ -239,8 +239,9 @@ test.describe("the fixed pages", () => {
       "https://github.com/Seshat-Global-History-Databank/cliopatria",
     );
     await expect(main).not.toContainText("historical-basemaps");
-    await expect(main).toContainText("GPL-3.0");
-    await expect(main).toContainText("The border data and the code that builds it will be published under GPL-3.0.");
+    // Peter, 4 December 2026: the repository stays private, so the page promises no publication
+    await expect(main).not.toContainText("GPL");
+    await expect(main).toContainText("The border data and the code that builds it are not published, so that every puzzle's answer stays secret.");
     for (const rule of ["front lines", "occupations", "takes no position", "lighter tint", "own colour", "too small"]) await expect(main).toContainText(rule);
     // no link to the repository: it is private until Peter makes it public
     expect(await main.locator('a[href*="gaborpw"], a[href*="globeyear"]').count()).toBe(0);

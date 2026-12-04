@@ -50,7 +50,7 @@ export default function Credits() {
           domain).
         </li>
       </ul>
-      <p>The border data and the code that builds it will be published under GPL-3.0.</p>
+      <p>The border data and the code that builds it are not published, so that every puzzle&apos;s answer stays secret.</p>
 
       <h2>How the borders are drawn</h2>
       <ul>
