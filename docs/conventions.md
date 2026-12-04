@@ -29,6 +29,7 @@ The map for a year is the world on 31 December of that year. Nothing between two
 - Never cite Wikipedia, Wikidata or Wikimedia (the loader refuses them). You may read them to find a primary page.
 - The `source` is the exact page that shows the date, not a home page.
 - CShapes may not be downloaded, opened or copied.
+- Omniatlas (`omniatlas.com`) is reference only (Peter, 3 December 2026). You may look at its maps to check a date or find where to look for a primary page. Copy no border, shape or outline from it (traced or otherwise), and never cite it as a `source`. Its own page says its maps may be shared if Omniatlas is notified and credited, names no licence, says nothing about derivative or commercial use, and offers no border data, which does not allow republishing its borders in this repository or in the maps the site serves.
 - If two sources give different dates, use the more primary one and put the other date and its source in `note`.
 
 ## The floor (things that already existed)
@@ -120,7 +121,7 @@ The game takes no position on disputed territory. It follows its source, and the
 
 Run `npm run check` after every change. The real-data tests need the sources (`npm run fetch`). Without them they are skipped on your computer, and in CI they fail instead of skipping.
 
-- **The loader** (`loadPeriods`, run by every test and build that reads the table). It refuses a wrong column count, a date that is not a real `YYYY-MM-DD` day, an end before its start, a polity or ruler that is not a lowercase slug, a malformed or repeated atom id, a `source` that is not an https page or is on Wikipedia, Wikidata or Wikimedia, a `source_kind` other than `primary`, `official` or `secondary`, and a `ruler` that is no row's polity. Each message starts `line N:`.
+- **The loader** (`loadPeriods`, run by every test and build that reads the table). It refuses a wrong column count, a date that is not a real `YYYY-MM-DD` day, an end before its start, a polity or ruler that is not a lowercase slug, a malformed or repeated atom id, a `source` that is not an https page or is on Wikipedia, Wikidata, Wikimedia or Omniatlas, a `source_kind` other than `primary`, `official` or `secondary`, and a `ruler` that is no row's polity. Each message starts `line N:`.
 - **The coverage gate** (`test/coverage.test.ts`, and the same check per region in the fact tests). On every 31 December from 1945 to the last full year, every atom except the unclaimed ones must have exactly one holder. A failure prints one line per problem, `year atom kind polities`, for the first 20, then `... and N more`:
   - `1962 A0:XYZ unclaimed` means nobody held the atom that year. Look for a gap between two rows, or a row that ends too early.
   - `1962 A0:XYZ claimed-twice a,b` means two polities held it. Look for two rows that overlap.
