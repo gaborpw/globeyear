@@ -132,6 +132,11 @@
   pointer-events: auto;
 }
 
+.pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* A phone: the row holds two buttons and the round's line, so the buttons are a little tighter and the line a little
    smaller, and the line keeps to the row's 44 px in three short lines at most. */
 @media (max-width: 419px) {
@@ -238,13 +243,17 @@
    itself. On a tall screen it keeps clear of the zoom buttons at the right (--zoom-top is level with it), so it is
    centred in the room left of them. */
 .tapped {
+  --tapped-left: max(12px, env(safe-area-inset-left));
+  --tapped-right: calc(max(10px, env(safe-area-inset-right)) + 56px);
   position: absolute;
   z-index: 2;
   top: calc(max(6px, env(safe-area-inset-top)) + 100px);
-  left: max(12px, env(safe-area-inset-left));
-  right: calc(max(10px, env(safe-area-inset-right)) + 56px);
+  left: var(--tapped-left);
+  right: var(--tapped-right);
   width: fit-content;
-  max-width: none;
+  /* fit-content cannot shrink a line that may not wrap, so a long name is held to the room between the insets
+     (padding and border included: box-sizing is border-box) and cut short with an ellipsis */
+  max-width: calc(100% - var(--tapped-left) - var(--tapped-right));
   margin: 0 auto;
   padding: 6px 12px;
   overflow: hidden;
@@ -260,7 +269,7 @@
 
 @media (min-aspect-ratio: 5/4) {
   .tapped {
-    right: max(10px, env(safe-area-inset-right));
+    --tapped-right: max(10px, env(safe-area-inset-right));
   }
 }
 

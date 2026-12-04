@@ -126,6 +126,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const inFlight = useRef(false);
+  // the puzzle on screen, so a guess's answer that arrives after the round has moved on is dropped
+  const current = useRef<string | null>(null);
   const startedAt = useRef(0);
 
   useKeyboardFit();
@@ -154,6 +156,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         if (cancelled) return;
         const middle = middleOf(puzzle.range);
         startedAt.current = performance.now();
+        current.current = puzzle.puzzleId;
         setRound({ puzzle, map, names, day });
         setResult(puzzle.result);
         setJustGuessed(false);
@@ -180,6 +183,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
 
   /** Starts the round again from nothing: "Try again", or the next random round. */
   const reload = useCallback(() => {
+    current.current = null;
     setStatus("loading");
     setRound(null);
     setResult(null);
@@ -226,12 +230,14 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       // midnight and guessed after it still sends the date it was asked for. A random round sends today's.
       const date = round.day ?? localDate();
       const scored = await sendGuess({ puzzleId: round.puzzle.puzzleId, year: parsed.year, tookMs, localDate: date });
+      if (current.current !== round.puzzle.puzzleId) return;
       setResult(scored);
       setJustGuessed(true);
       // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile
       resetStats();
       loadStats();
     } catch (e) {
+      if (current.current !== round.puzzle.puzzleId) return;
       if (retiredOrNot(e) === "retired") {
         setRound(null);
         setStatus("retired");
@@ -309,7 +315,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               </button>
             ) : null}
             {status === "ready" && round ? (
-              <button type="button" className={styles.pill} onClick={playRandom}>
+              // waits while a guess is being sent, so its answer is never shown on the next puzzle
+              <button type="button" className={styles.pill} disabled={sending} onClick={playRandom}>
                 {nextRoundLabel(kind, result !== null)}
               </button>
             ) : null}
