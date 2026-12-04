@@ -1,6 +1,6 @@
 # Optional sign-in: design
 
-Status: **design, not built.** Nothing here is built until Peter approves it. Written 3 December 2026 (US time) from
+Status: **approved by Peter on 4 December 2026** ("Approve, build in order"); being built in the order of section 12. Written 3 December 2026 (US time) from
 Peter's pick of 4 December (UTC): "Optional sign-in (Recommended)".
 
 ## 1. What it is, and what it is not
@@ -281,9 +281,9 @@ PKCE verifier, then the token's signature, issuer, audience, expiry and `nonce`.
   result and random puzzle (existing cascades). For Apple, the server calls Apple's revoke endpoint first.
 - **Keeps:** daily puzzles, which belong to no one, and other players' results. The spread counts drop by the
   deleted results.
-- **A fix first:** today, deleting a player cascades to *other* players' results on that player's random puzzles
-  (`docs/security-audit-gaps.md`). Before any delete path exists, that changes (proposal: the random puzzle's owner
-  becomes empty on delete, so others' results stay).
+- **Fixed first:** deleting a player used to cascade to *other* players' results on that player's random puzzles
+  (`docs/security-audit-gaps.md`). Migration 0003 (build step 1) empties the random puzzle's owner instead, so
+  others' results stay.
 - **Afterwards:** the device becomes a new anonymous player. A confirmation email is sent to the address (the last
   thing that uses it). Copies in Railway backups and Resend logs end when those expire (section 4); the privacy page
   says so.

@@ -49,8 +49,8 @@ From the report's list of 54; the rest are in `collected/<hunter>.hardening.json
 - `fromThisSite` does not compare the scheme (`http://<site host>` passes).
 - No `Cross-Origin-Resource-Policy` or `Cross-Origin-Opener-Policy` header.
 - `src/server/db/client.ts`: no `onnotice`, so Postgres notices are logged raw.
-- Deleting a player cascades to other players' results on that player's random puzzles. Decide before any delete
-  path exists.
+- Deleting a player cascaded to other players' results on that player's random puzzles. Done: migration 0003
+  sets a deleted player's random puzzles to no owner instead (sign-in build step 1).
 - A catalogue entry with `firstYear == lastYear` makes every guess a 500.
 - A data release that drops a map leaves already-scheduled days with no daily.
 - The test-database guard (`test/db/target.ts`) returns the raw address it checked, so a crafted address with a tab

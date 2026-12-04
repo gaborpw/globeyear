@@ -11,6 +11,9 @@
 // `era` defaults to modern, an older era's schedule is a table of its own (era_daily), and its daily puzzle names its
 // day in `era_day`, never in daily_number, so the modern daily's index and the previous version's queries see only
 // modern dailies. The one change to an existing rule: puzzle_daily_shape_check now also takes an older era's daily.
+//
+// Deleting a player (migration 0003) deletes their results and leaves their random puzzles in place with no owner
+// (player_id set to null), so another player's result on one of them is never deleted with it.
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -70,7 +73,8 @@ export const eraDaily = pgTable(
 /**
  * A round, under the random id the browser asks for. A daily puzzle is shared by everyone: it names its day in the
  * schedule and belongs to no player, so deleting a player never takes it, or anyone else's result, with them. A random
- * puzzle belongs to the player it was made for and names no day. `era` is the era it is from: a modern daily names its
+ * puzzle belongs to the player it was made for and names no day; once that player is deleted it has no owner and stays,
+ * with anyone else's result on it. `era` is the era it is from: a modern daily names its
  * day in daily_number (the daily table), an older era's in era_day (that era's rows of era_daily).
  */
 export const puzzle = pgTable(
@@ -83,7 +87,8 @@ export const puzzle = pgTable(
     viewLon: real("view_lon").notNull(),
     viewLat: real("view_lat").notNull(),
     dailyNumber: integer("daily_number").references(() => daily.number),
-    playerId: uuid("player_id").references(() => player.id, { onDelete: "cascade" }),
+    // set null, not cascade: deleting a player must never take another player's result on their random puzzle
+    playerId: uuid("player_id").references(() => player.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern"] }).notNull().default("modern"),
     eraDay: integer("era_day"),
@@ -98,7 +103,8 @@ export const puzzle = pgTable(
       "puzzle_daily_shape_check",
       sql`${t.kind} <> 'daily' or (${t.playerId} is null and ((${t.era} = 'modern' and ${t.dailyNumber} is not null and ${t.eraDay} is null) or (${t.era} <> 'modern' and ${t.dailyNumber} is null and ${t.eraDay} is not null)))`,
     ),
-    check("puzzle_random_shape_check", sql`${t.kind} <> 'random' or (${t.dailyNumber} is null and ${t.playerId} is not null)`),
+    // A random puzzle's owner is empty only once its player is deleted (player_id above); the site always gives one.
+    check("puzzle_random_shape_check", sql`${t.kind} <> 'random' or ${t.dailyNumber} is null`),
     check("puzzle_era_day_check", sql`${t.eraDay} is null or ${t.kind} = 'daily'`),
     foreignKey({ name: "puzzle_era_day_fk", columns: [t.era, t.eraDay], foreignColumns: [eraDaily.era, eraDaily.number] }),
     // One daily puzzle per era and day; this index also finds it by its day. A row with no era_day is never a duplicate.
@@ -106,7 +112,7 @@ export const puzzle = pgTable(
     mapIdCheck("puzzle_map_id_check", t.mapId),
     // One modern daily puzzle per day (an older era's daily has no daily_number); this index also finds it by its day.
     uniqueIndex("puzzle_daily_number_unique").on(t.dailyNumber).where(sql`${t.kind} = 'daily'`),
-    // Finds a player's random puzzles when the player is deleted, instead of reading the whole table.
+    // Finds a player's random puzzles when the player is deleted (to empty their owner), instead of reading the whole table.
     index("puzzle_player_id_idx").on(t.playerId),
   ],
 );
