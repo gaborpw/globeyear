@@ -4,6 +4,7 @@
 # Two jobs, so that the code that installs and runs dependencies never holds a write token:
 #   build    can only read the repository. It checks the tag, installs without running install scripts, tests, builds, packs, and uploads the archive and the notes as a workflow artifact.
 #   release  can write to the repository (contents: write) but checks nothing out and runs no npm: it downloads that artifact and publishes it with gh.
+# Before building, every published release must be recorded in data/released-ids.json, so the build aliases the map ids the live site may hold (src/aliases.ts).
 # The tag reaches the shell only through the TAG variable. It must look like v1.2.3, and the tagged commit must be on main; scripts/pack.ts refuses anything but vN.N.N too.
 # Every action is pinned to a full commit, with its version in the comment after it.
 # Cost: about 25 Actions minutes per release. The checks took 13 minutes 43 seconds on CI for PR 14 (3 December 2026; the older eras' real-data test builds them once),
@@ -38,6 +39,26 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The live site stores map ids, so the build aliases every id of a published release that it no longer draws (src/aliases.ts).
+      # It knows them from data/released-ids.json only, so a published release missing from that file stops the release here:
+      # record it with node scripts/record-release.ts (README, "Releases"), merge that, and tag again. Only this step gets the token,
+      # read-only (contents: read), and it runs before anything is installed.
+      - name: Check every published release is recorded
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          recorded="$(jq -r '.releases[]' data/released-ids.json)"
+          published="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName -q '.[].tagName')"
+          missing=""
+          for t in $published; do
+            if [[ "$t" != "$TAG" ]] && ! grep -qxF "$t" <<< "$recorded"; then missing="$missing $t"; fi
+          done
+          if [[ -n "$missing" ]]; then
+            echo "published releases missing from data/released-ids.json:$missing"
+            exit 1
+          fi
       - name: Check the tagged commit is on main
         shell: bash
         run: |

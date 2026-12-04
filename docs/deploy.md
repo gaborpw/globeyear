@@ -178,15 +178,24 @@ request id, never the error's message.
 ## Pinning a new data release
 
 1. A new tag is pushed at the root and the release workflow publishes `globeyear-data-<tag>.tgz` with two checksums
-   in its notes (root `README.md`, "Releases").
+   in its notes (root `README.md`, "Releases"). The workflow refuses to build unless every release published before
+   it, the one the site runs among them, is recorded in `data/released-ids.json`, so the new index aliases every map
+   id it renamed.
 2. On the `site` service, set `DATA_RELEASE` to the new tag and `DATA_SHA256` to the `SHA-256:` line of its notes
    (not `TAR-SHA-256:`).
 3. Deploy the staged change. The build downloads the archive, refuses it unless the checksum matches, and builds
    with it.
 4. Check `/api/health` answers 200, then play a random round.
 
-A puzzle already stored whose map is gone from the new release says "This puzzle was retired." and offers a random
-year (Review Focus 4 of the plan), so changing the release never breaks a stored round.
+A day or puzzle stored under a map id the new release renamed (its holders changed, as PR 31 renamed the maps of 1945
+to 1954) keeps its map: the release's index aliases the old id at its years to the new one, and the site reads stored
+ids through them (`src/server/catalogue.ts`, `spanFor`). The database is not changed. Reading the aliases at run time
+rather than rewriting the stored ids in the pre-deploy command keeps the deploy without downtime: while the new
+version starts, the old one is still serving from the old release and still writing the old ids, which a rewrite
+before the start would break for it and miss afterwards; and a rollback finds the ids it wrote unchanged.
+
+A puzzle already stored whose years the new release no longer covers says "This puzzle was retired." and offers a
+random year (Review Focus 4 of the plan), so changing the release never breaks a stored round.
 
 ## First deploy checklist
 
