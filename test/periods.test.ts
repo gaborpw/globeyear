@@ -34,6 +34,7 @@ test.each([
   ["mobile wikipedia", 'x,X,1950-01-01,,,A0:AAA,https://de.m.wikipedia.org/wiki/X,official,', /line 2: source/],
   ["wikidata", 'x,X,1950-01-01,,,A0:AAA,https://www.wikidata.org/wiki/Q1,official,', /line 2: source/],
   ["wikimedia", 'x,X,1950-01-01,,,A0:AAA,https://commons.wikimedia.org/x,official,', /line 2: source/],
+  ["omniatlas", 'x,X,1950-01-01,,,A0:AAA,https://omniatlas.com/maps/europe/19450508/,official,', /line 2: source/],
   ["http source", 'x,X,1950-01-01,,,A0:AAA,http://a.org,official,', /line 2: source/],
   ["bad slug", 'X_Y,X,1950-01-01,,,A0:AAA,https://a.org,official,', /line 2: polity/],
   ["bad atom id", 'x,X,1950-01-01,,,A0:aaaa,https://a.org,official,', /line 2: atoms/],

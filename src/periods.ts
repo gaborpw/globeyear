@@ -107,9 +107,10 @@ export function isRealDate(s: string): boolean {
   return d.toISOString().slice(0, 10) === s;
 }
 
-const BANNED_HOSTS = ["wikipedia.org", "wikidata.org", "wikimedia.org"];
+// Omniatlas is reference only (docs/conventions.md, Peter 3 December 2026): it may be read, never cited.
+const BANNED_HOSTS = ["wikipedia.org", "wikidata.org", "wikimedia.org", "omniatlas.com"];
 
-/** True for an https page that may be cited: not Wikipedia, Wikidata or Wikimedia. */
+/** True for an https page that may be cited: not Wikipedia, Wikidata, Wikimedia or Omniatlas. */
 export function isCitableUrl(s: string): boolean {
   // Strict shape first: new URL() alone would accept "https:foo" and strings with spaces.
   if (!/^https:\/\/[^\s]+$/.test(s)) return false;
@@ -135,7 +136,7 @@ const rowSchema = z
       .array(z.string().refine(isAtomId, "malformed atom id"))
       .min(1, "none listed")
       .refine((a) => new Set(a).size === a.length, "duplicate atom id"),
-    source: z.string().refine(isCitableUrl, "must be an https URL, not Wikipedia, Wikidata or Wikimedia"),
+    source: z.string().refine(isCitableUrl, "must be an https URL, not Wikipedia, Wikidata, Wikimedia or Omniatlas"),
     source_kind: z.enum(["primary", "official", "secondary"], "must be primary, official or secondary"),
     note: z.string(),
   })
