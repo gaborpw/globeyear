@@ -134,7 +134,10 @@ is kept on this browser: the player is the cookie's. What the number box takes i
 midnight (`src/game/countdown.ts`), says what keeps the streak, names a streak milestone just reached, and shows
 today's spread (`RevealDaily.tsx`), the average and bars folded behind "Show how everyone did" so the panel keeps its
 height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
-device's share sheet where there is one, and copies them where there is not or it fails (`src/lib/share.ts`).
+device's share sheet where there is one, the site's address as the sheet's own url and the lines before it as the text
+(`forShareSheet`; on an iPhone or iPad the whole text alone, since the sheet's Copy there keeps only the text:
+`shareDataFor`), and copies the whole text, address and all, where there is not or it fails (`src/lib/share.ts`). A
+result's squares are green for filled and white for empty: `🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯`.
 
 ## The older eras
 
