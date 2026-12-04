@@ -13,7 +13,7 @@ import { distance as distanceOf, score as scoreOf } from "../../src/game/score";
 import { distinctIds, loadCatalogue, spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
-import { daily, player, puzzle, result } from "../../src/server/db/schema";
+import { daily, dayRound, player, puzzle, result } from "../../src/server/db/schema";
 import { ApiError } from "../../src/server/errors";
 import { getDaily, getMap, getNames, guess, newRandom, parseGuess } from "../../src/server/rounds";
 import type { PuzzleView, RoundDeps, RoundResult } from "../../src/server/rounds";
@@ -582,6 +582,26 @@ describe("guess", () => {
       }
       expect(await results(db)).toHaveLength(0);
       expect(await codeOf(() => guess(me, view.puzzleId, 1950, 86_400_000, "2027-01-10", deps(db)))).toBe("no error");
+    });
+  });
+
+  test("a round of a five-map day is not_found to this version's routes, storing nothing", async () => {
+    // Migration 0004 holds them, and the five-map routes play them; here one must never pass for a random round.
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      await db.insert(dayRound).values({ era: "modern", number: 10, roundNo: 1, mapId: M1, year: 1947, viewLon: 0, viewLat: 0 });
+      const [{ id }] = await db
+        .insert(puzzle)
+        .values({ kind: "day_round", mapId: M1, year: 1947, viewLon: 0, viewLat: 0, roundDay: 10, roundNo: 1 })
+        .returning({ id: puzzle.id });
+      expect(await codeOf(() => getMap(id, deps(db)))).toBe("not_found");
+      expect(await codeOf(() => getNames(id, deps(db)))).toBe("not_found");
+      expect(await codeOf(() => guess(me, id, 1947, 0, "2027-01-10", deps(db)))).toBe("not_found");
+      expect(await results(db)).toHaveLength(0);
+      // nor is it the day's daily
+      const day = await getDaily(me, "2027-01-10", deps(db));
+      expect(day.kind).toBe("daily");
+      expect(day.puzzleId).not.toBe(id);
     });
   });
 

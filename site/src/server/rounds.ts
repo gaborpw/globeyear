@@ -90,7 +90,12 @@ export const PUZZLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 /** The longest a round may take, in milliseconds: one day, as the result table allows. */
 export const MAX_TOOK_MS = 86_400_000;
 
-type PuzzleRow = typeof puzzle.$inferSelect;
+/**
+ * A puzzle this version plays: a daily or a random one. A round of a five-map day (kind day_round, migration 0004) is
+ * played only once the five-map routes are in; until then this code finds none, never mistaking one for a random round.
+ */
+type PuzzleRow = typeof puzzle.$inferSelect & { kind: "daily" | "random" };
+const playable = (row: typeof puzzle.$inferSelect | undefined): row is PuzzleRow => row !== undefined && row.kind !== "day_round";
 type ResultRow = typeof result.$inferSelect;
 
 const catalogueOf = (deps: RoundDeps): Catalogue => deps.catalogue ?? loadCatalogue(deps.dataDir);
@@ -169,7 +174,7 @@ function resultOf(row: ResultRow, entry: MapEntry): RoundResult {
 async function findPuzzle(puzzleId: string, deps: RoundDeps): Promise<PuzzleRow> {
   if (!PUZZLE_ID.test(puzzleId)) throw new ApiError("not_found");
   const [row] = await databaseOf(deps).select().from(puzzle).where(eq(puzzle.id, puzzleId)).limit(1);
-  if (!row) throw new ApiError("not_found");
+  if (!playable(row)) throw new ApiError("not_found");
   return row;
 }
 
@@ -250,6 +255,8 @@ export async function getDaily(playerId: string, localDate: string, deps: RoundD
     [row] = await database.select().from(puzzle).where(isDay).limit(1);
     if (!row) throw new Error("the daily puzzle was not stored");
   }
+  // the query asks for kind daily, so this only tells the types so
+  if (!playable(row)) throw new Error("the daily puzzle's query found another kind");
 
   const entry = await liveEntry(row, deps);
   const stored = await storedResult(playerId, row.id, deps);
@@ -277,7 +284,8 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era
     .insert(puzzle)
     .values({ kind: "random", era, mapId, year, viewLon: view.lon, viewLat: view.lat, playerId })
     .returning();
-  return viewOf(row, deps, null);
+  // the row just inserted, as a random one
+  return viewOf({ ...row, kind: "random" }, deps, null);
 }
 
 /** The puzzle's play file, exactly as built. Anyone holding the id may have it; no player is needed. */
