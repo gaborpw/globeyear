@@ -6,9 +6,9 @@ import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { archiveName, pack } from "../src/pack.ts";
+import { archiveName, pack, unpack } from "../src/pack.ts";
 
 const run = promisify(execFile);
 let root = "";
@@ -213,5 +213,27 @@ describe("pack", () => {
   it("refuses a non-ASCII file name", async () => {
     const { dist, licence, dir } = await fake({ ...FILES, "maps/caf\u00e9.json": "{}" });
     await expect(pack(dist, licence, join(dir, "x.tgz"))).rejects.toThrow(/path not storable/);
+  });
+});
+
+describe("unpack", () => {
+  it("reads back every file pack wrote, by path", async () => {
+    const { dist, licence, dir } = await fake({ ...FILES, ...ERAS });
+    const out = join(dir, "x.tgz");
+    const { entries } = await pack(dist, licence, out);
+    const files = unpack(await readFile(out));
+    expect([...files.keys()]).toEqual(entries);
+    expect(files.get("eras/medieval/index.json")!.toString("utf8")).toBe(ERAS["eras/medieval/index.json"]);
+    expect(files.get("LICENSE")!.toString("utf8")).toBe("licence text\n");
+  });
+
+  it("refuses what is not a gzip'd tar, and a damaged header", async () => {
+    expect(() => unpack(Buffer.from("not an archive"))).toThrow(/archive/);
+    const { dist, licence, dir } = await fake();
+    const out = join(dir, "x.tgz");
+    await pack(dist, licence, out);
+    const tar = gunzipSync(await readFile(out));
+    tar[0] ^= 1; // the first header's name, which its checksum no longer matches
+    expect(() => unpack(gzipSync(tar))).toThrow(/damaged/);
   });
 });

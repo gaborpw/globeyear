@@ -7,6 +7,9 @@
 //
 // The modern index is data/index.json; an older era's is data/eras/<era>/index.json, in the same shape, and also names
 // its source and credit, which are not kept. Years before AD 1 are negative and there is no year 0, so no year may be 0.
+// An index may carry `aliases` (data releases from the one after v0.2.0): an id of an earlier release that this one no
+// longer draws at some years, and the id it draws there now (src/aliases.ts at the repository root). A release without
+// them has none; spanFor (src/server/catalogue.ts) follows them.
 import { z } from "zod";
 
 /** A map id: "m" and twelve lower-case hex digits. Nothing else may reach a file path. */
@@ -21,7 +24,9 @@ export const CATALOGUE_ERAS = ["modern", "classical-ancient", "medieval", "early
 export type CatalogueEra = (typeof CATALOGUE_ERAS)[number];
 
 export type MapEntry = { id: string; startYear: number; endYear: number; clues: string[] };
-export type Catalogue = { era: CatalogueEra; firstYear: number; lastYear: number; maps: MapEntry[] };
+/** `id`, at the years `startYear` to `endYear` (both included), is the map `to` now: a map an earlier release called `id`. */
+export type Alias = { id: string; startYear: number; endYear: number; to: string };
+export type Catalogue = { era: CatalogueEra; firstYear: number; lastYear: number; maps: MapEntry[]; aliases?: Alias[] };
 /** One name per shape; `occupied: true` only on occupied land, whose ruler is its occupier (data releases before it carry no such mark). */
 export type Reveal = { names: Array<{ name: string | null; ruler: string | null; occupied?: true }> };
 
@@ -34,6 +39,13 @@ const entrySchema = z.object({
   clues: z.array(z.string()),
 });
 
+const aliasSchema = z.object({
+  id: z.string().regex(MAP_ID, "bad map id"),
+  startYear: year,
+  endYear: year,
+  to: z.string().regex(MAP_ID, "bad map id"),
+});
+
 const catalogueSchema = (era: CatalogueEra) =>
   z
     .object({
@@ -41,6 +53,7 @@ const catalogueSchema = (era: CatalogueEra) =>
       firstYear: year,
       lastYear: year,
       maps: z.array(entrySchema).min(1, "at least one map is needed"),
+      aliases: z.array(aliasSchema).optional(),
     })
     .superRefine((c, ctx) => {
       const noZero = (value: number, path: Array<string | number>) => {
@@ -58,6 +71,20 @@ const catalogueSchema = (era: CatalogueEra) =>
         if (m.startYear < c.firstYear || m.endYear > c.lastYear) {
           ctx.addIssue({ code: "custom", path: ["maps", i], message: "the span is not inside firstYear..lastYear" });
         }
+      });
+      // An alias leads only to a map drawn at every one of its years, only where its own id is not drawn, and one id's
+      // aliases never share a year, so a stored id and year resolve to exactly one entry.
+      const covers = (m: { startYear: number; endYear: number }, a: Alias) => m.startYear <= a.startYear && a.endYear <= m.endYear;
+      const meets = (m: { startYear: number; endYear: number }, a: Alias) => m.startYear <= a.endYear && a.startYear <= m.endYear;
+      c.aliases?.forEach((a, i) => {
+        const at = (message: string, path: Array<string | number> = []) => ctx.addIssue({ code: "custom", path: ["aliases", i, ...path], message });
+        noZero(a.startYear, ["aliases", i, "startYear"]);
+        noZero(a.endYear, ["aliases", i, "endYear"]);
+        if (a.startYear > a.endYear) at("startYear is after endYear", ["startYear"]);
+        if (a.startYear < c.firstYear || a.endYear > c.lastYear) at("the alias is not inside firstYear..lastYear");
+        if (!c.maps.some((m) => m.id === a.to && covers(m, a))) at("its map is not drawn at all its years");
+        if (c.maps.some((m) => m.id === a.id && meets(m, a))) at("the id has a span there");
+        if (c.aliases!.some((b, j) => j < i && b.id === a.id && meets(b, a))) at("overlaps another alias of the same id");
       });
     });
 

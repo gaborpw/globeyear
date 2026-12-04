@@ -52,7 +52,8 @@ From the report's list of 54; the rest are in `collected/<hunter>.hardening.json
 - Deleting a player cascades to other players' results on that player's random puzzles. Decide before any delete
   path exists.
 - A catalogue entry with `firstYear == lastYear` makes every guess a 500.
-- A data release that drops a map leaves already-scheduled days with no daily.
+- A data release that drops the years of a stored day leaves that day with no daily. A release that only renames a
+  map (new holders, new id) no longer does: its index aliases the old id (`src/aliases.ts`, `data/released-ids.json`).
 - The test-database guard (`test/db/target.ts`) returns the raw address it checked, so a crafted address with a tab
   can parse differently in postgres.js (found in the Claude review of PR 19; test machines only).
 - Dependabot: `esbuild` up to 0.24.2 in `site/package-lock.json` (development only, the dev server).

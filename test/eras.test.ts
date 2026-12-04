@@ -11,19 +11,21 @@ import type { Feature, FeatureCollection, MultiPolygon } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { resolve } from "../src/aliases.ts";
+import type { Alias, Span } from "../src/aliases.ts";
 import { CLIOPATRIA_CREDIT, buildEras } from "../src/compile-eras.ts";
 import type { EraSummary } from "../src/compile-eras.ts";
 import { PALETTE_SIZE } from "../src/colours.ts";
 import { MAX_PLAY_BYTES } from "../src/compile.ts";
 import { LAT_STEP, LON_STEP } from "../src/lattice.ts";
 import { CELL_KM2, GRID_H, GRID_W, rasterise } from "../src/raster.ts";
-import { cliopatriaLicence, cliopatriaSource, hasCliopatria, hasSources, realCliopatria, realCollections, realEras, realRealms, sourcesRequired } from "../src/real.ts";
+import { cliopatriaLicence, cliopatriaSource, hasCliopatria, hasSources, realCliopatria, realCollections, realEras, realRealms, realReleased, sourcesRequired } from "../src/real.ts";
 import { ERAS } from "../src/snapshots.ts";
 import type { Era } from "../src/snapshots.ts";
 import { axisParts, checkPlay, flashesAtHorizon, suspectParts, wrongPainters } from "./horizon.ts";
 
 type Reveal = { names: Array<{ name: string | null; ruler: string | null }> };
-type Index = { era: Era; firstYear: number; lastYear: number; source: unknown; credit: string; maps: Array<{ id: string; startYear: number; endYear: number; clues: string[] }> };
+type Index = { era: Era; firstYear: number; lastYear: number; source: unknown; credit: string; maps: Array<{ id: string; startYear: number; endYear: number; clues: string[] }>; aliases: Alias[] };
 
 const real = (hasCliopatria() && hasSources()) || sourcesRequired();
 const asMulti = (g: Feature["geometry"]): MultiPolygon => (g!.type === "Polygon" ? { type: "MultiPolygon", coordinates: [g.coordinates] } : (g as MultiPolygon));
@@ -39,7 +41,7 @@ describe.skipIf(!real)("the older eras built from Cliopatria", () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "globeyear-eras-"));
-    summary = await buildEras(dir, { rows: realCliopatria(), realms: realRealms(), land: realCollections().admin0, eras: realEras(), source: cliopatriaSource(), licenceText: cliopatriaLicence() });
+    summary = await buildEras(dir, { rows: realCliopatria(), realms: realRealms(), land: realCollections().admin0, eras: realEras(), source: cliopatriaSource(), licenceText: cliopatriaLicence(), released: realReleased() });
     for (const era of ERAS) {
       const ix = JSON.parse(await readFile(join(dir, "eras", era, "index.json"), "utf8")) as Index;
       index.set(era, ix);
@@ -69,7 +71,7 @@ describe.skipIf(!real)("the older eras built from Cliopatria", () => {
   test("the index names the pinned source, its licence and the credit; the spans are contiguous, skip year 0 and cover the era", () => {
     for (const era of ERAS) {
       const ix = index.get(era)!;
-      expect(Object.keys(ix).sort()).toEqual(["credit", "era", "firstYear", "lastYear", "maps", "source"]);
+      expect(Object.keys(ix).sort()).toEqual(["aliases", "credit", "era", "firstYear", "lastYear", "maps", "source"]);
       expect(ix.era).toBe(era);
       expect(ix.source).toEqual({ repository: "Seshat-Global-History-Databank/cliopatria", commit: "04b4e06bb4cce4f4834a057efbd23d4453619256", licence: "CC-BY-4.0" });
       expect(ix.credit).toBe(CLIOPATRIA_CREDIT);
@@ -85,6 +87,16 @@ describe.skipIf(!real)("the older eras built from Cliopatria", () => {
       });
       // Most maps have a clue; a map with none is one whose visible names all outlast it on both sides.
       expect(ix.maps.filter(m => m.clues.length > 0).length / ix.maps.length, era).toBeGreaterThan(0.8);
+    }
+  });
+
+  test("every day of data release v0.2.0 still finds its map as itself: no older era's map was renamed since, so no era has an alias", () => {
+    const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: Record<Era, Span[]> };
+    for (const era of ERAS) {
+      const ix = index.get(era)!;
+      expect(ix.aliases, era).toEqual([]);
+      expect(v020.eras[era].length, era).toBe({ "classical-ancient": 151, medieval: 151, "early-modern": 116 }[era]);
+      for (const s of v020.eras[era]) for (const year of [s.startYear, s.endYear]) expect(resolve(ix.maps, ix.aliases, s.id, year), `${era} ${s.id} ${year}`).toBe(s.id);
     }
   });
 

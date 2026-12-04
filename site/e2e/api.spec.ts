@@ -138,8 +138,10 @@ test.describe("the game API", () => {
     const scored: RoundResult = await guess.json();
     expect(scored.guess).toBe(1990);
     const { startYear, endYear } = scored.span;
-    // JSON.stringify leaves out a key whose value is undefined.
-    expect(yearsIn(JSON.stringify({ ...view, range: undefined }), startYear, endYear)).toEqual([]);
+    // JSON.stringify leaves out a key whose value is undefined. The era's own first and last years (its range, and the
+    // eras the picker offers) are the same for every puzzle, so they say nothing even when the answer's span reaches one.
+    const bounds = (y: number) => y !== view.range.min && y !== view.range.max;
+    expect(yearsIn(JSON.stringify({ ...view, range: undefined, eras: undefined }), startYear, endYear).filter(bounds)).toEqual([]);
     for (const answer of [daily, map, names]) expect(yearsIn(headerText(answer.headers), startYear, endYear)).toEqual([]);
 
     // The daily now opens on its reveal for this player, and is still fresh for anyone else.

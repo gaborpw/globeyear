@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 /** 2020-01-01 00:00:00 UTC, the one modification time every entry carries. */
 const MTIME = 1577836800;
@@ -130,4 +130,40 @@ export async function pack(
   await writeFile(outFile, bytes);
   const hex = (b: Buffer) => createHash("sha256").update(b).digest("hex");
   return { sha256: hex(bytes), tarSha256: hex(tar), bytes: bytes.length, entries: sorted };
+}
+
+/**
+ * Every file of an archive `pack` wrote, by path, in archive order: for reading a published release back (scripts/record-release.ts). Only what
+ * `pack` writes is read: ustar headers with a valid checksum, regular files, and the two empty blocks at the end. Anything else throws.
+ */
+export function unpack(tgz: Buffer): Map<string, Buffer> {
+  let tar: Buffer;
+  try {
+    tar = gunzipSync(tgz);
+  } catch (e) {
+    throw new Error(`not a release archive: ${(e as Error).message}`);
+  }
+  const text = (h: Buffer, at: number, length: number) => {
+    const field = h.subarray(at, at + length);
+    const end = field.indexOf(0);
+    return field.subarray(0, end === -1 ? length : end).toString("utf8");
+  };
+  const files = new Map<string, Buffer>();
+  for (let at = 0; at + 512 <= tar.length; ) {
+    const h = tar.subarray(at, at + 512);
+    if (h.every((b) => b === 0)) return files;
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : h[i];
+    const stored = text(h, 148, 8).trim();
+    const size = text(h, 124, 12).trim();
+    if (!/^[0-7]+$/.test(stored) || parseInt(stored, 8) !== sum || !/^[0-7]+$/.test(size)) throw new Error(`the archive is damaged: bad header at byte ${at}`);
+    const name = text(h, 0, 100);
+    if (h[156] !== 0x30 && h[156] !== 0) throw new Error(`the archive holds ${JSON.stringify(name)}, which is not a regular file`);
+    const start = at + 512;
+    const end = start + parseInt(size, 8);
+    if (end > tar.length) throw new Error(`the archive is damaged: ${JSON.stringify(name)} runs past its end`);
+    files.set(name, tar.subarray(start, end));
+    at = start + Math.ceil((end - start) / 512) * 512;
+  }
+  throw new Error("the archive is damaged: it has no end marker");
 }

@@ -1,5 +1,6 @@
 // Tests for the compiler: the seeded shuffle, which year a map is drawn from, a four-square world compiled end to end, and the real build's files.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,8 @@ import type { Feature, FeatureCollection } from "geojson";
 import { feature, neighbors } from "topojson-client";
 import type { Topology } from "topojson-client";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { resolve } from "../src/aliases.ts";
+import type { Alias, Span } from "../src/aliases.ts";
 import { buildAtoms } from "../src/atoms.ts";
 import type { Atom } from "../src/atoms.ts";
 import { PALETTE_SIZE, ownerOf } from "../src/colours.ts";
@@ -204,6 +207,33 @@ describe.skipIf(!hasSources())("the real build", () => {
     }
     expect(summary.spans).toBe(spans.length);
     expect(summary.maps).toBe(ids.length);
+  });
+
+  test("every day of data release v0.2.0 still finds its map: the ten maps PR 31 renamed through an alias, every other one as itself", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
+    const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: { modern: Span[] } };
+    // The occupations got their occupier as ruler (PR 31, test/spans.test.ts): each year from 1945 to 1954 is still its own span, under a new id.
+    const renamed: Record<string, string> = {
+      m215f3157fab6: "m9d794937eeec",
+      m6b014de973ac: "md29810af3d8a",
+      mf98b51964af7: "mddb0ff31f1d7",
+      m271e424183b2: "mf44c115bf658",
+      m8beb970758df: "m0b09736e01a6",
+      m8f053e4b08a9: "m92e4987ae443",
+      mbea9b43c0403: "m4ffbbb7a7f63",
+      m112a70c4902f: "mb2c2f57162bf",
+      m72ce7ff72537: "m6b5286628058",
+      mec1246e7460a: "m10833bc6d5f0",
+    };
+    const old = v020.eras.modern;
+    expect(old).toHaveLength(46);
+    expect(index.aliases).toEqual(
+      old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+    );
+    expect(index.aliases).toHaveLength(10);
+    for (const s of old) {
+      for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
+    }
   });
 
   test("each distinct map has exactly a play and a reveal file, and nothing else is written", async () => {

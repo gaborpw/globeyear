@@ -17,6 +17,9 @@
 //   a daily is the same for everyone and never changes, so without this a player could store a result on an old day
 //   (with the answer read elsewhere) or on a day that is not theirs yet. A random puzzle takes any date the server
 //   accepts.
+// - A puzzle whose map a later data release renamed (its holders changed, so its id did) is played on the map drawn at
+//   its year now: spanFor follows the release's aliases, and its files are read under the entry's id. The stored row
+//   keeps the id it was written with.
 // - A puzzle whose map entry (the span holding its year) or play file is gone after a data update is retired
 //   (`puzzle_retired`), never a server error.
 // - A refusal the request caused is an ApiError with its code; anything else thrown is a fault of the server.
@@ -171,12 +174,13 @@ async function findPuzzle(puzzleId: string, deps: RoundDeps): Promise<PuzzleRow>
 }
 
 /**
- * The catalogue entry holding the puzzle's answer, checked to be still playable: its span is in the catalogue and its
- * play file is in the data folder. Either missing means a data update took the puzzle away: puzzle_retired.
+ * The catalogue entry holding the puzzle's answer, checked to be still playable: its span is in the catalogue (under
+ * the stored id, or the id a later release renamed it to) and its play file is in the data folder. Either missing
+ * means a data update took the puzzle away: puzzle_retired. The entry's id names the files to read.
  */
 async function liveEntry(row: PuzzleRow, deps: RoundDeps): Promise<MapEntry> {
   const entry = spanFor(catalogueFor(row.era, deps), row.mapId, row.year);
-  if (!entry || !(await hasPlayFile(row.mapId, dirOf(deps), row.era))) throw new ApiError("puzzle_retired");
+  if (!entry || !(await hasPlayFile(entry.id, dirOf(deps), row.era))) throw new ApiError("puzzle_retired");
   return entry;
 }
 
@@ -279,8 +283,8 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era
 /** The puzzle's play file, exactly as built. Anyone holding the id may have it; no player is needed. */
 export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Buffer> {
   const row = await findPuzzle(puzzleId, deps);
-  await liveEntry(row, deps);
-  const bytes = await playFile(row.mapId, dirOf(deps), row.era);
+  const entry = await liveEntry(row, deps);
+  const bytes = await playFile(entry.id, dirOf(deps), row.era);
   if (bytes === null) throw new ApiError("puzzle_retired");
   return bytes;
 }
@@ -288,8 +292,8 @@ export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Bu
 /** The puzzle's names, one per shape of the play file and in its order. Same rules as getMap. */
 export async function getNames(puzzleId: string, deps: RoundDeps = {}): Promise<Reveal> {
   const row = await findPuzzle(puzzleId, deps);
-  await liveEntry(row, deps);
-  const file = await reveal(row.mapId, dirOf(deps), row.era);
+  const entry = await liveEntry(row, deps);
+  const file = await reveal(entry.id, dirOf(deps), row.era);
   if (file === null) throw new ApiError("puzzle_retired");
   // Field by field, so nothing else the reveal file may hold one day is passed on.
   return { names: file.names.map(({ name, ruler, occupied }) => (occupied ? { name, ruler, occupied } : { name, ruler })) };

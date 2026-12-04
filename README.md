@@ -66,9 +66,11 @@ Before 1945 some borders and 31 December fronts follow no Natural Earth line. Th
 
 - `dist/maps/<id>.play.json`: the shapes of that map as TopoJSON (one object, `w`), one geometry per polity, name and ruler (all the land one state held under one name and one ruler is one shape), each with only `c` (colour 0 to 7, or 8 for land nobody holds) and `d` (1 for land ruled by another state). The play file carries no names, years or ids, so a player cannot read the answer from it. Every play file is under 350,000 bytes.
 - `dist/maps/<id>.reveal.json`: `{ "names": [{ "name", "ruler" }] }`, in the same order as the play file's geometries, shown only after a guess. Names are those of the last year the map is on screen.
-- `dist/index.json`: era, first and last year, and every answer span with its map id and up to three clues.
+- `dist/index.json`: era, first and last year, every answer span with its map id and up to three clues, and `aliases` (below).
 
 A map id is a hash of who holds each atom of at least 3,000 km2. The atoms of data release `v0.1.0` are pinned in `data/fingerprint-atoms.json`: an atom cut into smaller pieces later is still read as that atom while its pieces share a holder, so the 1945 to 2025 ids never change (`test/spans.test.ts` checks them against the release, from `test/fixtures/v0.1.0-spans.json`).
+
+A map id still changes when the holders of a map's land change (PR 31 renamed the ten maps of 1945 to 1954 when the Allied occupations got their occupier as ruler), and the site stores map ids: its daily schedule and every puzzle. So each index (`dist/index.json` and each `dist/eras/<era>/index.json`) carries `aliases`: `[{ "id", "startYear", "endYear", "to" }]`, one for each run of years at which a map id of a published release is no longer drawn, naming the id drawn there now. The site reads a stored id through them (`site/src/server/catalogue.ts`, `spanFor`), so a day or puzzle stored under the old id keeps its map. The ids of the published releases are recorded in `data/released-ids.json` (see "Releases"); each is aliased straight to today's map, so a chain of renames needs no chain, and years the build no longer covers get no alias (a puzzle there is retired). The logic is in `src/aliases.ts`; `npm run build` prints how many aliases each index has.
 
 The play files' order is shuffled with a seed taken from the map id, so it tells nothing and is the same on every build. All maps are cut from one simplified copy of the land, so a border two maps share is drawn the same in both. The land is first snapped to a fixed lattice (0.036 degrees of longitude by 0.018 of latitude, so every point is exact at three decimals) and every ring made simple with mapshaper's `-clean`, then simplified, then repaired again, and the play files' arcs are the lattice's own integers (`transform` scale `[0.036, 0.018]`, translate `[-179.982, -89.991]`), so nothing is rounded after the checks. Rings must be simple because d3 clips each shape at the horizon of the globe, and a ring that retraces a line, has a spike or crosses itself can make it fill the whole visible disc in that shape's colour for a frame; a ring that only touches itself at one vertex is allowed. A source coordinate of exactly 180 or 90 (or -180 or -90) is moved to the nearest lattice point, which is the last one (or the first). The lattice starts half a cell in from -180 and -90, so no vertex can sit exactly on the equator, a pole or a meridian at 0, 90 or 180, where d3 paints the whole disc when a round view puts that vertex on the horizon; the cost is a hairline gap at the 180 meridian and a slit from Antarctica's coast to the pole. A state whose whole shape is lost at that size (under 50 km2) is left out, and the build prints it; a larger one stops the build.
 
@@ -88,6 +90,16 @@ How (`src/compile-eras.ts`): per era, every Cliopatria polity row of the era and
 ## Releases
 
 A release is made by pushing a tag like `v0.1.0`; the release workflow then fetches the sources, runs the checks and the build, and publishes `globeyear-data-<tag>.tgz` on the GitHub release, with two checksums in the notes. The archive holds `index.json` and `maps/` (the modern maps), `eras/` (the three older eras, CC BY 4.0, with Cliopatria's `LICENSE.md` and `CREDITS.md`) and `LICENSE`; the release notes carry the credit line. Nothing built from historical-basemaps (GPL-3.0) is in it: `dist/snapshots/` is left out, and the eras are built from Cliopatria and Natural Earth only. `pack` refuses an `eras/` without its licence and credit, and the release refuses a `dist/` without `eras/`. `npm run build`, then `node scripts/pack.ts <tag> [outDir]` prints the archive path, `SHA-256: <hex>` and `TAR-SHA-256: <hex>`.
+
+After every release, record its map ids, so the next build aliases any it renames (see "What the build writes"), and open a pull request with the change to `data/released-ids.json`:
+
+```sh
+cd globeyear-data
+gh release download <tag> --dir "$TMPDIR/release-<tag>"
+node scripts/record-release.ts <tag> "$TMPDIR/release-<tag>/globeyear-data-<tag>.tgz"
+```
+
+It prints the archive's `SHA-256:`, which must match the release notes, and how many new ids each era has. Recording a release twice changes nothing. The release workflow refuses to build while a published release is missing from the file.
 
 The archive's SHA-256 is what the game's site pins (with the tag) and what a downloader checks: `shasum -a 256 globeyear-data-<tag>.tgz` must match the `SHA-256:` line in the release notes.
 

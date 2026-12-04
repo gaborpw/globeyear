@@ -356,6 +356,81 @@ describe("getMap and getNames", () => {
   });
 });
 
+// A release that renames a map (as PR 31 at the repository root renamed the ten maps of 1945 to 1954, whose holders
+// changed): M1's files and spans are under NEW now, and the index aliases M1 at its years to NEW. Days and puzzles
+// stored under M1 before the release keep their map, read from NEW's files and scored on NEW's span.
+describe("a release that renamed a map", () => {
+  const NEW = "m0000000000ee";
+  /** A copy of the fixture with M1 renamed to NEW, aliased when `aliased` is true. */
+  function renamed(aliased: boolean): { dir: string; catalogue: Catalogue } {
+    const dir = fixtureCopy();
+    for (const kind of ["play", "reveal"]) {
+      writeFileSync(join(dir, "maps", `${NEW}.${kind}.json`), readFileSync(join(dir, "maps", `${M1}.${kind}.json`)));
+      rmSync(join(dir, "maps", `${M1}.${kind}.json`));
+    }
+    const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")) as Catalogue;
+    index.maps = index.maps.map((m) => (m.id === M1 ? { ...m, id: NEW } : m));
+    if (aliased) index.aliases = [{ id: M1, startYear: 1945, endYear: 1950, to: NEW }];
+    writeFileSync(join(dir, "index.json"), JSON.stringify(index));
+    return { dir, catalogue: loadCatalogue(dir) };
+  }
+
+  test("a daily scheduled and played before the release still opens, shows its map and names, and takes the guess", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      await db.insert(daily).values({ number: 10, mapId: M1, year: 1947, viewLon: 1, viewLat: 2 });
+      const before = await getDaily(me, "2027-01-10", deps(db));
+      const { dir, catalogue: next } = renamed(true);
+      const after = deps(db, { catalogue: next, dataDir: dir });
+      const view = await getDaily(me, "2027-01-10", after);
+      expect(view.puzzleId).toBe(before.puzzleId);
+      expect(await getMap(view.puzzleId, after)).toEqual(readFileSync(join(FIXTURE, "maps", `${M1}.play.json`)));
+      expect((await getNames(view.puzzleId, after)).names).toEqual((await getNames(before.puzzleId, deps(db))).names);
+      const answer = await guess(me, view.puzzleId, 1953, 0, "2027-01-10", after);
+      expect(answer).toMatchObject({ guess: 1953, distance: distanceOf(1953, { startYear: 1945, endYear: 1950 }), span: { startYear: 1945, endYear: 1950 } });
+      // the stored rows keep the id they were written with
+      const [row] = await db.select().from(puzzle).where(eq(puzzle.id, view.puzzleId));
+      expect(row.mapId).toBe(M1);
+    });
+  });
+
+  test("a day scheduled before the release whose puzzle is made after it opens on the renamed map", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      await db.insert(daily).values({ number: 10, mapId: M1, year: 1950, viewLon: 1, viewLat: 2 });
+      const { dir, catalogue: next } = renamed(true);
+      const after = deps(db, { catalogue: next, dataDir: dir });
+      const view = await getDaily(me, "2027-01-10", after);
+      expect(await codeOf(() => getMap(view.puzzleId, after))).toBe("no error");
+      expect((await guess(me, view.puzzleId, 1950, 0, "2027-01-10", after)).distance).toBe(0);
+    });
+  });
+
+  test("a random puzzle made before the release still plays", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const onM1 = await storedPuzzle(db, me, M1, 1945);
+      const { dir, catalogue: next } = renamed(true);
+      const after = deps(db, { catalogue: next, dataDir: dir });
+      expect(await getMap(onM1, after)).toEqual(readFileSync(join(dir, "maps", `${NEW}.play.json`)));
+      expect(await codeOf(() => getNames(onM1, after))).toBe("no error");
+      expect((await guess(me, onM1, 1945, 0, "2027-01-10", after)).distance).toBe(0);
+    });
+  });
+
+  test("without the alias, the same day and puzzle are retired, as before aliases existed", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      await db.insert(daily).values({ number: 10, mapId: M1, year: 1947, viewLon: 1, viewLat: 2 });
+      const onM1 = await storedPuzzle(db, me, M1, 1945);
+      const { dir, catalogue: next } = renamed(false);
+      const after = deps(db, { catalogue: next, dataDir: dir });
+      expect(await codeOf(() => getDaily(me, "2027-01-10", after))).toBe("puzzle_retired");
+      expect(await codeOf(() => getMap(onM1, after))).toBe("puzzle_retired");
+    });
+  });
+});
+
 describe("guess", () => {
   test("stores one row with the player's local date and returns the span and clues, scored as score.ts scores", async () => {
     await withDb(async (db) => {
