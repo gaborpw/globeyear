@@ -1,12 +1,21 @@
 // Sharing from the page (Task 10b): the device's share sheet where there is one, else the clipboard. Used by Share in
 // the reveal and Share stats in the Stats sheet, with the texts of src/game/share.ts.
 //
-// The Web Share API (navigator.share) opens the phone's or computer's own share sheet; the text already holds the
-// site's address, so it is sent as `text` alone. Where navigator.share is missing, or fails for any reason other than
-// an AbortError, the text goes on the clipboard instead, as Share did before. An AbortError is the player closing the
-// sheet, or a device with nowhere to share to (the Web Share spec gives both the one error), so nothing is copied by
-// itself then: the button offers Copy instead (ShareButton.tsx). The page's Permissions-Policy leaves both web-share
-// and clipboard-write to the site itself (src/server/security-headers.ts).
+// The Web Share API (navigator.share) opens the phone's or computer's own share sheet. The text ends with the site's
+// address; the sheet gets that address as its own `url` and the lines before it as `text` (forShareSheet in
+// src/game/share.ts), so the address goes as a link the apps in the sheet know as one, and is not sent twice. While it
+// was only the text's last line, a share from Chrome on a Mac arrived without it (Peter, 4 December 2026). Chrome on a
+// Mac and Safari hand the url to the sheet as a link item of its own, beside the text. One known gap: on an iPhone the
+// sheet's own Copy has kept only the text when both are given (WebKit bug 203221, still open), so the address is not
+// on that copy; the page's Copy and the clipboard fallback below always copy the whole text.
+//
+// Where navigator.share is missing, or fails for any reason other than an AbortError, the whole text, address and all,
+// goes on the clipboard instead, as Share did before. An AbortError is the player closing the sheet, or a device with
+// nowhere to share to (the Web Share spec gives both the one error), so nothing is copied by itself then: the button
+// offers Copy instead (ShareButton.tsx). The page's Permissions-Policy leaves both web-share and clipboard-write to the
+// site itself (src/server/security-headers.ts).
+
+import { forShareSheet } from "../game/share";
 
 /**
  * What became of a share: sent through the share sheet, copied, the sheet ended with an AbortError (closed by the
@@ -51,11 +60,14 @@ export async function copy(text: string, from?: Element | null): Promise<boolean
 /** True for the error a share sheet ends with when the player closes it, or when there is nowhere to share to. */
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-/** Shares `text` through the device's share sheet when it has one, else copies it; `from` is the button pressed. */
+/**
+ * Shares `text` through the device's share sheet when it has one, its address as the sheet's url (forShareSheet), else
+ * copies the whole text; `from` is the button pressed.
+ */
 export async function shareOrCopy(text: string, from?: Element | null): Promise<ShareOutcome> {
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({ text });
+      await navigator.share(forShareSheet(text));
       return "shared";
     } catch (e) {
       if (isAbort(e)) return "cancelled";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { scoreBand, shareText, statsShareText } from "../src/game/share";
+import { forShareSheet, scoreBand, shareText, statsShareText } from "../src/game/share";
 
 // The plan's four cases (Task 9), as exact strings, with the score-band emoji of Task 10b on the third line. The plan's
 // own example pairs 4 years off with 84, from an older curve; shareText takes the score it is given, so the inputs
@@ -9,25 +9,25 @@ const url = "https://globeyear.example";
 
 test("a daily, 4 years off, 84: the plan's example, with the band of 75 to 89", () => {
   expect(shareText({ number: 12, distance: 4, score: 84 }, url)).toBe(
-    "Globeyear Modern #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example",
+    "Globeyear Modern #12\nOff by 4 years\n🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯\nhttps://globeyear.example",
   );
 });
 
 test("distance 0 reads Exact, with all ten squares and the crown of 100", () => {
   expect(shareText({ number: 3, distance: 0, score: 100 }, url)).toBe(
-    "Globeyear Modern #3\nExact\n🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 100/100 👑\nhttps://globeyear.example",
+    "Globeyear Modern #3\nExact\n🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100/100 👑\nhttps://globeyear.example",
   );
 });
 
 test("distance 1 reads Off by 1 year, with the cup of 90 to 99", () => {
   expect(shareText({ number: 40, distance: 1, score: 98 }, url)).toBe(
-    "Globeyear Modern #40\nOff by 1 year\n🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 98/100 🏆\nhttps://globeyear.example",
+    "Globeyear Modern #40\nOff by 1 year\n🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 98/100 🏆\nhttps://globeyear.example",
   );
 });
 
 test("a random round's first line is Globeyear Modern, random year; below 75 the line ends at the score", () => {
   expect(shareText({ number: null, distance: 21, score: 59 }, url)).toBe(
-    "Globeyear Modern, random year\nOff by 21 years\n🟫🟫🟫🟫🟫🟫⬜⬜⬜⬜ 59/100\nhttps://globeyear.example",
+    "Globeyear Modern, random year\nOff by 21 years\n🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 59/100\nhttps://globeyear.example",
   );
 });
 
@@ -54,10 +54,10 @@ describe("the score band", () => {
 
   test("each band's third line, exactly; every other line is unchanged", () => {
     const third = (score: number) => shareText({ number: 7, distance: 2, score }, url).split("\n");
-    expect(third(100)[2]).toBe("🟫🟫🟫🟫🟫🟫🟫🟫🟫🟫 100/100 👑");
-    expect(third(90)[2]).toBe("🟫🟫🟫🟫🟫🟫🟫🟫🟫⬜ 90/100 🏆");
-    expect(third(75)[2]).toBe("🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 75/100 🎯");
-    expect(third(74)[2]).toBe("🟫🟫🟫🟫🟫🟫🟫⬜⬜⬜ 74/100");
+    expect(third(100)[2]).toBe("🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100/100 👑");
+    expect(third(90)[2]).toBe("🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 90/100 🏆");
+    expect(third(75)[2]).toBe("🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 75/100 🎯");
+    expect(third(74)[2]).toBe("🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 74/100");
     for (const score of [100, 90, 75, 74]) {
       const lines = third(score);
       expect(lines).toHaveLength(4);
@@ -94,7 +94,7 @@ describe("an older era", () => {
 
   test("a daily names its era and its years before the number", () => {
     expect(shareText({ number: 12, distance: 4, score: 84, era: "medieval", range: medieval }, eraUrl)).toBe(
-      "Globeyear Medieval (500–1491) #12\nOff by 4 years\n🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯\nhttps://globeyear.example/era/medieval",
+      "Globeyear Medieval (500–1491) #12\nOff by 4 years\n🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯\nhttps://globeyear.example/era/medieval",
     );
   });
 
@@ -113,5 +113,42 @@ describe("an older era", () => {
     expect(statsShareText({ current: 2, best: 3, played: 4, average: 61, era: "early-modern", range: { min: 1492, max: 1879 } }, url)).toBe(
       "Globeyear Early modern (1492–1879) stats\nStreak 2 🔥 (best 3)\nPlayed 4 · average 61\nhttps://globeyear.example",
     );
+  });
+});
+
+test("a filled square is green, an empty one white (Peter, 4 December 2026)", () => {
+  expect(shareText({ number: 1, distance: 30, score: 50 }, url).split("\n")[2]).toBe("🟩🟩🟩🟩🟩⬜⬜⬜⬜⬜ 50/100");
+  expect(shareText({ number: 1, distance: 30, score: 50 }, url)).not.toContain("🟫");
+});
+
+// The share sheet takes the address as its own url, apart from the text (Peter, 4 December 2026: "it doesnt incoude
+// the link"), so the address is never only a line of plain text, and never there twice.
+describe("forShareSheet", () => {
+  test("a result: the address on the last line becomes the url, and the text ends at the squares", () => {
+    expect(forShareSheet(shareText({ number: 12, distance: 4, score: 84 }, url))).toEqual({
+      text: "Globeyear Modern #12\nOff by 4 years\n🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯",
+      url: "https://globeyear.example",
+    });
+  });
+
+  test("the stats, and an older era's own address with its path", () => {
+    expect(forShareSheet(statsShareText({ current: 5, best: 12, played: 30, average: 78 }, url))).toEqual({
+      text: "Globeyear Modern stats\nStreak 5 🔥 (best 12)\nPlayed 30 · average 78",
+      url: "https://globeyear.example",
+    });
+    const eraUrl = "https://globeyear.example/era/medieval";
+    const shared = forShareSheet(shareText({ number: 3, distance: 0, score: 100, era: "medieval", range: { min: 500, max: 1491 } }, eraUrl));
+    expect(shared.url).toBe(eraUrl);
+    expect(shared.text).not.toContain("https://");
+  });
+
+  test("a local address works too, as in the browser tests", () => {
+    expect(forShareSheet("Globeyear Modern stats\nStreak 0 (best 0)\nPlayed 0\nhttp://localhost:3000").url).toBe("http://localhost:3000");
+  });
+
+  test("a text whose last line is no web address is shared as it is, with no url", () => {
+    expect(forShareSheet("Globeyear Modern #1\nExact")).toEqual({ text: "Globeyear Modern #1\nExact" });
+    expect(forShareSheet("one line\nnot a url")).toEqual({ text: "one line\nnot a url" });
+    expect(forShareSheet("a\nmailto:someone@example.com")).toEqual({ text: "a\nmailto:someone@example.com" });
   });
 });

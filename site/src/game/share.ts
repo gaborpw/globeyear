@@ -2,11 +2,12 @@
 // years are in its name, which is the same for every puzzle of the era.)
 //
 // After a round, Share sends the puzzle's number, how far off, the score as a row of ten squares and as a number with
-// its score-band emoji (Task 10b), and the site's address:
+// its score-band emoji (Task 10b), and the site's address. A filled square is green, an empty one white (Peter,
+// 4 December 2026: "not make the color brown"):
 //
 //   Globeyear Modern #12
 //   Off by 4 years
-//   🟫🟫🟫🟫🟫🟫🟫🟫⬜⬜ 84/100 🎯
+//   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯
 //   https://<site>
 //
 // From the Stats sheet, Share stats sends the streak, the best streak, games played and the average:
@@ -20,13 +21,17 @@
 // them ("Globeyear Medieval (500–1491) #12", "Globeyear Ancient (1000 BC–AD 499), random year", "Globeyear Medieval
 // (500–1491) stats"), and the page gives an older era's own address. The modern era's years are left out: its last year
 // moves on each January, and "Modern" says enough.
+//
+// Each text ends with its address, which is what Copy puts on the clipboard. A share sheet takes the address apart, as
+// its own url, with the rest as its text (forShareSheet): Peter's shares from Chrome on his Mac arrived without the link
+// (4 December 2026) while it was only the text's last line.
 import { ERA_NAMES } from "./eras";
 import type { Era } from "./eras";
 import { squares } from "./score";
 import { eraTitle } from "./years";
 import type { Range } from "./years";
 
-const FILLED = "🟫";
+const FILLED = "🟩";
 const EMPTY = "⬜";
 
 /** "Exact" inside the span, else "Off by 1 year" or "Off by N years". The reveal says the same. */
@@ -79,4 +84,26 @@ export function statsShareText(
     `Played ${s.played}${s.average === null ? "" : ` · average ${s.average}`}`,
     url,
   ].join("\n");
+}
+
+/**
+ * A share text as the share sheet takes it (navigator.share's data): the web address on its last line as `url`, and
+ * the lines before it as `text`, so the address arrives as a link of its own, and once. A text whose last line is no
+ * http or https address is left whole, with no url.
+ */
+export function forShareSheet(text: string): { text: string; url?: string } {
+  const lines = text.split("\n");
+  const last = lines.at(-1) ?? "";
+  if (lines.length < 2 || !isWebAddress(last)) return { text };
+  return { text: lines.slice(0, -1).join("\n"), url: last };
+}
+
+/** True for an absolute http or https address. */
+function isWebAddress(line: string): boolean {
+  try {
+    const { protocol } = new URL(line);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
 }

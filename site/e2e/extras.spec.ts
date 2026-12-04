@@ -14,7 +14,7 @@ import type { Page, Response } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
 import { localTarget } from "../test/db/target";
-import { shareText, statsShareText } from "../src/game/share";
+import { forShareSheet, shareText, statsShareText } from "../src/game/share";
 
 const pixel7 = (({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["Pixel 7"]);
 const desktop = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
@@ -58,7 +58,7 @@ async function guess(page: Page, year: string): Promise<RoundResult> {
 
 /**
  * Replaces navigator.share and the clipboard for a test, recording what each is given:
- * - "share": a share sheet that takes the text; nothing may be copied, so clipboard writes are recorded, not made.
+ * - "share": a share sheet that takes the data (the text, and the address as url); nothing may be copied, so clipboard writes are recorded, not made.
  * - "refuse": a share sheet that refuses (NotAllowedError); the clipboard is the real one.
  * - "cancel": a share sheet that ends with an AbortError, as when the player closes it or there is nowhere to share
  *   to; clipboard writes are recorded and then made.
@@ -213,7 +213,7 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
       }
     });
 
-    test("Share uses the device's share sheet when there is one: the text as built, and nothing copied", async ({ page, baseURL }) => {
+    test("Share uses the device's share sheet when there is one: the address as its url, the rest as text, and nothing copied", async ({ page, baseURL }) => {
       await stubShare(page, "share");
       const view = await openRound(page, "/");
       const result = await guess(page, "1990");
@@ -221,7 +221,12 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
       await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
       const origin = new URL(baseURL!).origin;
       const { shared, copied } = await recorded(page);
-      expect(shared).toEqual([{ text: shareText({ number: view.number, distance: result.distance, score: result.score }, origin) }]);
+      expect(shared).toEqual([forShareSheet(shareText({ number: view.number, distance: result.distance, score: result.score }, origin))]);
+      // the address goes to the sheet as its url, once: not also inside the text
+      const [data] = shared as { text: string; url: string }[];
+      expect(data.url).toBe(origin);
+      expect(data.text).not.toContain(origin);
+      expect(data.text.split("\n")).toHaveLength(3);
       expect(copied).toEqual([]);
       // it keeps its label: the sheet showed what happened
       await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
@@ -244,14 +249,18 @@ test.describe("Share without a share sheet", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, origin));
   });
 
-  test("when the share sheet refuses (anything but the player closing it), Share copies instead", async ({ page }) => {
+  test("when the share sheet refuses (anything but the player closing it), Share copies instead", async ({ page, baseURL }) => {
     await stubShare(page, "refuse");
     await openRound(page, "/random");
     await guess(page, "1990");
     await page.getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-    expect((await recorded(page)).shared).toHaveLength(1);
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Globeyear Modern, random year\n/);
+    const origin = new URL(baseURL!).origin;
+    expect((await recorded(page)).shared).toMatchObject([{ url: origin }]);
+    // the copy is the whole text, the address on its last line
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toMatch(/^Globeyear Modern, random year\n/);
+    expect(copied.split("\n").at(-1)).toBe(origin);
   });
 });
 
@@ -395,8 +404,9 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
       await sheet.getByRole("button", { name: "Share stats" }).click();
       await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
       expect((await recorded(page)).shared).toEqual([
-        { text: statsShareText({ current: 1, best: 1, played: 1, average: result.score }, new URL(baseURL!).origin) },
+        forShareSheet(statsShareText({ current: 1, best: 1, played: 1, average: result.score }, new URL(baseURL!).origin)),
       ]);
+      expect((await recorded(page)).shared).toMatchObject([{ url: new URL(baseURL!).origin }]);
       expect(await sheet.innerText()).not.toContain("!");
       expect(troubles()).toEqual([]);
     });

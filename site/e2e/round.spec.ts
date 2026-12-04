@@ -293,7 +293,7 @@ test.describe("a round on a phone", () => {
       const lines = copied.split("\n");
       expect(lines[0]).toBe(`Globeyear Modern #${view.number}`);
       // the score-band emoji (Task 10b) follows the score from 75 up
-      expect(lines[2]).toMatch(new RegExp(`^[🟫⬜]{10} ${result.score}/100( (👑|🏆|🎯))?$`, "u"));
+      expect(lines[2]).toMatch(new RegExp(`^[🟩⬜]{10} ${result.score}/100( (👑|🏆|🎯))?$`, "u"));
       expect(lines[3]).toBe(origin);
       expect(yearsIn(copied, result.span.startYear, result.span.endYear)).toEqual([]);
     });
