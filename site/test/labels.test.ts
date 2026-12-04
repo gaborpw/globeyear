@@ -29,6 +29,11 @@ const names: Names = [
   { name: "Colonia", ruler: "United Kingdom" },
   { name: null, ruler: null },
 ];
+// Eight small neighbours, 4 degrees square, in two rows of four, with long names: at most zooms their names cannot all
+// fit, and set at the smallest size they run over the borders into each other's, so names must give way.
+const cluster = Array.from({ length: 8 }, (_, i) => shape([box(4 * (i % 4), 4 * Math.floor(i / 4), 4 * (i % 4) + 4, 4 * Math.floor(i / 4) + 4)], i));
+const clusterNames: Names = ["Westmarch", "Lowland Republic", "Saint Aurelia", "Eastmarch", "Grand Duchy", "Northern Federation", "Riverland", "Upper Territory"].map((name) => ({ name, ruler: null }));
+
 /** Fresh labels: drawLabels remembers each name's place and turn from frame to frame, so every test starts anew. */
 const fresh = (): Label[] => labelsFor(features, names, fixedMeasure);
 
@@ -81,17 +86,19 @@ describe("labelsFor", () => {
     expect(labels.map((l) => l.index)).toEqual([BIG, STRIP, COLONY, TINY]);
   });
 
-  test("every anchor lies inside its own shape, turned ones too, and a big shape has up to three", () => {
+  test("every anchor and spare place lies inside its own shape, turned ones too, and a big shape has up to three anchors", () => {
     const labels = fresh();
     for (const l of labels) {
       expect(l.anchors.length).toBeGreaterThan(0);
       expect(l.anchors.length).toBeLessThanOrEqual(3);
-      for (const a of l.anchors) {
+      expect(l.spares.length).toBeLessThanOrEqual(LABEL.spares);
+      for (const a of [...l.anchors, ...l.spares]) {
         expect(geoContains(features[l.index], a.lonlat), `${names[l.index].name} at ${a.lonlat}`).toBe(true);
         if (a.turn) expect(geoContains(features[l.index], a.turn.lonlat)).toBe(true);
       }
     }
     expect(labels.find((l) => l.index === BIG)!.anchors).toHaveLength(3);
+    expect(labels.find((l) => l.index === BIG)!.spares.length).toBeGreaterThan(3);
   });
 
   test("the big square's name is level; the strip's is turned along it", () => {
@@ -227,11 +234,6 @@ describe("drawLabels", () => {
     expect(pairs).toBeGreaterThan(100);   // the sweep did put names side by side
   });
 
-  // Eight small neighbours, 4 degrees square, in two rows of four, with long names: at most zooms their names cannot
-  // all fit, and set at the smallest size they run over the borders into each other's, so names must give way.
-  const cluster = Array.from({ length: 8 }, (_, i) => shape([box(4 * (i % 4), 4 * Math.floor(i / 4), 4 * (i % 4) + 4, 4 * Math.floor(i / 4) + 4)], i));
-  const clusterNames: Names = ["Westmarch", "Lowland Republic", "Saint Aurelia", "Eastmarch", "Grand Duchy", "Northern Federation", "Riverland", "Upper Territory"].map((name) => ({ name, ruler: null }));
-
   test.each([["desktop", 400], ["phone", sideFor(PHONE)]])("small neighbours' names never overlap: one gives way (%s)", (_, size) => {
     let pairs = 0, crowded = 0;
     for (const zoom of [1, 1.5, 2, 3, 4]) {
@@ -264,7 +266,7 @@ describe("drawLabels", () => {
       for (const p of frame(labels, v).placed) {
         seen++;
         const l = labels.find((x) => x.index === p.index)!;
-        const a = l.anchors[p.place];
+        const a = [...l.anchors, ...l.spares][p.place];
         const where = p.turned ? a.turn!.lonlat : a.lonlat;
         expect(fromMiddle(v, where), `${names[p.index].name} from ${lon}`).toBeLessThan(90);
       }
@@ -408,6 +410,105 @@ describe("names follow the globe's size", () => {
       if (unscaled && unscaled.font >= 9) expect(p.font).toBeGreaterThanOrEqual(9);
     }
     expect(half.placed.find((p) => p.index === BIG)!.font).toBeGreaterThanOrEqual(9);
+  });
+});
+
+// Peter's report, 4 December 2026: zooming in, names he had been reading vanished, and names changed size and moved a
+// lot from one zoom to the next. Zooming in must only ever add names, and a name grows slowly and in a few steps.
+describe("zooming in", () => {
+  /** The zooms of a pinch from 1x to 4x, in steps of a sixteenth of a doubling, and of the + button, in half doublings. */
+  const pinch = Array.from({ length: 33 }, (_, k) => 2 ** (k / 16));
+  const presses = [1, Math.SQRT2, 2, 2 * Math.SQRT2, 4];
+
+  /** Whether one of a label's places lies well inside the visible disc: within 60% of its radius from the middle. */
+  function wellInView(l: Label, v: View): boolean {
+    const projection = projectionFor(v), half = v.size / 2, rim = Math.min(radiusOf(v), half - 2);
+    return l.anchors.some((a) => {
+      const p = projection(a.lonlat);
+      return p !== null && Math.hypot(p[0] - half, p[1] - half) < 0.6 * rim;
+    });
+  }
+
+  test.each([["desktop", 400, "pinch"], ["phone", sideFor(PHONE), "pinch"], ["desktop", 400, "+ button"], ["phone", sideFor(PHONE), "+ button"]])(
+    "over the small neighbours, a name once drawn stays drawn while one of its places is well in view (%s, %i px, %s)",
+    (_, size, how) => {
+      const zooms = how === "pinch" ? pinch : presses;
+      const lost: string[] = [];
+      let kept = 0;
+      for (let lon = 0; lon <= 16; lon += 2) {
+        for (const lat of [0, 4, 8, 20]) {
+          const labels = labelsFor(cluster, clusterNames, fixedMeasure);
+          let before = new Set<number>();
+          for (const zoom of zooms) {
+            const v = view(lon, lat, zoom, size);
+            const now = new Set(frame(labels, v).placed.map((p) => p.index));
+            for (const i of before) {
+              if (now.has(i)) kept++;
+              else if (wellInView(labels.find((l) => l.index === i)!, v)) lost.push(`${clusterNames[i].name} at ${lon}, ${lat}, ${zoom.toFixed(2)}x`);
+            }
+            before = now;
+          }
+        }
+      }
+      expect(lost).toEqual([]);
+      expect(kept).toBeGreaterThan(100);   // names were drawn and carried from zoom to zoom
+    },
+  );
+
+  // An 8-degree country with a short name, on its own at the middle of the view: its name's size is what its area asks
+  // for (or the largest size), never limited by the room inside it.
+  const midland = () => labelsFor([shape([box(10, 0, 18, 8)], 0)], [{ name: "Mid", ruler: null }], fixedMeasure);
+
+  // Each case's country is sized so its name at 1x is above the floor and below the largest size, so a name growing
+  // with the zoom itself (LABEL.grow 1) would fail the bound at 2x: on the desktop canvas the 8-degree Mid, on the
+  // phone, whose shrink sets names smaller, a 16-degree one (9 px at 1x; 14 px at 2x if it grew with the zoom).
+  test.each([["desktop", 800, 8], ["phone", sideFor(PHONE), 16]])("a name grows with the square root of the zoom, not the zoom itself (%s)", (_, size, side) => {
+    const labels = labelsFor([shape([box(10, 0, 10 + side, side)], 0)], [{ name: "Mid", ruler: null }], fixedMeasure);
+    const font = (zoom: number) => frame(labels, view(10 + side / 2, side / 2, zoom, size)).placed[0].font;
+    const one = font(1);
+    expect(one).toBeGreaterThan(LABEL.floor[0]);
+    expect(one).toBeLessThan(LABEL.max);
+    for (const zoom of [2, 4]) {
+      expect(font(zoom), `${zoom}x`).toBeGreaterThanOrEqual(one);
+      expect(font(zoom) / one, `${zoom}x`).toBeLessThanOrEqual(1.05 * Math.sqrt(zoom));
+    }
+  });
+
+  test.each([["desktop", 800], ["phone", sideFor(PHONE)]])("over a pinch a name takes only the set sizes, never shrinks, and changes only a few times (%s)", (_, size) => {
+    const labels = midland();
+    const fonts = pinch.map((zoom) => frame(labels, view(14, 4, zoom, size)).placed[0].font);
+    for (const f of fonts) expect(LABEL.sizes).toContain(f);
+    for (let k = 1; k < fonts.length; k++) expect(fonts[k]).toBeGreaterThanOrEqual(fonts[k - 1]);
+    expect(new Set(fonts).size).toBeLessThanOrEqual(6);
+  });
+
+  test.each([["desktop", 400], ["phone", sideFor(PHONE)]])("zoomed in on one corner of a big country, its name is set on the part in view (%s)", (_, size) => {
+    // the big square runs from 40 W to 20 E and 10 S to 40 N; at 4x only about 15 degrees round the middle are seen,
+    // and none of its three usual places is among them
+    for (const [lon, lat] of [[-36, -6], [16, 36], [16, 20], [-36, 12]]) {
+      const labels = fresh(), v = view(lon, lat, 4, size);
+      const big = labels.find((l) => l.index === BIG)!;
+      expect(big.anchors.some((a) => fromMiddle(v, a.lonlat) < 20), `${lon}, ${lat}`).toBe(false);
+      const p = frame(labels, v).placed.find((x) => x.index === BIG);
+      expect(p, `${lon}, ${lat}`).toBeDefined();
+      expect(p!.alpha).toBe(1);
+    }
+  });
+
+  test("a zoom held at a size's threshold, moving by a hair either way, does not make the name flip between two sizes", () => {
+    const labels = midland(), size = 800;
+    const font = (zoom: number) => frame(labels, view(14, 4, zoom, size)).placed[0].font;
+    // find the zoom where the name first steps up, coming from 1x
+    let zoom = 1;
+    const first = font(zoom);
+    while (font(zoom) === first && zoom < 4) zoom *= 1.002;
+    const stepped = font(zoom);
+    expect(stepped, "the name steps up somewhere between 1x and 4x").toBeGreaterThan(first);
+    const seen = new Set<number>();
+    for (let k = 0; k < 20; k++) seen.add(font(zoom * (k % 2 ? 0.99 : 1.01)));
+    // either size may be shown while the zoom wavers, but only one of them: it does not change frame by frame
+    expect(seen.size).toBe(1);
+    expect([first, stepped]).toContain([...seen][0]);
   });
 });
 
