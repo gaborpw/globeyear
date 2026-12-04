@@ -24,7 +24,8 @@
 //
 // Each text ends with its address, which is what Copy puts on the clipboard. A share sheet takes the address apart, as
 // its own url, with the rest as its text (forShareSheet): Peter's shares from Chrome on his Mac arrived without the link
-// (4 December 2026) while it was only the text's last line.
+// (4 December 2026) while it was only the text's last line. An iPhone or iPad still gets the whole text alone
+// (shareDataFor in src/lib/share.ts says why).
 import { ERA_NAMES } from "./eras";
 import type { Era } from "./eras";
 import { squares } from "./score";

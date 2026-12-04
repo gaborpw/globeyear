@@ -235,6 +235,21 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
   });
 }
 
+test.describe("Share on an iPhone", () => {
+  // the iPhone's own user agent on Chromium: the page reads it as an iPhone, whose share sheet's Copy keeps only the text
+  test.use((({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }) => ({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch }))(devices["iPhone 15"]));
+
+  test("the share sheet gets the whole text alone, the address on its last line, and no url", async ({ page, baseURL }) => {
+    await stubShare(page, "share");
+    const view = await openRound(page, "/");
+    const result = await guess(page, "1990");
+    await page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Share" }).click();
+    await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
+    const origin = new URL(baseURL!).origin;
+    expect((await recorded(page)).shared).toEqual([{ text: shareText({ number: view.number, distance: result.distance, score: result.score }, origin) }]);
+  });
+});
+
 test.describe("Share without a share sheet", () => {
   test.use({ ...pixel7, permissions: ["clipboard-read", "clipboard-write"] });
 

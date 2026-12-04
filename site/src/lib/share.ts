@@ -5,9 +5,13 @@
 // address; the sheet gets that address as its own `url` and the lines before it as `text` (forShareSheet in
 // src/game/share.ts), so the address goes as a link the apps in the sheet know as one, and is not sent twice. While it
 // was only the text's last line, a share from Chrome on a Mac arrived without it (Peter, 4 December 2026). Chrome on a
-// Mac and Safari hand the url to the sheet as a link item of its own, beside the text. One known gap: on an iPhone the
-// sheet's own Copy has kept only the text when both are given (WebKit bug 203221, still open), so the address is not
-// on that copy; the page's Copy and the clipboard fallback below always copy the whole text.
+// Mac and Safari hand the url to the sheet as a link item of its own, beside the text.
+//
+// An iPhone or iPad is the exception (shareDataFor): there the sheet's own Copy keeps only the text when a url is
+// given too (WebKit bug 203221, "Web Share API: should prefer URL to text when both available", still open:
+// https://bugs.webkit.org/show_bug.cgi?id=203221), so the address would be lost on that copy. On those the sheet gets
+// the whole text alone, address and all, as it did before. Every browser on an iPhone or iPad is WebKit, so this holds
+// for Chrome there too.
 //
 // Where navigator.share is missing, or fails for any reason other than an AbortError, the whole text, address and all,
 // goes on the clipboard instead, as Share did before. An AbortError is the player closing the sheet, or a device with
@@ -60,14 +64,32 @@ export async function copy(text: string, from?: Element | null): Promise<boolean
 /** True for the error a share sheet ends with when the player closes it, or when there is nowhere to share to. */
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
+/** What shareDataFor reads of the browser: navigator itself, or a stand-in in the tests. */
+type Device = { userAgent: string; platform: string; maxTouchPoints: number };
+
 /**
- * Shares `text` through the device's share sheet when it has one, its address as the sheet's url (forShareSheet), else
- * copies the whole text; `from` is the button pressed.
+ * True on an iPhone, iPod or iPad. An iPad asks for desktop sites by default and then says it is a Mac, in its user
+ * agent and its platform alike; a Mac has no touch screen, so more than one touch point tells the two apart.
+ */
+const isIOS = (d: Device) =>
+  /iPhone|iPad|iPod/.test(d.userAgent) || /iPhone|iPad|iPod/.test(d.platform) || (/Mac/.test(d.platform) && d.maxTouchPoints > 1);
+
+/**
+ * The data the share sheet gets for `text`: on an iPhone or iPad the whole text alone, so the sheet's Copy keeps the
+ * address; elsewhere the address as its own url and the lines before it as the text (forShareSheet).
+ */
+export function shareDataFor(text: string, device: Device): ShareData {
+  return isIOS(device) ? { text } : forShareSheet(text);
+}
+
+/**
+ * Shares `text` through the device's share sheet when it has one (with shareDataFor's data), else copies the whole
+ * text; `from` is the button pressed.
  */
 export async function shareOrCopy(text: string, from?: Element | null): Promise<ShareOutcome> {
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share(forShareSheet(text));
+      await navigator.share(shareDataFor(text, navigator));
       return "shared";
     } catch (e) {
       if (isAbort(e)) return "cancelled";
