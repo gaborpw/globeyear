@@ -36,7 +36,10 @@ Anything here can be overturned. The ones most worth your eye are marked
    (Spain, then Morocco and Mauritania, then Morocco).
 8. **Occupations are not drawn.** An occupied country stays itself. Two
    exceptions with no state at all: Germany 1945 to 1949, Korea 1945 to
-   1948.
+   1948. *Amended 3 December 2026 (Peter, "Label the occupier"): the
+   Allied occupations of Germany, Austria, Japan and Korea are drawn
+   with the occupier as ruler, named like "Germany (Allied occ.)"; see
+   docs/conventions.md.*
 9. **Colonies wear their ruler's colour**, in a lighter tint. A colony
    and the country it became share one identity (Gold Coast, then Ghana).
 10. **Places that belong to a country but are their own piece are named
