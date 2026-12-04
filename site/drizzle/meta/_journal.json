@@ -29,13 +29,6 @@
       "when": 1796402372721,
       "tag": "0003_random-owner-set-null",
       "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1796409268287,
-      "tag": "0004_account-session",
-      "breakpoints": true
     }
   ]
 }
