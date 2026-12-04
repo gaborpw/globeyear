@@ -102,8 +102,9 @@ The two palettes are in `src/game/palette.ts`; the one the player picks is kept 
 Names are worked out once per map (`labelsFor`) and placed every frame (`drawLabels`), biggest country first, no two
 overlapping. Since Peter's report of 4 December 2026 they stay calm while zooming: a name grows with the square root
 of the zoom (twice as big at 4x), only in the set sizes of `LABEL.sizes`, and steps up only once clearly past a size.
-A name drawn last frame keeps its place, turn and room, so zooming in never takes it away for a neighbour that only
-now has room, unless that country is three times bigger (`LABEL.keep`). On a phone the shrink to the disc's size
+A name drawn last frame keeps its room, and its place and turn while they stay on the screen clear of the rim (it moves
+when its place is carried off the screen or into the fade, or another place lets it be clearly bigger), so zooming in
+never takes it away for a neighbour that only now has room, unless that country is three times bigger (`LABEL.keep`). On a phone the shrink to the disc's size
 (`scaledFont`) follows the globe at 1x, not the zoomed one. A big country seen only in part, close up, has its name
 set on a spare place in view (`LABEL.spares`).
 

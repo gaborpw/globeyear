@@ -459,13 +459,18 @@ describe("zooming in", () => {
   // for (or the largest size), never limited by the room inside it.
   const midland = () => labelsFor([shape([box(10, 0, 18, 8)], 0)], [{ name: "Mid", ruler: null }], fixedMeasure);
 
-  test.each([["desktop", 800], ["phone", sideFor(PHONE)]])("a name grows with the square root of the zoom, not the zoom itself (%s)", (_, size) => {
-    const labels = midland();
-    const font = (zoom: number) => frame(labels, view(14, 4, zoom, size)).placed[0].font;
+  // Each case's country is sized so its name at 1x is above the floor and below the largest size, so a name growing
+  // with the zoom itself (LABEL.grow 1) would fail the bound at 2x: on the desktop canvas the 8-degree Mid, on the
+  // phone, whose shrink sets names smaller, a 16-degree one (9 px at 1x; 14 px at 2x if it grew with the zoom).
+  test.each([["desktop", 800, 8], ["phone", sideFor(PHONE), 16]])("a name grows with the square root of the zoom, not the zoom itself (%s)", (_, size, side) => {
+    const labels = labelsFor([shape([box(10, 0, 10 + side, side)], 0)], [{ name: "Mid", ruler: null }], fixedMeasure);
+    const font = (zoom: number) => frame(labels, view(10 + side / 2, side / 2, zoom, size)).placed[0].font;
     const one = font(1);
+    expect(one).toBeGreaterThan(LABEL.floor[0]);
+    expect(one).toBeLessThan(LABEL.max);
     for (const zoom of [2, 4]) {
       expect(font(zoom), `${zoom}x`).toBeGreaterThanOrEqual(one);
-      expect(font(zoom) / one, `${zoom}x`).toBeLessThanOrEqual(1.1 * Math.sqrt(zoom));
+      expect(font(zoom) / one, `${zoom}x`).toBeLessThanOrEqual(1.05 * Math.sqrt(zoom));
     }
   });
 
@@ -496,8 +501,9 @@ describe("zooming in", () => {
     // find the zoom where the name first steps up, coming from 1x
     let zoom = 1;
     const first = font(zoom);
-    while (font(zoom) === first) zoom *= 1.002;
+    while (font(zoom) === first && zoom < 4) zoom *= 1.002;
     const stepped = font(zoom);
+    expect(stepped, "the name steps up somewhere between 1x and 4x").toBeGreaterThan(first);
     const seen = new Set<number>();
     for (let k = 0; k < 20; k++) seen.add(font(zoom * (k % 2 ? 0.99 : 1.01)));
     // either size may be shown while the zoom wavers, but only one of them: it does not change frame by frame
