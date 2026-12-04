@@ -2,6 +2,7 @@
 // the pre-1880 snapshot files and the Cliopatria zip. Tests and scripts go through here so the 53 MB of GeoJSON is parsed once per process.
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
+import { z } from "zod";
 import { buildAtoms } from "./atoms.ts";
 import { conformProvinces } from "./conform.ts";
 import { cutAtoms, loadCuts } from "./cuts.ts";
@@ -35,9 +36,26 @@ let collections: { admin0: FeatureCollection; admin1: FeatureCollection } | unde
 let cached: { atoms: Atom[]; geo: FeatureCollection } | undefined;
 let cachedWhole: Atom[] | undefined;
 
-const splitCountries = (): string[] => json("data/split-countries.json").countries;
-/** The split countries whose provinces keep Natural Earth's own edges (split in v0.1.0); every other split country is fitted to its outline. */
-const asReleased = (): string[] => json("data/split-countries.json").asReleased;
+const splitListSchema = z.object({ countries: z.array(z.string()), asReleased: z.array(z.string()) });
+
+/**
+ * data/split-countries.json checked: the countries split into provinces, and those of them whose provinces keep Natural Earth's own edges (split
+ * in v0.1.0). Every other split country is fitted to its outline, so a missing `asReleased` or a code there that is not split stops the build.
+ */
+export function loadSplitList(file: unknown): { countries: string[]; asReleased: string[] } {
+  const parsed = splitListSchema.safeParse(file);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`split-countries.json: ${issue.path.join(".") || "file"}: ${issue.message}`);
+  }
+  const { countries, asReleased } = parsed.data;
+  const stray = asReleased.filter(c => !countries.includes(c));
+  if (stray.length > 0) throw new Error(`split-countries.json: asReleased: ${stray.join(", ")} ${stray.length === 1 ? "is" : "are"} not in countries`);
+  return { countries, asReleased };
+}
+
+const splitCountries = (): string[] => loadSplitList(json("data/split-countries.json")).countries;
+const asReleased = (): string[] => loadSplitList(json("data/split-countries.json")).asReleased;
 
 /** The two Natural Earth files, parsed once per process. */
 export function realCollections(): { admin0: FeatureCollection; admin1: FeatureCollection } {

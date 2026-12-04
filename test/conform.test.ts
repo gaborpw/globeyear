@@ -5,7 +5,7 @@ import { areaKm2 } from "../src/atoms.ts";
 import type { Atom } from "../src/atoms.ts";
 import { conformProvinces } from "../src/conform.ts";
 import { addedOnEdges, withAdded } from "../src/cuts.ts";
-import { asReleasedCodes, hasSources, realAtoms, realCollections, realGeo, splitCodes } from "../src/real.ts";
+import { asReleasedCodes, hasSources, loadSplitList, realAtoms, realCollections, realGeo, splitCodes } from "../src/real.ts";
 
 const square = (x0: number, y0: number, x1: number, y1: number): Polygon => ({ type: "Polygon", coordinates: [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]] });
 const feature = (props: Record<string, unknown>, g: Geometry): Feature => ({ type: "Feature", properties: props, geometry: g });
@@ -55,6 +55,21 @@ describe("conformProvinces", () => {
     const inner: FeatureCollection = { ...geo, features: [...geo.features, feature({ id: "A1:XXX:X-I", name: "Inner", parent: "XXX" }, square(1, 1, 2, 2))] };
     const more = [...atoms, { id: "A1:XXX:X-I", name: "Inner", parent: "XXX", areaKm2: 1 }];
     await expect(conformProvinces(more, inner, admin0, ["XXX"])).rejects.toThrow("province A1:XXX:X-I of XXX has no shape after fitting");
+  });
+});
+
+describe("the split list", () => {
+  // `git show v0.1.0:data/split-countries.json`: the countries split in release v0.1.0, whose provinces keep Natural Earth's edges.
+  const V010 = ["DEU", "YEM", "VNM", "MYS", "IDN", "IND", "CAN", "CMR", "CHN", "MAR", "RUS"];
+
+  test("the countries whose provinces are kept as released are exactly those split in v0.1.0", () => {
+    expect(asReleasedCodes()).toEqual(V010);
+  });
+
+  test("a list without asReleased, or with a country there that is not split, is refused", () => {
+    expect(loadSplitList({ countries: ["DEU", "FRA"], asReleased: ["DEU"], why: {} })).toEqual({ countries: ["DEU", "FRA"], asReleased: ["DEU"] });
+    expect(() => loadSplitList({ countries: ["DEU"] })).toThrow("split-countries.json: asReleased:");
+    expect(() => loadSplitList({ countries: ["DEU"], asReleased: ["DEU", "FRA"] })).toThrow("split-countries.json: asReleased: FRA is not in countries");
   });
 });
 
