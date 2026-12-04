@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { buildAtoms } from "./atoms.ts";
+import { conformProvinces } from "./conform.ts";
 import { cutAtoms, loadCuts } from "./cuts.ts";
 import type { Cut } from "./cuts.ts";
 import type { Atom } from "./atoms.ts";
@@ -35,6 +36,8 @@ let cached: { atoms: Atom[]; geo: FeatureCollection } | undefined;
 let cachedWhole: Atom[] | undefined;
 
 const splitCountries = (): string[] => json("data/split-countries.json").countries;
+/** The split countries whose provinces keep Natural Earth's own edges (split in v0.1.0); every other split country is fitted to its outline. */
+const asReleased = (): string[] => json("data/split-countries.json").asReleased;
 
 /** The two Natural Earth files, parsed once per process. */
 export function realCollections(): { admin0: FeatureCollection; admin1: FeatureCollection } {
@@ -52,15 +55,16 @@ export function realCuts(): Cut[] {
   return loadCuts(json("data/cuts.geojson"));
 }
 
-// Cutting runs mapshaper, which is asynchronous, while realAtoms() and realGeo() are synchronous and used everywhere. So when the cut file has
-// cuts and the sources are on disk, the atoms are built and cut here, once, as this module loads. With no cuts (or no sources) nothing is
-// read until it is asked for, as before.
-if (hasSources() && realCuts().length > 0) {
+// Fitting provinces to their country's outline and cutting run mapshaper, which is asynchronous, while realAtoms() and realGeo() are
+// synchronous and used everywhere. So when the sources are on disk the atoms are built, fitted and cut here, once, as this module loads.
+if (hasSources()) {
   const built = build(splitCountries());
-  cached = await cutAtoms(built.atoms, built.geo, realCuts());
+  const released = new Set(asReleased());
+  const fitted = await conformProvinces(built.atoms, built.geo, realCollections().admin0, splitCountries().filter(c => !released.has(c)));
+  cached = realCuts().length > 0 ? await cutAtoms(fitted.atoms, fitted.geo, realCuts()) : fitted;
 }
 
-/** Every atom, built once from the real sources and the split list, and cut by data/cuts.geojson. */
+/** Every atom, built once from the real sources and the split list, fitted to the outlines (src/conform.ts) and cut by data/cuts.geojson. */
 export function realAtoms(): Atom[] {
   return (cached ??= build(splitCountries())).atoms;
 }
@@ -78,6 +82,11 @@ export function realWholeCountries(): Atom[] {
 /** The country codes cut into provinces (data/split-countries.json). */
 export function splitCodes(): string[] {
   return splitCountries();
+}
+
+/** The split countries whose provinces keep Natural Earth's own edges, as in release v0.1.0 (data/split-countries.json). */
+export function asReleasedCodes(): string[] {
+  return asReleased();
 }
 
 /** data/periods.csv parsed and checked, read fresh each call because research tasks edit it. */

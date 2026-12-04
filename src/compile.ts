@@ -12,7 +12,7 @@ import { topology } from "topojson-server";
 import type { Atom } from "./atoms.ts";
 import { cluesFor } from "./clues.ts";
 import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts";
-import { encode, repaired, simplified } from "./lattice.ts";
+import { encode, repaired, simplified, simplifiedTo } from "./lattice.ts";
 import { polityNameAt, principalAtoms } from "./names.ts";
 import type { Period } from "./periods.ts";
 import { hasSources, noStateEntries, realAtoms, realGeo, realPeriods, realPins, unclaimedIds } from "./real.ts";
@@ -26,11 +26,14 @@ import { worldAt } from "./world.ts";
 /** A play file must stay under this many bytes: the game fetches one on every round, often on a phone. */
 export const MAX_PLAY_BYTES = 350_000;
 /**
- * Share of the lattice atoms' points mapshaper keeps. Measured on the real data (46 maps, atoms snapped to the lattice and repaired first): 12% gives a largest play file
- * of 335,252 bytes with 40,877 points, the same headroom under the limit as before the lattice; 12.5% would reach about 347 KB, too close for new years to be added
- * safely, 13% is 358,352 (over) and 20% is 522,217.
+ * How far mapshaper may move a coast or border when it simplifies the lattice atoms, in metres (its weighted Visvalingam "interval"). It was a
+ * share of the points (12%) until the countries split for 1880: a share is taken over every point of the layer, so each new province line
+ * pushed the threshold up and coarsened every coast on the globe (46.9 km at the Oslofjord, Denmark -1%). A distance does not depend on
+ * how many lines there are. This one is the threshold that 12% gave on the atoms of release v0.1.0: on those atoms it keeps exactly the same
+ * points and writes the same layer. Measured at 12%: a largest play file of 335,252 bytes with 40,877 points; 12.5% would reach about
+ * 347 KB, 13% is 358,352 (over) and 20% is 522,217.
  */
-export const SIMPLIFY_PERCENT = 12;
+export const SIMPLIFY_INTERVAL_M = 4635.94;
 
 /** The most land a group or atom may lose to simplification without stopping the build. */
 export const MIN_LOST_KM2 = 50;
@@ -45,7 +48,7 @@ export type Compiled = {
   leftOut: Array<{ name: string | null; km2: number; atoms: string[] }>;
 };
 type Shape = { type: string; arcs?: unknown; properties?: Record<string, unknown> | null };
-export type Tuning = { percent: number };
+export type Tuning = { percent: number } | { intervalM: number };
 export type Layer = {
   atoms: Atom[];
   periods: Period[];
@@ -112,12 +115,12 @@ export async function prepare(
   unclaimed: string[],
   from: number,
   to: number,
-  tuning: Tuning = { percent: SIMPLIFY_PERCENT },
+  tuning: Tuning = { intervalM: SIMPLIFY_INTERVAL_M },
   noState: NoState[] = [],
 ): Promise<Layer> {
   const colours = assignColours(periods, ownerPairs(periods, atomNeighbours(geo), from, to));
   const onLattice = await repaired(geo, "", "modern atoms");
-  const flat = await repaired(await simplified(onLattice, tuning.percent), "", "modern atoms, simplified");
+  const flat = await repaired(await ("percent" in tuning ? simplified(onLattice, tuning.percent) : simplifiedTo(onLattice, tuning.intervalM)), "", "modern atoms, simplified");
   // No quantization: the points are already lattice points, and `encode` writes the integers at the end.
   const simplifiedTopology = topology({ a: flat });
   const geometryOf: Layer["geometryOf"] = new Map();

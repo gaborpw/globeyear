@@ -29,6 +29,20 @@
     "TJK",
     "AUT"
   ],
+  "asReleased": [
+    "DEU",
+    "YEM",
+    "VNM",
+    "MYS",
+    "IDN",
+    "IND",
+    "CAN",
+    "CMR",
+    "CHN",
+    "MAR",
+    "RUS"
+  ],
+  "asReleasedWhy": "These countries were split in data release v0.1.0 and keep Natural Earth's provinces as drawn, so the released maps keep their shape. Every other split country's provinces are fitted to the country's outline (src/conform.ts).",
   "why": {
     "DEU": "East and West Germany are built from the German states.",
     "YEM": "North and South Yemen are built from the governorates.",

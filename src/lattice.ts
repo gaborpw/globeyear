@@ -260,6 +260,9 @@ export async function reshape(fc: FeatureCollection, commands: string, rounded =
 /** Simplifies to this percent of the points, keeping every shape. Only removes points, so a shape on the lattice stays on it. */
 export const simplified = (fc: FeatureCollection, percent: number): Promise<FeatureCollection> => reshape(fc, `-simplify ${percent}% keep-shapes`);
 
+/** Simplifies so that no point moves more than mapshaper's `interval` of this many metres, keeping every shape. Only removes points, as `simplified`. */
+export const simplifiedTo = (fc: FeatureCollection, intervalM: number): Promise<FeatureCollection> => reshape(fc, `-simplify interval=${intervalM} keep-shapes`);
+
 /** True when every point of the ring lies on one straight line (in lattice steps, so exactly): a ring with no area at all, not a bow tie whose two lobes cancel. */
 function flatRing(ring: number[][]): boolean {
   const x = ring.map(p => lonIndex(p[0])), y = ring.map(p => latIndex(p[1]));

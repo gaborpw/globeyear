@@ -119,7 +119,7 @@ function distance2(p: number[], a: number[], b: number[]): number {
 const ON_EDGE = 1e-14;
 
 /** The points of `parts` that the cut put on an edge of `original`: new points (not vertices of `original`) that lie on one of its edges. Points inside the atom are not edge points. */
-function addedOnEdges(original: Polygon | MultiPolygon, parts: Array<Polygon | MultiPolygon>): Point[] {
+export function addedOnEdges(original: Polygon | MultiPolygon, parts: Array<Polygon | MultiPolygon>): Point[] {
   const known = new Set(ringsOf(original).flat().map(key));
   const edges = ringsOf(original).flatMap(r => r.slice(1).map((b, i) => [r[i], b]));
   const out: Point[] = [];
@@ -134,7 +134,7 @@ function addedOnEdges(original: Polygon | MultiPolygon, parts: Array<Polygon | M
 }
 
 /** `g` with each point of `points` that lies on one of its edges (and is not already a vertex) put into that edge, in order along it, so a border two shapes share stays shared point for point. */
-function withAdded(g: Polygon | MultiPolygon, points: Point[]): Polygon | MultiPolygon {
+export function withAdded(g: Polygon | MultiPolygon, points: Point[]): Polygon | MultiPolygon {
   // A loop, not Math.min(...points): a big country has more points than a call may take arguments.
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
   for (const r of ringsOf(g)) for (const [x, y] of r) [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
