@@ -54,9 +54,9 @@
     "SRB": "Vojvodina, the Sanjak and the southern provinces are assigned separately from the rest of Serbia.",
     "DNK": "Southern Denmark is assigned separately from the rest of Denmark.",
     "NOR": "Svalbard and Bouvet Island are assigned separately from the rest of Norway.",
-    "TKM": "The provinces of Turkmenistan are assigned separately, because the khanates and Russian Turkestan divided them.",
-    "UZB": "The provinces of Uzbekistan are assigned separately, because the khanates and Russian Turkestan divided them.",
-    "TJK": "The provinces of Tajikistan are assigned separately, because Bukhara, Russian Turkestan and the Pamirs divided them.",
+    "TKM": "The provinces of Turkmenistan are assigned separately, because old borders ran between them.",
+    "UZB": "The provinces of Uzbekistan are assigned separately, because old borders ran between them.",
+    "TJK": "The provinces of Tajikistan are assigned separately, because old borders ran between them, the Pamirs included.",
     "AUT": "Burgenland is assigned separately from the rest of Austria."
   }
 }
