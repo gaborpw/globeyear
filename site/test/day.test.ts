@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DAY_MAPS, daySummary, mapOf, nextMapLabel } from "../src/game/day";
+import { DAY_MAPS, daySummary, fiveMapDailies, mapOf, nextMapLabel } from "../src/game/day";
 import { dayScore } from "../src/game/score";
 import { DAY_MAPS as SERVER_DAY_MAPS } from "../src/server/day-schedule";
 
@@ -43,5 +43,25 @@ describe("the day's labels", () => {
 
   test("a day is the server's five maps", () => {
     expect(DAY_MAPS).toBe(SERVER_DAY_MAPS);
+  });
+});
+
+describe("fiveMapDailies: which streak rule the Stats sheet gives", () => {
+  const one = { maps: 1 as const };
+  const five = { maps: 5 as const };
+
+  test("on a five-map day's page, the five-map rule", () => {
+    expect(fiveMapDailies(true, [])).toBe(true);
+    expect(fiveMapDailies(true, [one])).toBe(true);
+  });
+
+  test("on a random round, the five-map rule once the player has finished a five-map day", () => {
+    expect(fiveMapDailies(false, [one, five])).toBe(true);
+    expect(fiveMapDailies(false, [five])).toBe(true);
+  });
+
+  test("with only one-map days, or none, the one-map rule, as before the switch", () => {
+    expect(fiveMapDailies(false, [])).toBe(false);
+    expect(fiveMapDailies(false, [one, one])).toBe(false);
   });
 });

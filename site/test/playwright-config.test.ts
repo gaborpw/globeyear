@@ -8,10 +8,15 @@ afterEach(() => {
   vi.resetModules();
 });
 
-/** playwright.config.ts loaded afresh with DATABASE_URL (and CI) as given; the empty string stands for unset. */
-async function loadConfig(env: { DATABASE_URL: string; CI?: string }) {
+/**
+ * playwright.config.ts loaded afresh with DATABASE_URL (and CI, FIVE_MAP_FROM) as given; the empty string stands for
+ * unset. E2E_FIVE_PORT is always unset, so the five-map server is on its default port, one above the first.
+ */
+async function loadConfig(env: { DATABASE_URL: string; CI?: string; FIVE_MAP_FROM?: string }) {
   vi.stubEnv("DATABASE_URL", env.DATABASE_URL);
   vi.stubEnv("CI", env.CI ?? "");
+  vi.stubEnv("FIVE_MAP_FROM", env.FIVE_MAP_FROM ?? "");
+  vi.stubEnv("E2E_FIVE_PORT", "");
   vi.resetModules();
   return (await import("../playwright.config")).default;
 }
@@ -54,15 +59,18 @@ describe("playwright.config.ts and DATABASE_URL", () => {
   });
 
   test("the five-map server is the same server one port up, on the same database, with FIVE_MAP_FROM today", async () => {
-    const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear" });
+    // a FIVE_MAP_FROM in the environment the tests run in never reaches the first server: Playwright passes its own
+    // environment on before a server's, so the first server's empty value clears it (empty is unset)
+    const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear", FIVE_MAP_FROM: "2026-01-01" });
     const [plain, five] = Array.isArray(config.webServer) ? config.webServer : [];
     // the specs that are not the five-map one run with the switch unset, as the site runs today
-    expect(plain.env?.FIVE_MAP_FROM).toBeUndefined();
+    expect(plain.env?.FIVE_MAP_FROM).toBe("");
     expect(five.env?.FIVE_MAP_FROM).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
     expect(String(five.env?.FIVE_MAP_FROM) >= String(five.env?.DAILY_EPOCH)).toBe(true);
     const { FIVE_MAP_FROM, ...rest } = five.env!;
-    expect(FIVE_MAP_FROM).toBeDefined();
-    expect(rest).toEqual(plain.env);
+    const { FIVE_MAP_FROM: cleared, ...plainRest } = plain.env!;
+    expect(FIVE_MAP_FROM).not.toBe(cleared);
+    expect(rest).toEqual(plainRest);
     expect(new URL(five.url!).port).toBe(String(Number(new URL(plain.url!).port) + 1));
     const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, p]));
     expect(projects["five-map"].use?.baseURL).toBe(five.url);

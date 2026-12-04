@@ -33,7 +33,8 @@ const isDay = (r: Response) => /\/api\/day\?/.test(r.url());
 const isGuess = (r: Response) => r.url().endsWith("/api/guess");
 
 const today = () => new Date().toISOString().slice(0, 10);
-const yesterday = () => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+/** The date before a YYYY-MM-DD date. */
+const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 const mean = (scores: number[]) => Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
 
 test.use({ timezoneId: "UTC" });
@@ -45,18 +46,23 @@ async function noShareSheet(page: Page): Promise<void> {
   });
 }
 
-/** Opens / on a first visit: How to play is closed, and the day answers with five maps. */
-async function openDay(page: Page): Promise<DayView> {
+/**
+ * Opens / on a first visit: How to play is closed, and the day answers with five maps. Returns the day and the date the
+ * page asked for it with, which every guess of the day then carries, even one sent after the next UTC midnight.
+ */
+async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   const day = page.waitForResponse(isDay);
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Five maps a day; your day’s score is the average.")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
-  const view: DayView = await (await day).json();
+  const answer = await day;
+  const date = new URL(answer.url()).searchParams.get("date")!;
+  const view: DayView = await answer.json();
   expect(view.maps).toBe(5);
   await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
-  return view;
+  return { view, date };
 }
 
 /** Guesses `year` on the map on screen, and returns the stored result with the next round the server answered. */
@@ -85,7 +91,7 @@ async function onScreen(page: Page, name: string, within: ReturnType<Page["getBy
 }
 
 /** Plays maps from the one on screen to the fifth, checking each reveal; returns the five results in order. */
-async function playOn(page: Page, from: number, before: RoundResult[] = []): Promise<RoundResult[]> {
+async function playOn(page: Page, date: string, from: number, before: RoundResult[] = []): Promise<RoundResult[]> {
   const results = [...before];
   const reveal = page.getByRole("region", { name: "Your result" });
   for (let k = from; k <= 5; k++) {
@@ -95,7 +101,7 @@ async function playOn(page: Page, from: number, before: RoundResult[] = []): Pro
     const { next } = answer;
     const result = withoutNext(answer);
     // every guess of the day carries the day's own date
-    expect((await sent).postDataJSON().localDate).toBe(today());
+    expect((await sent).postDataJSON().localDate).toBe(date);
     results.push(result);
     await expect(reveal.getByText(`${result.score} / 100`, { exact: true })).toBeVisible();
     // the reveal has no Share and no countdown: those come once, with the day
@@ -144,7 +150,7 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
 
     test("five maps in order, each reveal, the day card with five scores and the average, and Share", async ({ page, baseURL }) => {
       await noShareSheet(page);
-      const view = await openDay(page);
+      const { view, date } = await openDay(page);
       expect(view.played).toEqual([]);
       expect(view.next?.round).toBe(1);
       await expect(page.getByTestId("era-line")).toHaveText(`Daily #${view.number} · Map 1 of 5`);
@@ -152,7 +158,7 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       for (const control of ["Stats", "How to play", "Play random"]) await expect(page.getByRole("button", { name: control, exact: true })).toBeVisible();
       await expect(page.getByRole("combobox", { name: "Colours" })).toBeVisible();
 
-      const results = await playOn(page, 1);
+      const results = await playOn(page, date, 1);
       await checkDayCard(page, results);
 
       // Share copies the day's text: five rows and the average, the title and the address
@@ -180,7 +186,7 @@ test.describe("a half-played day", () => {
   test.use(phone);
 
   test("a reload after map 2 opens map 3, and one after map 5 opens the day card", async ({ page }) => {
-    await openDay(page);
+    const { date } = await openDay(page);
     const first: RoundResult[] = [];
     for (let k = 1; k <= 2; k++) {
       await expect(progress(page)).toHaveText(`Map ${k} of 5`);
@@ -197,7 +203,7 @@ test.describe("a half-played day", () => {
     await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
     await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
 
-    const results = await playOn(page, 3, first);
+    const results = await playOn(page, date, 3, first);
     await checkDayCard(page, results);
 
     await page.reload();
@@ -211,20 +217,23 @@ test.describe("the stats after a five-map day", () => {
   test.use(desktop);
 
   test("a one-map day before the switch and a five-map day: played 2, their average, the streak, the five-map rule and both calendar days", async ({ page, baseURL }) => {
-    // Yesterday was before the switch: a one-map day, played through the API with this browser's own cookie.
-    const before = await page.request.get(`/api/day?date=${yesterday()}`);
+    // Yesterday was before the switch: a one-map day, played through the API with this browser's own cookie. Its date
+    // is taken once, so a run that crosses UTC midnight still plays and looks for the same two days.
+    const yesterday = dayBefore(today());
+    const before = await page.request.get(`/api/day?date=${yesterday}`);
     expect(before.status()).toBe(200);
     const oneMap: DayView = await before.json();
     expect(oneMap.maps).toBe(1);
     const stored = await page.request.post("/api/guess", {
       headers: { Origin: new URL(baseURL!).origin },
-      data: { puzzleId: oneMap.next!.puzzleId, year: 2000, tookMs: 5000, localDate: yesterday() },
+      data: { puzzleId: oneMap.next!.puzzleId, year: 2000, tookMs: 5000, localDate: yesterday },
     });
     expect(stored.status()).toBe(200);
     const old: RoundResult = await stored.json();
 
-    await openDay(page);
-    const results = await playOn(page, 1);
+    const { date } = await openDay(page);
+    expect(dayBefore(date)).toBe(yesterday);
+    const results = await playOn(page, date, 1);
     const average = mean(results.map((r) => r.score));
     await checkDayCard(page, results);
 
@@ -239,9 +248,17 @@ test.describe("the stats after a five-map day", () => {
 
     // the calendar: today's five-map day by its average, yesterday's one-map day as before
     const label = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
-    await expect(sheet.getByRole("cell", { name: `${label(today())}: average ${average} of 5 maps`, exact: true })).toBeVisible();
-    if (yesterday().slice(0, 7) !== today().slice(0, 7)) await sheet.getByRole("button", { name: "Previous month" }).click();
+    await expect(sheet.getByRole("cell", { name: `${label(date)}: average ${average} of 5 maps`, exact: true })).toBeVisible();
+    if (yesterday.slice(0, 7) !== date.slice(0, 7)) await sheet.getByRole("button", { name: "Previous month" }).click();
     const off = old.distance === 0 ? "exact" : old.distance === 1 ? "off by 1 year" : `off by ${old.distance} years`;
-    await expect(sheet.getByRole("cell", { name: `${label(yesterday())}: ${old.score}, ${off}`, exact: true })).toBeVisible();
+    await expect(sheet.getByRole("cell", { name: `${label(yesterday)}: ${old.score}, ${off}`, exact: true })).toBeVisible();
+
+    // A random year after the day: its round is one map, but the daily's rule is still the five-map one
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Play a random year", exact: true }).click();
+    await expect(page).toHaveURL(/\/random$/);
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await page.getByRole("button", { name: "Stats", exact: true }).click();
+    await expect(sheet.getByText(/^Finish all five maps of each day's daily to keep your streak\./)).toBeVisible();
   });
 });
