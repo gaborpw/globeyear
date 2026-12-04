@@ -126,7 +126,7 @@ describe("getStats", () => {
           average: 50,
           bestScore: 50,
           buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-          days: [{ date: "2027-01-10", score: 50, distance: 0 }],
+          days: [{ date: "2027-01-10", score: 50, distance: 0, maps: 1 }],
         },
         random: { played: 1, average: 20 },
       });
@@ -138,7 +138,7 @@ describe("getStats", () => {
           average: 90,
           bestScore: 90,
           buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0],
-          days: Array.from({ length: 10 }, (_, i) => ({ date: dateOf(i + 1), score: 90, distance: 0 })),
+          days: Array.from({ length: 10 }, (_, i) => ({ date: dateOf(i + 1), score: 90, distance: 0, maps: 1 })),
         },
         random: { played: 2, average: 75 },
       });
@@ -173,17 +173,17 @@ describe("getStats", () => {
       const mine = (await getStats(b, TODAY, deps(db))).daily;
       expect(mine.bestScore).toBe(93);
       expect(mine.days).toEqual([
-        { date: "2027-01-02", score: 93, distance: 3 },
-        { date: "2027-01-08", score: 86, distance: 6 },
-        { date: "2027-01-09", score: 70, distance: 12 },
+        { date: "2027-01-02", score: 93, distance: 3, maps: 1 },
+        { date: "2027-01-08", score: 86, distance: 6, maps: 1 },
+        { date: "2027-01-09", score: 70, distance: 12, maps: 1 },
       ]);
       const theirs = (await getStats(a, TODAY, deps(db))).daily;
       expect(theirs.bestScore).toBe(100);
       expect(theirs.days).toEqual([
-        { date: "2027-01-03", score: 100, distance: 0 },
-        { date: "2027-01-04", score: 98, distance: 1 },
-        { date: "2027-01-08", score: 61, distance: 18 },
-        { date: "2027-01-08", score: 95, distance: 2 },
+        { date: "2027-01-03", score: 100, distance: 0, maps: 1 },
+        { date: "2027-01-04", score: 98, distance: 1, maps: 1 },
+        { date: "2027-01-08", score: 61, distance: 18, maps: 1 },
+        { date: "2027-01-08", score: 95, distance: 2, maps: 1 },
       ]);
     });
   });
@@ -218,7 +218,7 @@ describe("getStats", () => {
           average: 40,
           bestScore: 40,
           buckets: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
-          days: [9, 10].map((n) => ({ date: dateOf(n), score: 40, distance: 0 })),
+          days: [9, 10].map((n) => ({ date: dateOf(n), score: 40, distance: 0, maps: 1 })),
         },
         random: NOTHING.random,
       });
@@ -230,7 +230,7 @@ describe("getStats", () => {
           average: 100,
           bestScore: 100,
           buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-          days: [{ date: "2027-01-10", score: 100, distance: 0 }],
+          days: [{ date: "2027-01-10", score: 100, distance: 0, maps: 1 }],
         },
         random: { played: 2, average: 20 },
       });
@@ -290,7 +290,7 @@ describe("getStats", () => {
           average: scored.score,
           bestScore: scored.score,
           buckets,
-          days: [{ date: TODAY, score: scored.score, distance: scored.distance }],
+          days: [{ date: TODAY, score: scored.score, distance: scored.distance, maps: 1 }],
         },
         random: { played: 1, average: other.score },
       });
@@ -390,7 +390,7 @@ describe("GET /api/stats", () => {
       const body = JSON.parse(text);
       expect(Object.keys(body).sort()).toEqual(["daily", "random"]);
       expect(Object.keys(body.daily).sort()).toEqual(["average", "best", "bestScore", "buckets", "current", "days", "played"]);
-      expect(Object.keys(body.daily.days[0]).sort()).toEqual(["date", "distance", "score"]);
+      expect(Object.keys(body.daily.days[0]).sort()).toEqual(["date", "distance", "maps", "score"]);
       expect(Object.keys(body.random).sort()).toEqual(["average", "played"]);
       expect(text).not.toMatch(MAP_ID_ANYWHERE);
       expect(text).not.toMatch(ANSWER_WORDS);

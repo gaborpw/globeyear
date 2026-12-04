@@ -18,13 +18,24 @@
 //
 // The day that counts as today is the player's own date, checked as the daily's is (dayNumber in rounds.ts), so the
 // streak follows the player's midnight, not the server's.
+//
+// The five-map daily (docs/five-map-daily.md, section 4; Peter's answers A1 and B1). A five-map day counts as played
+// once all five of its rounds (puzzle kind day_round, its day in puzzle.round_day) have this player's results; an
+// unfinished day is not played, so it neither counts nor keeps the streak. Its score is the mean of the five, rounded
+// (dayScore), its distance the mean of the five distances, rounded, and its date the results' local date, the date it
+// was started (guess in rounds.ts binds every round to its day's date, so one finished after midnight counts for the
+// day it was started). A one-map day from before the switch is a played day whose score is its one score. The played
+// count, the average, the best score, the buckets, the streaks and the calendar are all over days, both kinds
+// together, so a streak runs across the switch. Should both exist for one day (a rollback past the switch date), the
+// finished five-map day counts and the one-map result is left out. Random rounds are counted as before.
 import "server-only";
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, min, sql } from "drizzle-orm";
 import type { Era } from "../game/eras";
-import { squares } from "../game/score";
+import { dayScore, squares } from "../game/score";
 import { streaks } from "../game/streak";
 import { db as defaultDb } from "./db/client";
 import { puzzle, result } from "./db/schema";
+import { DAY_MAPS } from "./day-schedule";
 import { dayNumber } from "./rounds";
 import type { RoundDeps } from "./rounds";
 
@@ -39,8 +50,11 @@ export type Stats = {
     bestScore: number | null;
     /** buckets[i] counts the daily scores that fill i of the share text's ten squares (squares in score.ts). */
     buckets: number[];
-    /** Each daily played, by the result's local date (YYYY-MM-DD), oldest first. */
-    days: Array<{ date: string; score: number; distance: number }>;
+    /**
+     * Each day played, by the results' local date (YYYY-MM-DD), oldest first: its score and distance (on a five-map
+     * day the means of its five, rounded), and `maps`, 5 for a five-map day and 1 for a one-map day.
+     */
+    days: Array<{ date: string; score: number; distance: number; maps: 1 | 5 }>;
   };
   random: { played: number; average: number | null };
 };
@@ -62,18 +76,30 @@ const averageOf = (total: number, played: number): number | null => (played === 
 export async function getStats(playerId: string, localDate: string, deps: StatsDeps = {}, era: Era = "modern"): Promise<Stats> {
   const today = dayNumber(localDate, deps);
   const database = deps.db ?? defaultDb();
-  const theirs = (kind: "daily" | "random") => and(eq(result.playerId, playerId), eq(puzzle.kind, kind), eq(puzzle.era, era));
+  const theirs = (kind: "daily" | "random" | "day_round") => and(eq(result.playerId, playerId), eq(puzzle.kind, kind), eq(puzzle.era, era));
   // a daily's day, from either schedule: only one of the two is set (puzzle_daily_shape_check)
   const day = sql<number | null>`coalesce(${puzzle.dailyNumber}, ${puzzle.eraDay})`;
 
-  const [dailies, [random]] = await Promise.all([
+  const [dailies, fives, [random]] = await Promise.all([
     // At most one result per player per puzzle, and one daily puzzle per era a day: one row per day played.
     database
       .select({ number: day, score: result.score, distance: result.distance, date: result.localDate })
       .from(result)
       .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
-      .where(theirs("daily"))
-      .orderBy(asc(result.localDate), asc(day)),
+      .where(theirs("daily")),
+    // The five-map days this player finished: all five rounds have a result (one per round, one puzzle per round).
+    database
+      .select({
+        number: puzzle.roundDay,
+        scores: sql<number[]>`array_agg(${result.score})`,
+        distance: sql<number>`sum(${result.distance})`.mapWith(Number),
+        date: min(result.localDate),
+      })
+      .from(result)
+      .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
+      .where(theirs("day_round"))
+      .groupBy(puzzle.roundDay)
+      .having(sql`count(*) = ${DAY_MAPS}`),
     // Random rounds have no limit, so they are counted in the database rather than read one by one.
     database
       .select({ played: count(), total: sql<number>`coalesce(sum(${result.score}), 0)`.mapWith(Number) })
@@ -82,26 +108,38 @@ export async function getStats(playerId: string, localDate: string, deps: StatsD
       .where(theirs("random")),
   ]);
 
+  // One entry per day played, by its number; a finished five-map day takes the place of a one-map result on its day.
+  type Day = Stats["daily"]["days"][number] & { number: number };
+  const byNumber = new Map<number, Day>();
+  // A daily puzzle always has its day number (puzzle_daily_shape_check); the check is for the type only.
+  for (const { number, score, distance, date } of dailies) if (number !== null) byNumber.set(number, { number, date, score, distance, maps: 1 });
+  for (const { number, scores, distance, date } of fives) {
+    if (number === null || date === null) continue;
+    byNumber.set(number, { number, date, score: dayScore(scores.map(Number)), distance: Math.round(distance / DAY_MAPS), maps: 5 });
+  }
+  const played = [...byNumber.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.number - b.number));
+
   const buckets = Array<number>(BUCKETS).fill(0);
   let total = 0;
   let bestScore: number | null = null;
-  for (const { score } of dailies) {
+  for (const { score } of played) {
     buckets[squares(score)] += 1;
     total += score;
     bestScore = Math.max(bestScore ?? 0, score);
   }
-  // A daily puzzle always has its day number (puzzle_daily_shape_check); the filter is for the type only.
-  const days = dailies.flatMap(({ number }) => (number === null ? [] : [number]));
 
   return {
     daily: {
-      played: dailies.length,
-      ...streaks(days, today),
-      average: averageOf(total, dailies.length),
+      played: played.length,
+      ...streaks(
+        played.map((d) => d.number),
+        today,
+      ),
+      average: averageOf(total, played.length),
       bestScore,
       buckets,
       // field by field, so nothing else a row may hold one day is passed on
-      days: dailies.map(({ date, score, distance }) => ({ date, score, distance })),
+      days: played.map(({ date, score, distance, maps }) => ({ date, score, distance, maps })),
     },
     random: { played: random.played, average: averageOf(random.total, random.played) },
   };

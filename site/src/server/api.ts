@@ -10,9 +10,12 @@
 //
 // Rate limits (src/server/ratelimit.ts), per player and per address:
 // - guesses (POST /api/guess): 30 a minute;
-// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/stats and GET /api/puzzle/{id}/spread
-//   together. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
+// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/day, GET /api/stats and
+//   GET /api/puzzle/{id}/spread together. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
 //   player row, as /api/random does, and so does a stats or spread request.
+// A five-map day (docs/five-map-daily.md) stays well inside both: five guesses a day per era (the order rule and one
+// result per round keep it at exactly five), at most 20 a day over the four eras, and per map one day call plus a map
+// and names fetch.
 // The map and names of a puzzle make nothing and need no player, but each request reads files (or, for an unknown id,
 // writes a log line), so each route is counted per address only: 120 a minute (PUZZLE_FILE_LIMIT), unknown ids too.
 import "server-only";
@@ -27,7 +30,7 @@ import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
 import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
-import { PUZZLE_ID, dayNumber, erasOf, getDaily, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import { PUZZLE_ID, dayNumber, erasOf, getDaily, getDay, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
 import { getSpread } from "./spread";
 import { spreadKey } from "./spread-count";
@@ -109,6 +112,24 @@ export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Re
     return json(await getDaily(me, date, deps, era));
   } catch (e) {
     return answerError(e, "GET /api/daily");
+  }
+}
+
+/**
+ * GET /api/day?date=YYYY-MM-DD[&era=<era>]: this player's day of the era's daily (the modern one unless named) for
+ * their local date, as a DayView (getDay in rounds.ts): the rounds played with their results and the next round, on a
+ * five-map day or, before FIVE_MAP_FROM, a one-map one. not_found for an era the data does not hold. Counted with the
+ * new puzzles, as the daily is.
+ */
+export async function dayGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    const date = localDateOf(request, deps);
+    const era = held(eraOf(request), deps);
+    const { id: me } = await player(deps, "puzzle");
+    return json(await getDay(me, date, deps, era));
+  } catch (e) {
+    return answerError(e, "GET /api/day");
   }
 }
 
@@ -195,7 +216,8 @@ export async function namesGet(request: Request, puzzleId: string, deps: ApiDeps
 }
 
 /**
- * POST /api/guess `{ puzzleId, year, tookMs, localDate }`: the stored result of this player's guess, a RoundResult.
+ * POST /api/guess `{ puzzleId, year, tookMs, localDate }`: the stored result of this player's guess, a RoundResult; on
+ * a round of a five-map day with the next round too (GuessResult in rounds.ts).
  * Only a guess whose browser sent its player cookie back may count in today's spread, under its address's key
  * (src/server/spread-count.ts); every guess is stored and scored the same.
  */
@@ -206,8 +228,8 @@ export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<R
     count(deps, "guess", "ip", address);
     const input = parseGuess(parseJson(await readBody(request)), deps);
     const me = await player(deps, "guess");
-    const key = me.isNew ? null : spreadKey(input.puzzleId, address, deps.secret ?? playerSecret());
-    return json(await guess(me.id, input.puzzleId, input.year, input.tookMs, input.localDate, deps, key));
+    const keyOf = me.isNew ? null : (subject: string) => spreadKey(subject, address, deps.secret ?? playerSecret());
+    return json(await guess(me.id, input.puzzleId, input.year, input.tookMs, input.localDate, deps, keyOf));
   } catch (e) {
     return answerError(e, "POST /api/guess");
   }

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { distance as distanceOf, score as scoreOf } from "../../src/game/score";
 import { distinctIds, loadCatalogue, spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
@@ -23,6 +23,9 @@ import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
 
 beforeAll(requireDatabase);
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const FIXTURE = fileURLToPath(new URL("../fixtures/data", import.meta.url));
 const catalogue = loadCatalogue(FIXTURE);
@@ -585,23 +588,28 @@ describe("guess", () => {
     });
   });
 
-  test("a round of a five-map day is not_found to this version's routes, storing nothing", async () => {
-    // Migration 0004 holds them, and the five-map routes play them; here one must never pass for a random round.
+  test("a round of a five-map day plays by its id under its day's rules, and is never the one-map daily", async () => {
+    // Migration 0004 holds them (written by ensureDaySchedule from FIVE_MAP_FROM's day on); with it unset (these deps
+    // leave it to the environment, where it is unset), the day is one map and its daily is as before.
+    vi.stubEnv("FIVE_MAP_FROM", "");
     await withDb(async (db) => {
       const me = await newPlayer(db);
-      await db.insert(dayRound).values({ era: "modern", number: 10, roundNo: 1, mapId: M1, year: 1947, viewLon: 0, viewLat: 0 });
-      const [{ id }] = await db
+      await db.insert(dayRound).values([1, 2, 3, 4, 5].map((roundNo) => ({ era: "modern" as const, number: 10, roundNo, mapId: M1, year: 1947, viewLon: 0, viewLat: 0 })));
+      const [one, two] = await db
         .insert(puzzle)
-        .values({ kind: "day_round", mapId: M1, year: 1947, viewLon: 0, viewLat: 0, roundDay: 10, roundNo: 1 })
+        .values([1, 2].map((roundNo) => ({ kind: "day_round" as const, mapId: M1, year: 1947, viewLon: 0, viewLat: 0, roundDay: 10, roundNo })))
         .returning({ id: puzzle.id });
-      expect(await codeOf(() => getMap(id, deps(db)))).toBe("not_found");
-      expect(await codeOf(() => getNames(id, deps(db)))).toBe("not_found");
-      expect(await codeOf(() => guess(me, id, 1947, 0, "2027-01-10", deps(db)))).toBe("not_found");
+      expect((await getMap(one.id, deps(db))).length).toBeGreaterThan(0);
+      expect((await getNames(one.id, deps(db))).names.length).toBeGreaterThan(0);
+      // not before round 1, not on another day's date, then in order
+      expect(await codeOf(() => guess(me, two.id, 1947, 0, "2027-01-10", deps(db)))).toBe("bad_request");
+      expect(await codeOf(() => guess(me, one.id, 1947, 0, "2027-01-09", deps(db)))).toBe("bad_date");
       expect(await results(db)).toHaveLength(0);
+      expect(await guess(me, one.id, 1947, 0, "2027-01-10", deps(db))).toMatchObject({ score: 100, next: { round: 2, puzzleId: two.id } });
       // nor is it the day's daily
       const day = await getDaily(me, "2027-01-10", deps(db));
       expect(day.kind).toBe("daily");
-      expect(day.puzzleId).not.toBe(id);
+      expect([one.id, two.id]).not.toContain(day.puzzleId);
     });
   });
 
