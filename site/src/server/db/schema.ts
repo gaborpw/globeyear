@@ -14,6 +14,8 @@
 //
 // Deleting a player (migration 0003) deletes their results and leaves their random puzzles in place with no owner
 // (player_id set to null), so another player's result on one of them is never deleted with it.
+// An owner-less random puzzle that nobody's result points at is left in place too: it is a map, a year and a view,
+// with nothing of the deleted player in it, and deleting it would need a sweep that buys nothing.
 //
 // Sign-in (docs/sign-in-design.md) adds an account, which owns exactly one player, and its sessions. A player that has an
 // account is deleted only after the account; deleting an account deletes its sessions.
@@ -147,7 +149,7 @@ export const result = pgTable(
     unique("result_player_puzzle_unique").on(t.playerId, t.puzzleId),
     // Finds the counted results of a daily: the spread's own count, and the cap per address.
     index("result_puzzle_spread_key_idx").on(t.puzzleId, t.spreadKey).where(sql`${t.spreadKey} is not null`),
-    // Finds a puzzle's results when the puzzle is deleted (with its player), instead of reading the whole table.
+    // Finds a puzzle's results, and those to delete with it if a puzzle is ever deleted, instead of reading the whole table.
     index("result_puzzle_id_idx").on(t.puzzleId),
     check("result_distance_check", sql`${t.distance} >= 0`),
     check("result_score_check", sql`${t.score} between 0 and 100`),

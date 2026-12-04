@@ -1,7 +1,7 @@
 // The database schema (src/server/db/schema.ts and its migration in drizzle/) against a real Postgres, each test in a
 // database of its own (test/db/helpers.ts), and the shared client in src/server/db/client.ts.
 // Needs Postgres: `docker compose up -d --wait` in site/.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
@@ -243,6 +243,14 @@ describe("result", () => {
   });
 });
 
+/** How many committed migrations come before the one named `name` (its tag without the number), as olderMigrations counts. */
+async function migrationsBefore(name: string): Promise<number> {
+  const journal = JSON.parse(await readFile(join(MIGRATIONS, "meta", "_journal.json"), "utf8")) as { entries: Array<{ tag: string }> };
+  const index = journal.entries.findIndex((e) => e.tag.replace(/^\d+_/, "") === name);
+  if (index < 0) throw new Error(`no committed migration named ${name}`);
+  return index;
+}
+
 describe("player", () => {
   test("deleting a player deletes their results and nobody else's; their random puzzles stay, with no owner", async () => {
     await withDb(async (db) => {
@@ -271,6 +279,25 @@ describe("player", () => {
     });
   });
 
+  test("deleting a player deletes their daily results; the daily puzzles and other players' daily results stay", async () => {
+    await withDb(async (db) => {
+      const [a, b] = [await newPlayer(db), await newPlayer(db)];
+      await newDay(db, 1);
+      await newDay(db, 2);
+      const [day1, day2] = [await newPuzzle(db, dailyPuzzle(1)), await newPuzzle(db, dailyPuzzle(2))];
+      await db.insert(result).values([aResult(a, day1), aResult(a, day2), aResult(b, day1)]);
+
+      await db.delete(player).where(eq(player.id, a));
+
+      const puzzles = await db.select({ id: puzzle.id, playerId: puzzle.playerId }).from(puzzle);
+      expect(puzzles.map((p) => p.id).sort()).toEqual([day1, day2].sort());
+      expect(puzzles.every((p) => p.playerId === null)).toBe(true);
+      const results = await db.select({ playerId: result.playerId, puzzleId: result.puzzleId }).from(result);
+      expect(results).toEqual([{ playerId: b, puzzleId: day1 }]);
+      expect(await db.select().from(daily)).toHaveLength(2);
+    });
+  });
+
   test("a database migrated from the previous version keeps other players' results when a player is deleted", async () => {
     const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
     try {
@@ -288,7 +315,7 @@ describe("player", () => {
 
         expect(await db.select({ playerId: puzzle.playerId }).from(puzzle)).toEqual([{ playerId: null }]);
         expect(await db.select({ playerId: result.playerId }).from(result)).toEqual([{ playerId: b }]);
-      }, await olderMigrations(parent, 3));
+      }, await olderMigrations(parent, await migrationsBefore("random-owner-set-null")));
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
@@ -326,6 +353,11 @@ describe("puzzle", () => {
       await newDay(db, 1);
       // the state a deleted owner leaves (on delete set null); the site itself always gives one (newRandom)
       await newPuzzle(db, { ...randomPuzzle(p), playerId: null });
+      await refused(
+        db.insert(puzzle).values({ ...randomPuzzle(p), playerId: null, dailyNumber: 1 }),
+        CHECK,
+        "puzzle_random_shape_check",
+      );
       await refused(
         db.insert(puzzle).values({ ...randomPuzzle(p), dailyNumber: 1 }),
         CHECK,

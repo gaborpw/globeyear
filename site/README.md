@@ -41,6 +41,11 @@ migration in `drizzle/`, which is committed with the change and never edited by 
 the migrations to the database in `DATABASE_URL`. The server reaches the database through `db()` in
 `src/server/db/client.ts`, which opens one connection pool per process on first use.
 
+Deleting a player deletes their results and nothing of anyone else's. A daily puzzle belongs to no player and stays.
+A random puzzle stays too, with its owner (`player_id`) emptied, because another player may have guessed it and their
+result stays with it (migration `0003_random-owner-set-null`; before it, the delete took the puzzle and every result on
+it). No code deletes a player yet; account deletion will, after the account itself, since an account's player cannot go first (`docs/sign-in-design.md`, section 9).
+
 The database tests (`test/db/*.db.test.ts`) run with the unit tests in `npm test`, so they need Postgres running.
 Without `DATABASE_URL` they use the local database from `docker-compose.yml`; in CI, `DATABASE_URL` must be set. They
 only run against a Postgres on this machine. Each test gets a new database with a random name, migrated from
