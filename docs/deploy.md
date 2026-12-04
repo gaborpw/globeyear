@@ -258,10 +258,16 @@ every player would share one limit, or a player could pick their own key. So it 
    Then open the same address on the phone over mobile data, not Wi-Fi.
 3. Compare with the laptop's own address (`curl -s https://api.ipify.org`; on the phone, any "what is my IP" page).
    Each answer lists `forwardedForFromRight`: entry 1 is what `TRUSTED_PROXY_HOPS = 1` takes, entry 2 what 2 takes.
-   - If entry 1 is the device's own address in both runs, the current setting is right.
-   - If the device's address is entry 2 and entry 1 is a Railway address, `TRUSTED_PROXY_HOPS` must be 2.
-   - If `X-Forwarded-For` is unreliable but `x-real-ip` is the device's address in both runs (and not `192.0.2.2`),
-     switch `clientIp` to `X-Real-IP`.
+   The setting is now 2, and `clientIp` in each answer is what the server keys on.
+   - If the device's address is entry 2 and entry 1 is a Railway address in both runs, the current setting is right:
+     `clientIp` shows the device's address.
+   - If `X-Forwarded-For` has a single entry, the device's own address, `clientIp` shows `unknown`: every player would
+     share one key. `TRUSTED_PROXY_HOPS` must go back to 1, or, if `x-real-ip` is the device's address in both runs
+     (and not `192.0.2.2`), `clientIp` switches to `X-Real-IP`.
+   - If Railway adds more than one address of its own (the device's address is entry 3 or further left),
+     `TRUSTED_PROXY_HOPS` must be that entry's number.
+   - If `X-Forwarded-For` is unreliable in any other way but `x-real-ip` is the device's address in both runs (and not
+     `192.0.2.2`), switch `clientIp` to `X-Real-IP`.
    - In the second run, `192.0.2.1` must never be what `clientIp` shows, and `siteHost` must still be the Railway
      address, not `example.com`. If `x-forwarded-host` shows `example.com`, Railway passes a client's value through:
      see "Security headers on the real domain".
