@@ -195,7 +195,13 @@ version starts, the old one is still serving from the old release and still writ
 before the start would break for it and miss afterwards; and a rollback finds the ids it wrote unchanged.
 
 A puzzle already stored whose years the new release no longer covers says "This puzzle was retired." and offers a
-random year (Review Focus 4 of the plan), so changing the release never breaks a stored round.
+random year (Review Focus 4 of the plan), never an error.
+
+Going back to an earlier release is the one case aliases do not cover. Aliases only lead from old ids to new ones, so
+the earlier release does not know the ids a later one introduced. After a rollback across a release that renamed ids,
+every round stored under a new id since that release (a day scheduled, a puzzle played) says "This puzzle was
+retired." until the site rolls forward again. Nothing is lost: the stored rows are never changed, and rolling forward
+restores those rounds as they were. Rounds stored under ids the earlier release has are not affected.
 
 ## First deploy checklist
 
@@ -382,7 +388,11 @@ needed; no test showed a problem.
   brings back that deployment's image and its variables, with no build, in seconds. Railway keeps old images 24 hours
   on the trial and free plans, 72 on Hobby, 120 on Pro; older ones offer **Redeploy** instead, which builds again.
 - **A bad variable.** A rollback brings back the old variables too. Otherwise fix the variable and deploy.
-- **A bad data release.** Set `DATA_RELEASE` and `DATA_SHA256` back to the last good release and deploy.
+- **A bad data release.** Set `DATA_RELEASE` and `DATA_SHA256` back to the last good release and deploy. If the
+  release being undone renamed map ids, the rounds stored under the new ids since it went live show as retired until
+  the site rolls forward again; nothing is lost, and rolling forward restores them ("Pinning a new data release").
+  A rollback of the code alone (the deployment's **Rollback**) brings back the image built with the earlier release,
+  so it does the same.
 - **A migration.** A rollback does not undo one (see "Pre-deploy command"). Restore the Postgres volume from the
   last backup taken before it (checklist step 3 turns the schedule on); restoring one is its own decision, with
   Peter, since it loses every result stored after that backup.

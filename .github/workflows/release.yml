@@ -52,9 +52,9 @@ jobs:
           recorded="$(jq -r '.releases[]' data/released-ids.json)"
           published="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName -q '.[].tagName')"
           missing=""
-          for t in $published; do
-            if [[ "$t" != "$TAG" ]] && ! grep -qxF "$t" <<< "$recorded"; then missing="$missing $t"; fi
-          done
+          while IFS= read -r t; do
+            if [[ -n "$t" && "$t" != "$TAG" ]] && ! grep -qxF -- "$t" <<< "$recorded"; then missing="$missing $t"; fi
+          done <<< "$published"
           if [[ -n "$missing" ]]; then
             echo "published releases missing from data/released-ids.json:$missing"
             exit 1

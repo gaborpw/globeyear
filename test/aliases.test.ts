@@ -145,7 +145,9 @@ describe("the record file", () => {
     const r = parseReleased(JSON.parse(text));
     expect(formatReleased(r)).toBe(text);
     expect(r.releases).toEqual(["v0.1.0", "v0.2.0"]);
-    const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8"));
+    const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: Record<keyof Released["eras"], Span[]> };
+    // v0.2.0's four eras and their span counts, so an empty or cut fixture cannot pass by checking nothing
+    expect(Object.fromEntries(Object.entries(v020.eras).map(([era, spans]) => [era, spans.length]))).toEqual({ modern: 46, "classical-ancient": 151, medieval: 151, "early-modern": 116 });
     for (const [era, spans] of Object.entries(v020.eras) as Array<[keyof Released["eras"], Span[]]>) {
       for (const s of spans) expect(r.eras[era][s.id].some(([from, to]) => from <= s.startYear && s.endYear <= to), `${era} ${s.id}`).toBe(true);
     }

@@ -95,6 +95,7 @@ describe.skipIf(!real)("the older eras built from Cliopatria", () => {
     for (const era of ERAS) {
       const ix = index.get(era)!;
       expect(ix.aliases, era).toEqual([]);
+      expect(v020.eras[era].length, era).toBe({ "classical-ancient": 151, medieval: 151, "early-modern": 116 }[era]);
       for (const s of v020.eras[era]) for (const year of [s.startYear, s.endYear]) expect(resolve(ix.maps, ix.aliases, s.id, year), `${era} ${s.id} ${year}`).toBe(s.id);
     }
   });

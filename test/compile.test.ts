@@ -226,6 +226,7 @@ describe.skipIf(!hasSources())("the real build", () => {
       mec1246e7460a: "m10833bc6d5f0",
     };
     const old = v020.eras.modern;
+    expect(old).toHaveLength(46);
     expect(index.aliases).toEqual(
       old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] })).sort((a, b) => (a.id < b.id ? -1 : 1)),
     );
