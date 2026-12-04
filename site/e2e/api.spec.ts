@@ -150,6 +150,26 @@ test.describe("the game API", () => {
     expect((await (await fetch(dailyUrl)).json()).result).toBeNull();
   });
 
+  test("GET /api/day with FIVE_MAP_FROM unset: the day's daily as its one round, then played with its result", async ({ baseURL }) => {
+    const first = await fetch(`${baseURL}/api/daily?date=${today()}`);
+    const view: PuzzleView = await first.json();
+    const cookie = playerCookie(first);
+    const dayUrl = `${baseURL}/api/day?date=${today()}`;
+    const fresh = await fetch(dayUrl, { headers: { cookie } });
+    expect(fresh.status).toBe(200);
+    expect(fresh.headers.get("cache-control")).toBe("private, no-store");
+    const day = await fresh.json();
+    expect(day).toMatchObject({ number: view.number, maps: 1, played: [], score: null, next: { round: 1, puzzleId: view.puzzleId, view: view.view } });
+    expect(JSON.stringify(day)).not.toMatch(ANSWER_WORDS);
+    expect(JSON.stringify(day)).not.toMatch(MAP_ID_ANYWHERE);
+    const guess = await postJson(`${baseURL}/api/guess`, { puzzleId: view.puzzleId, year: 1990, tookMs: 1000, localDate: today() }, { cookie });
+    const scored: RoundResult = await guess.json();
+    // a one-map daily's answer is as it was: no next round
+    expect(Object.keys(scored).sort()).toEqual(["clues", "distance", "guess", "score", "span"]);
+    const played = await (await fetch(dayUrl, { headers: { cookie } })).json();
+    expect(played).toMatchObject({ maps: 1, next: null, score: scored.score, played: [{ round: 1, puzzleId: view.puzzleId, result: scored }] });
+  });
+
   test("with no cookie on any request, a random round plays through, and a guess is kept once per player", async ({ baseURL }) => {
     const made = await fetch(`${baseURL}/api/random`, { method: "POST", headers: { "content-type": "application/json" } });
     expect(made.status).toBe(200);

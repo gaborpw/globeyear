@@ -7,11 +7,13 @@
 //   request. A cookieless guess is still stored and scored for its player as before; it is only left out of the count.
 //   Such a browser could never ask for the spread itself, since its next request is another new player.
 // - it is one of the first SPREAD_PER_ADDRESS counted results from its client address (clientIp in http.ts, the rate
-//   limiter's key: an IPv4 address, or an IPv6 /64) on that daily.
+//   limiter's key: an IPv4 address, or an IPv6 /64) on that daily. On a five-map day the cap is per day: counted at
+//   round 1, and rounds 2 to 5 carry round 1's key (guess in rounds.ts).
 //
 // The address itself is never stored. A counted result keeps spreadKey(): an HMAC-SHA256, under the cookie secret, of
-// the puzzle id and the address. The cap is counted from it in the database, so a restart of the server changes
-// nothing. Because the puzzle is part of the key, the keys of one address on two days do not match, so they cannot be
+// the daily's subject (spreadSubject in rounds.ts: a one-map daily's puzzle id, a five-map day's era and day) and the
+// address. The cap is counted from it in the database, so a restart of the server changes
+// nothing. Because the day is part of the key, the keys of one address on two days do not match, so they cannot be
 // used to link a player's days. Rotating the secret starts every address's count again for the day it happens.
 import "server-only";
 import { createHmac } from "node:crypto";
@@ -25,9 +27,12 @@ import { checkSecret } from "./env";
  */
 export const SPREAD_PER_ADDRESS = 3;
 
-/** The spread key of a result on `puzzleId` from client address `address`: 43 base64url characters. */
-export function spreadKey(puzzleId: string, address: string, secret: string): string {
+/**
+ * The spread key of a result on the daily `subject` (spreadSubject in rounds.ts) from client address `address`: 43
+ * base64url characters.
+ */
+export function spreadKey(subject: string, address: string, secret: string): string {
   checkSecret(secret);
   // a label of its own, so the key can never equal a cookie's signature, which is made with the same secret
-  return createHmac("sha256", secret).update(`globeyear spread key\n${puzzleId}\n${address}`, "utf8").digest("base64url");
+  return createHmac("sha256", secret).update(`globeyear spread key\n${subject}\n${address}`, "utf8").digest("base64url");
 }

@@ -61,3 +61,14 @@ export function score(distance: number, range: { min: number; max: number }, era
 export function squares(score: number): number {
   return Math.round(score / 10);
 }
+
+/**
+ * A day's score (docs/five-map-daily.md, section 1): the mean of its rounds' scores, rounded to a whole number. A
+ * five-map day's is the mean of its five; a one-map day's (before the switch) its one score. It is what the stats, the
+ * streak, the spread and the share text use. Throws for no scores, or a score that is not a whole number from 0 to 100.
+ */
+export function dayScore(scores: readonly number[]): number {
+  if (scores.length === 0) throw new Error("a day's score needs at least one round's score");
+  if (!scores.every((s) => Number.isInteger(s) && s >= 0 && s <= 100)) throw new Error("a score must be a whole number from 0 to 100");
+  return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+}

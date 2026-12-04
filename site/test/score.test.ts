@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ERA_PACE, distance, paceOf, score, squares } from "../src/game/score";
+import { ERA_PACE, dayScore, distance, paceOf, score, squares } from "../src/game/score";
 
 // The three tests from the plan (Task 3), as written there.
 
@@ -81,4 +81,19 @@ test("the modern era keeps its pace of half its width, whether it is named or no
   expect([0, 1, 3, 5, 10, 21, 40, 80].map((d) => score(d, modern, "modern"))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
   expect(paceOf("modern", modern)).toBe(40);
   expect(paceOf("medieval", modern)).toBe(151);
+});
+
+test("a day's score is the mean of its rounds' scores, rounded; a one-map day's is its one score", () => {
+  // the plan's share text: 84, 61, 100, 33 and 92 average 74 (74.0)
+  expect(dayScore([84, 61, 100, 33, 92])).toBe(74);
+  // a mean of five whole numbers ends in .0, .2, .4, .6 or .8: 74.4 down, 74.6 up
+  expect(dayScore([84, 61, 100, 33, 94])).toBe(74);
+  expect(dayScore([84, 61, 100, 33, 95])).toBe(75);
+  expect(dayScore([0, 0, 0, 0, 0])).toBe(0);
+  expect(dayScore([100, 100, 100, 100, 100])).toBe(100);
+  expect(dayScore([86])).toBe(86);
+  // halves round up, as Math.round does for the stats' other averages
+  expect(dayScore([50, 51])).toBe(51);
+  expect(() => dayScore([])).toThrow();
+  for (const bad of [-1, 101, 50.5, Number.NaN]) expect(() => dayScore([50, bad]), String(bad)).toThrow();
 });
