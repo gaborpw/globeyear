@@ -20,6 +20,7 @@ import type { RoundDeps } from "../../src/server/rounds";
 import { getStats } from "../../src/server/stats";
 import type { Stats } from "../../src/server/stats";
 import { cookieJar } from "../cookie-jar";
+import { viaRailway } from "../forwarded-for";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, yearsIn } from "../leaks";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
@@ -315,13 +316,13 @@ function setup(db: Db, extra: Partial<ApiDeps> = {}) {
 }
 
 function get(browser: Browser, path: string): Request {
-  return new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10" } });
+  return new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": viaRailway(browser.ip ?? "203.0.113.10") } });
 }
 
 function postRandom(browser: Browser): Request {
   return new Request(`${SITE}/api/random`, {
     method: "POST",
-    headers: { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10", "content-type": "application/json", origin: SITE },
+    headers: { host: "localhost:3000", "x-forwarded-for": viaRailway(browser.ip ?? "203.0.113.10"), "content-type": "application/json", origin: SITE },
     body: "{}",
   });
 }

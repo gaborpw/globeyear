@@ -1,7 +1,9 @@
 // What /dev/forwarded shows: the forwarding headers one request arrived with, and the client address and site host
 // the server takes from them (clientIp and siteHost in http.ts). It is for measuring the platform's proxy once the
 // site is deployed (docs/deploy.md, "Step 4 checks"): Railway documents X-Real-IP, X-Forwarded-Host and
-// X-Forwarded-Proto, but not what its edge puts in X-Forwarded-For, and the rate limits key on that header.
+// X-Forwarded-Proto, but not what its edge puts in X-Forwarded-For, and the rate limits key on that header. It was
+// measured on 4 December 2026 (TRUSTED_PROXY_HOPS in http.ts), and is measured again after any change in front of
+// the site.
 //
 // It shows the person asking only what their own request carried: the forwarding headers listed below, each cut to
 // MAX_SHOWN characters, and nothing else of the request (never a cookie, never another header). The page itself is a

@@ -2,7 +2,8 @@
 // for the Origin check, the content type of a POST, and the body read with its 2 KB cap. No database here.
 import { describe, expect, test } from "vitest";
 import { ApiError } from "../src/server/errors";
-import { MAX_BODY_BYTES, NO_STORE, checkPost, clientIp, json, parseJson, readBody, siteHost } from "../src/server/http";
+import { MAX_BODY_BYTES, NO_STORE, TRUSTED_PROXY_HOPS, checkPost, clientIp, json, parseJson, readBody, siteHost } from "../src/server/http";
+import { RAILWAY_EDGE, viaRailway } from "./forwarded-for";
 
 const encoder = new TextEncoder();
 
@@ -36,19 +37,35 @@ function countingStream(total: number, chunk: number): { stream: ReadableStream<
 }
 
 describe("clientIp", () => {
-  test("is the right-most X-Forwarded-For entry, the one the platform's proxy added", () => {
-    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5" }))).toBe("203.0.113.5");
-    // The client can send its own X-Forwarded-For; the proxy adds the address it saw at the right.
-    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 9.9.9.9 ,203.0.113.5" }))).toBe("203.0.113.5");
-    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 2001:db8::1" }))).toBe("2001:db8::/64");
+  test("is the second X-Forwarded-For entry from the right: Railway's edge writes \"<client>, <edge>\"", () => {
+    expect(TRUSTED_PROXY_HOPS).toBe(2);
+    // As measured on Railway: the client's address, then an address of the edge it came in on.
+    expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.7, 152.233.30.102" }))).toBe("198.51.100.7");
+    // Another edge, another right-most address: the same client is still the same key.
+    expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.7, 152.233.40.1" }))).toBe("198.51.100.7");
+    expect(clientIp(new Headers({ "x-forwarded-for": viaRailway("2001:db8::1") }))).toBe("2001:db8::/64");
+    // Several X-Forwarded-For headers are one list, in order.
     const two = new Headers();
-    two.append("x-forwarded-for", "1.2.3.4");
     two.append("x-forwarded-for", "203.0.113.5");
+    two.append("x-forwarded-for", RAILWAY_EDGE);
     expect(clientIp(two)).toBe("203.0.113.5");
   });
 
-  /** The key for a request whose right-most X-Forwarded-For entry is `address`. */
-  const keyOf = (address: string) => clientIp(new Headers({ "x-forwarded-for": address }));
+  test("never an entry to the left of the client's: a longer chain still gives the client", () => {
+    // Railway throws away an X-Forwarded-For the client sends, but were one ever kept, it would sit on the left.
+    expect(clientIp(new Headers({ "x-forwarded-for": "192.0.2.1, 198.51.100.7, 152.233.40.1" }))).toBe("198.51.100.7");
+    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 9.9.9.9 ,203.0.113.5, 152.233.30.102" }))).toBe("203.0.113.5");
+  });
+
+  test("fewer entries than the proxies add: every such request shares one key", () => {
+    // One entry is what `next start` alone sets, or a request that did not come through Railway's edge. Taking it
+    // would let a client that sends its own header pick its key, so it is never taken.
+    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5" }))).toBe("unknown");
+    expect(clientIp(new Headers({ "x-forwarded-for": "2001:db8::1" }))).toBe("unknown");
+  });
+
+  /** The key for a request from `address` that came through Railway's edge. */
+  const keyOf = (address: string) => clientIp(new Headers({ "x-forwarded-for": viaRailway(address) }));
 
   test("an IPv4 address is the key as it is", () => {
     expect(keyOf("203.0.113.5")).toBe("203.0.113.5");
@@ -82,11 +99,14 @@ describe("clientIp", () => {
     expect(keyOf("0:0:0:0:0:ffff:203.0.113.5")).toBe("203.0.113.5");
   });
 
-  test("with no header, or a right-most entry that is not an address, every such request shares one key", () => {
+  test("with no header, or a client's or proxy's entry that is not an address, every such request shares one key", () => {
     expect(clientIp(new Headers())).toBe("unknown");
     expect(clientIp(new Headers({ "x-forwarded-for": "" }))).toBe("unknown");
+    expect(clientIp(new Headers({ "x-forwarded-for": "," }))).toBe("unknown");
+    // The entries the proxies add must be addresses too, else the header did not come the way it should have.
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5, nonsense" }))).toBe("unknown");
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.5," }))).toBe("unknown");
+    expect(clientIp(new Headers({ "x-forwarded-for": "192.0.2.1, 203.0.113.5, nonsense" }))).toBe("unknown");
     for (const garbage of ["2001:db8::g", "2001:db8:::1", "1:2:3:4:5:6:7:8:9", "[2001:db8::1]", "::ffff:203.0.113.256", "203.0.113.5:80", "01.2.3.4"]) {
       expect(keyOf(garbage), garbage).toBe("unknown");
     }

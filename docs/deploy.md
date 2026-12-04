@@ -241,9 +241,9 @@ On the generated address (`https://<name>.up.railway.app`), in this order:
 ### Measuring the forwarded headers
 
 The rate limits key on the client's address, the `X-Forwarded-For` entry `TRUSTED_PROXY_HOPS` from the right
-(`src/server/http.ts`, now 1). Railway documents `X-Real-IP`, `X-Forwarded-Proto` and `X-Forwarded-Host` on its
-edge, but not what it puts in `X-Forwarded-For`, and its forum disagrees. With the wrong hop every player would share
-one limit, or a player could pick their own key. So it is measured once:
+(`src/server/http.ts`, now 2, from the measurement below). Railway documents `X-Real-IP`, `X-Forwarded-Proto` and
+`X-Forwarded-Host` on its edge, but not what it puts in `X-Forwarded-For`, and its forum disagrees. With the wrong hop
+every player would share one limit, or a player could pick their own key. So it is measured once:
 
 1. On the `site` service, set `GLOBEYEAR_DEV_PAGES` to `1` and deploy. *Yes needed.* While it is set,
    `/dev/globe` and `/dev/forwarded` answer. `/dev/forwarded` shows only what the asker's own request carried, so it
@@ -271,6 +271,30 @@ one limit, or a player could pick their own key. So it is measured once:
 
 Do it again after any change in front of the site (the custom domain, and above all Cloudflare's proxy, which adds a
 hop of its own).
+
+#### What it showed (4 December 2026)
+
+Measured on the test address at about 01:15 UTC, from the laptop with no proxy or VPN. Its own address came from
+`curl -s https://api.ipify.org`; it is written here as "the laptop's address", not as the number.
+
+- **The plain request** (first command): `x-forwarded-for` was "the laptop's address, `152.233.30.102`" and
+  `x-real-ip` the laptop's address. The edge was `iad1`.
+- **With the client's own headers** (second command): `x-forwarded-for` was "the laptop's address, `152.233.40.1`",
+  without `192.0.2.1`; `x-real-ip` was the laptop's address, not `192.0.2.2`; and `x-forwarded-host` was the Railway
+  host, not `example.com`. The edge was `ord1`.
+
+So Railway's edge throws away an `X-Forwarded-For` the client sends and writes "<client>, <edge>": the device's
+address is entry 2 from the right, and entry 1 is an address of Railway's own that changes with the edge (it was
+another address on each run). With `TRUSTED_PROXY_HOPS = 1` every player who came in on one edge would share one
+limit, and one spread cap per address. It is now 2 (`src/server/http.ts`, tested in `test/http.test.ts`): the
+second case of step 3. A header with fewer entries than that (Railway's edge sent none in either run) is the shared
+"unknown" key, never an address the client wrote. Railway also overwrites `X-Real-IP` and `X-Forwarded-Host` that a
+client sends, so `siteHost` is the host the browser asked for.
+
+**Pending confirmation: the phone run.** Step 2's run on the phone over mobile data has not been done yet. The laptop
+runs already show the shape of the header; the phone run confirms it from another network (a carrier's NAT, and
+IPv6 if the carrier gives it). If it shows anything other than the phone's address as entry 2 and a Railway address as
+entry 1, the hop changes again.
 
 ## The domain
 
@@ -328,9 +352,9 @@ needed; no test showed a problem.
   `Host` (`siteHost`). Behind Railway the browser's `Origin` is `https://globeyear.com` and Railway sets
   `X-Forwarded-Host` to the host the browser asked for, so they match. Behind Cloudflare's proxy they should match
   too, since Cloudflare keeps the browser's `Host` by default (general knowledge, not checked here: measure again
-  if the domain is ever proxied). The code's comment says Railway overwrites an `X-Forwarded-Host` a
-  client sends; Railway's current page says only that it identifies the original host, so step 3 of the measurement
-  checks it. Either way the rule holds against another site: a page on another site cannot set `X-Forwarded-Host`
+  if the domain is ever proxied). Railway's current page says only that `X-Forwarded-Host` identifies the original
+  host, but the measurement of 4 December 2026 showed that Railway overwrites one a client sends (`example.com`
+  arrived as the Railway host). Either way the rule holds against another site: a page on another site cannot set `X-Forwarded-Host`
   on a player's request without a CORS preflight, which the site never grants. A script outside a browser can send
   any `Origin` it likes anyway, so the rule never protected against that.
 - **The CSP** allows only the site itself (`'self'`), the answer's nonce and one fixed React script's hash. A custom

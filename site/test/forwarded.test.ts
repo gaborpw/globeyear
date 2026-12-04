@@ -26,8 +26,8 @@ describe("forwardedReport", () => {
     expect(report.headers["x-forwarded-proto"]).toBe("https");
     expect(report.headers.host).toBe("globeyear.example");
     expect(report.trustedProxyHops).toBe(TRUSTED_PROXY_HOPS);
-    // TRUSTED_PROXY_HOPS is 1: the right-most entry
-    expect(report.clientIp).toBe("203.0.113.9");
+    // TRUSTED_PROXY_HOPS is 2: the second entry from the right, the one before Railway's edge
+    expect(report.clientIp).toBe("198.51.100.7");
     expect(report.siteHost).toBe("globeyear.example");
     // every entry of X-Forwarded-For, numbered from the right, so the hop to trust can be read off
     expect(report.forwardedForFromRight).toEqual(["203.0.113.9", "198.51.100.7"]);

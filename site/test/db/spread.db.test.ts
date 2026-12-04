@@ -18,6 +18,7 @@ import type { RoundDeps } from "../../src/server/rounds";
 import { MIN_PLAYERS, SPREAD_PER_ADDRESS, getSpread } from "../../src/server/spread";
 import type { Spread } from "../../src/server/spread";
 import { cookieJar } from "../cookie-jar";
+import { viaRailway } from "../forwarded-for";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, headerText, yearsIn } from "../leaks";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
@@ -242,13 +243,13 @@ function setup(db: Db) {
 }
 
 function get(browser: Browser, path: string): Request {
-  return new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10" } });
+  return new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": viaRailway(browser.ip ?? "203.0.113.10") } });
 }
 
 function post(browser: Browser, path: string, body: unknown): Request {
   return new Request(`${SITE}${path}`, {
     method: "POST",
-    headers: { host: "localhost:3000", "x-forwarded-for": browser.ip ?? "203.0.113.10", "content-type": "application/json", origin: SITE },
+    headers: { host: "localhost:3000", "x-forwarded-for": viaRailway(browser.ip ?? "203.0.113.10"), "content-type": "application/json", origin: SITE },
     body: JSON.stringify(body),
   });
 }

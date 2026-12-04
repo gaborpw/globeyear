@@ -21,6 +21,7 @@ import type { PuzzleView, RoundDeps } from "../../src/server/rounds";
 import { getStats } from "../../src/server/stats";
 import { ERA_VIEW_OFFSET, heldCentre } from "../../src/server/era-view";
 import { cookieJar } from "../cookie-jar";
+import { viaRailway } from "../forwarded-for";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE } from "../leaks";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
@@ -263,11 +264,11 @@ describe("the API", () => {
       return answer;
     };
   }
-  const get = (path: string) => new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": "203.0.113.20" } });
+  const get = (path: string) => new Request(`${SITE}${path}`, { headers: { host: "localhost:3000", "x-forwarded-for": viaRailway("203.0.113.20") } });
   const post = (body: string) =>
     new Request(`${SITE}/api/random`, {
       method: "POST",
-      headers: { host: "localhost:3000", "x-forwarded-for": "203.0.113.20", "content-type": "application/json", origin: SITE },
+      headers: { host: "localhost:3000", "x-forwarded-for": viaRailway("203.0.113.20"), "content-type": "application/json", origin: SITE },
       body,
     });
 
