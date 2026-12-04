@@ -1,5 +1,6 @@
 // Colours: who owns each patch of the map and which owners touch, then a stable assignment of eight colours to polities.
 // src/compile.ts writes the result into each modern map (the snapshot compiler colours its own shapes from the written file, with the same palette); the site draws a ruled territory in a lighter tint of its ruler's colour.
+import { JOINT_RULERS } from "./periods.ts";
 import type { Period } from "./periods.ts";
 import { worldAt } from "./world.ts";
 import type { Holder } from "./world.ts";
@@ -8,8 +9,11 @@ export const PALETTE_SIZE = 8;
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The owner that decides a patch's colour: the ruler if there is one, else the polity. Applied per holder because one slug can be a colony in one year and a state in another. */
-export const ownerOf = (holder: Holder): string => holder.ruler ?? holder.polity;
+/**
+ * The owner that decides a patch's colour: the ruler if there is one, else the polity. Applied per holder because one slug can be a colony in one year and a state in another.
+ * A joint occupier (JOINT_RULERS: the Allied Powers) holds no land and has no colour, so land it occupies keeps its own polity's colour, in the lighter tint.
+ */
+export const ownerOf = (holder: Holder): string => (holder.ruler === null || JOINT_RULERS.has(holder.ruler) ? holder.polity : holder.ruler);
 
 /** Pairs of owners that border each other in at least one year from `from` to `to` (world on 31 December). Each pair once, sorted inside, the list sorted. */
 export function ownerPairs(periods: Period[], atomNeighbours: Array<[string, string]>, from: number, to: number): Array<[string, string]> {

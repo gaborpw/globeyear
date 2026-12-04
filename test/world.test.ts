@@ -33,7 +33,7 @@ test("a period naming an atom that does not exist is a problem", () => {
 
 test("both ends are inclusive and the holder carries name and ruler", () => {
   const ps = [P("nga", "1950-01-01", "1950-06-30", ["A0:X"], "united-kingdom")];
-  expect(worldAt(ps, "1950-01-01").get("A0:X")).toEqual({ polity: "nga", name: "nga", ruler: "united-kingdom" });
+  expect(worldAt(ps, "1950-01-01").get("A0:X")).toEqual({ polity: "nga", name: "nga", ruler: "united-kingdom", occupied: false });
   expect(worldAt(ps, "1950-06-30").has("A0:X")).toBe(true);
   expect(worldAt(ps, "1950-07-01").has("A0:X")).toBe(false);
   expect(worldAt(ps, "1949-12-31").has("A0:X")).toBe(false);

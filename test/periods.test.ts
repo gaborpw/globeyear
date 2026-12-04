@@ -1,7 +1,7 @@
 // Tests for the periods table loader: parsing, quoting, and the per-row checks that keep unsourced or malformed rows out.
 import { expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { loadPeriods } from "../src/periods.ts";
+import { isOccupied, loadPeriods } from "../src/periods.ts";
 
 const head = "polity,name,start,end,ruler,atoms,source,source_kind,note\n";
 
@@ -166,4 +166,27 @@ test("an error never echoes a row's content", () => {
 test("a row may start on 1 January 1880, the table's earliest day, but not before", () => {
   expect(loadPeriods(head + "x,X,1880-01-01,,,A0:AAA,https://a.org,official,floor;\n")[0].start).toBe("1880-01-01");
   expect(() => loadPeriods(head + "x,X,1879-12-31,,,A0:AAA,https://a.org,official,\n")).toThrow(/line 2: start \(before 1880-01-01/);
+});
+
+test("the Allied Powers may rule an occupied row without a row of their own", () => {
+  const [p] = loadPeriods(head + 'deu,Germany,1945-05-08,1949-05-22,allies,A1:DEU:DE-BY,https://a.org,official,occupied; four zones\n');
+  expect(p).toMatchObject({ polity: "deu", name: "Germany", ruler: "allies", note: "occupied; four zones" });
+});
+
+test.each([
+  ["occupied land with no ruler", 'x,X,1950-01-01,,,A0:AAA,https://a.org,official,occupied; x', /line 2: ruler \(occupied land needs its occupier as ruler\)/],
+  ["the Allied Powers ruling land that is not occupied", 'x,X,1950-01-01,,allies,A0:AAA,https://a.org,official,a colony', /line 2: ruler \(allies rules only occupied land\)/],
+  ["a row whose polity is the Allied Powers", 'allies,Allies,1950-01-01,,,A0:AAA,https://a.org,official,', /line 2: polity \(allies is a joint occupier, not a polity\)/],
+])("rejects %s", (_n, row, msg) => {
+  expect(() => loadPeriods(head + row + "\n")).toThrow(msg);
+});
+
+test("occupied; may follow floor; and nothing else", () => {
+  const rows = loadPeriods(head +
+    'usa,United States,1945-01-01,,,A0:USA,https://a.org,official,floor;\n' +
+    'x,X,1945-01-01,1945-12-31,usa,A0:AAA,https://a.org,official,floor; occupied; x\n');
+  expect(rows[1].ruler).toBe("usa");
+  expect(isOccupied(rows[1])).toBe(true);
+  expect(isOccupied({ ...rows[1], note: "a note that says occupied; later" })).toBe(false);
+  expect(isOccupied(rows[0])).toBe(false);
 });

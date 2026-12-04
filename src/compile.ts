@@ -13,7 +13,8 @@ import type { Atom } from "./atoms.ts";
 import { cluesFor } from "./clues.ts";
 import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts";
 import { encode, repaired, simplified, simplifiedTo } from "./lattice.ts";
-import { polityNameAt, principalAtoms } from "./names.ts";
+import { labelOf, principalAtoms } from "./names.ts";
+import type { Label } from "./names.ts";
 import type { Period } from "./periods.ts";
 import { hasSources, noStateEntries, realAtoms, realGeo, realPeriods, realPins, unclaimedIds } from "./real.ts";
 import { distinctMaps } from "./spans.ts";
@@ -38,12 +39,13 @@ export const SIMPLIFY_INTERVAL_M = 4635.94;
 /** The most land a group or atom may lose to simplification without stopping the build. */
 export const MIN_LOST_KM2 = 50;
 
-export type Group = { polity: string | null; name: string | null; ruler: string | null; atoms: string[] };
+export type Group = { polity: string | null; name: string | null; ruler: string | null; occupied: boolean; atoms: string[] };
 export type Compiled = {
   id: string;
   year: number;
   play: unknown;
-  reveal: { names: Array<{ name: string | null; ruler: string | null }> };
+  /** One entry per shape; `occupied: true` appears only on occupied land, so the files of maps with no occupation read as before. */
+  reveal: { names: Array<Label | { name: null; ruler: null }> };
   groups: Group[];
   leftOut: Array<{ name: string | null; km2: number; atoms: string[] }>;
 };
@@ -138,7 +140,7 @@ export async function prepare(
   return { atoms, periods, unclaimed: new Set(unclaimed), noState, simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms) };
 }
 
-const keyOf = (polity: string | null, name: string | null, ruler: string | null) => JSON.stringify([polity, name, ruler]);
+const keyOf = (polity: string | null, name: string | null, ruler: string | null, occupied: boolean) => JSON.stringify(occupied ? [polity, name, ruler, true] : [polity, name, ruler]);
 
 /** Compiles one map from the world on 31 December of `year`: groups, shapes, colours, reveal names. */
 export function compileMap(id: string, year: number, layer: Layer): Compiled {
@@ -159,9 +161,9 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
   for (const a of layer.atoms) {
     const holder = world.get(a.id);
     if (holder) {
-      add(keyOf(holder.polity, holder.name, holder.ruler), () => ({ polity: holder.polity, name: holder.name, ruler: holder.ruler, c: colourOf(holder, layer.colours), d: holder.ruler === null ? 0 : 1 }), a.id);
+      add(keyOf(holder.polity, holder.name, holder.ruler, holder.occupied), () => ({ polity: holder.polity, name: holder.name, ruler: holder.ruler, occupied: holder.occupied, c: colourOf(holder, layer.colours), d: holder.ruler === null ? 0 : 1 }), a.id);
     } else if (layer.unclaimed.has(a.id) || noState.has(a.id)) {
-      add("\u0000unclaimed", () => ({ polity: null, name: null, ruler: null, c: PALETTE_SIZE, d: 0 }), a.id);
+      add("\u0000unclaimed", () => ({ polity: null, name: null, ruler: null, occupied: false, c: PALETTE_SIZE, d: 0 }), a.id);
     } else {
       throw new Error(`atom ${a.id} has no holder on ${date} and is not unclaimed (map ${id}, year ${year})`);
     }
@@ -191,18 +193,10 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
     id,
     year,
     play,
-    reveal: { names: kept.map(g => ({ name: g.name, ruler: rulerName(g, date, layer) })) },
-    groups: kept.map(g => ({ polity: g.polity, name: g.name, ruler: g.ruler, atoms: g.atoms })),
+    reveal: { names: kept.map(g => (g.polity === null || g.name === null ? { name: null, ruler: null } : labelOf({ polity: g.polity, name: g.name, ruler: g.ruler, occupied: g.occupied }, date, layer.periods, layer.principal, layer.atoms))) },
+    groups: kept.map(g => ({ polity: g.polity, name: g.name, ruler: g.ruler, occupied: g.occupied, atoms: g.atoms })),
     leftOut,
   };
-}
-
-/** The ruler's own name on the date; a ruler with no name then is a data error, never a blank. */
-function rulerName(g: Group, date: string, layer: Layer): string | null {
-  if (g.ruler === null) return null;
-  const name = polityNameAt(g.ruler, date, layer.periods, layer.principal, layer.atoms);
-  if (name === null) throw new Error(`ruler ${g.ruler} of ${g.name} has no name on ${date}`);
-  return name;
 }
 
 /** Writes dist-style output under `outDir`: maps/<id>.play.json, maps/<id>.reveal.json and index.json, from the real data. Removes only its own old files first. */

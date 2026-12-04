@@ -1,11 +1,13 @@
 // The world on a date, and the coverage check: who holds each atom on a day, and whether every atom is held by exactly one polity at each year end.
 // Dates are ISO strings and compare as strings; start and end are both inclusive, and a null end means still held.
 import type { Atom } from "./atoms.ts";
+import { isOccupied } from "./periods.ts";
 import type { Period } from "./periods.ts";
 import type { NoState } from "./unclaimed.ts";
 import { noStateOn } from "./unclaimed.ts";
 
-export type Holder = { polity: string; name: string; ruler: string | null };
+/** Who holds an atom: its polity and name, its ruler if any, and whether the ruler is an occupier (the row's note begins `occupied;`). */
+export type Holder = { polity: string; name: string; ruler: string | null; occupied: boolean };
 export type Problem = { year: number; atom: string; kind: "unclaimed" | "claimed-twice" | "claimed-while-no-state"; polities: string[] };
 
 /** Every holder of every atom on a date; the one place that decides who holds what. */
@@ -28,7 +30,7 @@ export function worldAt(periods: Period[], date: string): Map<string, Holder> {
   const world = new Map<string, Holder>();
   for (const [atom, ps] of claimsAt(periods, date)) {
     if (ps.length > 1) throw new Error(`claimed twice: ${atom} on ${date} by ${politiesOf(ps).join(", ")}`);
-    world.set(atom, { polity: ps[0].polity, name: ps[0].name, ruler: ps[0].ruler });
+    world.set(atom, { polity: ps[0].polity, name: ps[0].name, ruler: ps[0].ruler, occupied: isOccupied(ps[0]) });
   }
   return world;
 }

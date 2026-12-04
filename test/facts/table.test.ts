@@ -1,5 +1,6 @@
 // Whole-table checks on the real data/periods.csv: every atom named is real and claimable, every ruler has rows, and no polity claims one atom twice at once (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
+import { JOINT_RULERS } from "../../src/periods.ts";
 import { hasSources, realAtoms, realPeriods, unclaimedIds } from "../../src/real.ts";
 import { holder } from "./helpers.ts";
 import { EARLIEST_YEAR } from "../../src/years.ts";
@@ -19,8 +20,8 @@ describe.skipIf(!hasSources())("the periods table", () => {
     expect(named).toEqual([]);
   });
 
-  test("every ruler is the polity of some row", () => {
-    const polities = new Set(periods.map((p) => p.polity));
+  test("every ruler is the polity of some row, or a joint occupier", () => {
+    const polities = new Set([...periods.map((p) => p.polity), ...JOINT_RULERS.keys()]);
     const orphans = [...new Set(periods.flatMap((p) => (p.ruler !== null && !polities.has(p.ruler) ? [p.ruler] : [])))].sort();
     expect(orphans).toEqual([]);
   });

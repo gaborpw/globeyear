@@ -55,8 +55,8 @@ test("a map that returns after a change gets its own span with the same id", () 
 test("the fingerprint text is exactly atom=polity|ruler, sorted, joined by ;", () => {
   const atoms = [atom("A0:AAA", 5000), atom("A0:BBB", 5000)];
   const world = new Map<string, Holder>([
-    ["A0:BBB", { polity: "bland", name: "Bland", ruler: "aland" }],
-    ["A0:AAA", { polity: "aland", name: "Aland", ruler: null }],
+    ["A0:BBB", { polity: "bland", name: "Bland", ruler: "aland", occupied: false }],
+    ["A0:AAA", { polity: "aland", name: "Aland", ruler: null, occupied: false }],
   ]);
   expect(fingerprint(world, atoms)).toBe("A0:AAA=aland|;A0:BBB=bland|aland");
 });
@@ -157,7 +157,7 @@ describe("pinned atoms keep map ids when an atom is cut into pieces", () => {
   const whole = [atom("A0:BIG", 900000), atom("A0:SML", 2000)];
   const cut = [atom("A1:BIG:B-1", 500000), atom("A1:BIG:B-2", 400000), atom("A0:SML", 2000)];
   const world = (entries: Array<[string, string, string | null]>) =>
-    new Map<string, Holder>(entries.map(([id, polity, ruler]) => [id, { polity, name: polity, ruler }]));
+    new Map<string, Holder>(entries.map(([id, polity, ruler]) => [id, { polity, name: polity, ruler, occupied: false }]));
 
   test("pieces with one holder read as the whole pinned atom", () => {
     const before = fingerprint(world([["A0:BIG", "a", null], ["A0:SML", "b", null]]), whole, pins);
@@ -196,10 +196,30 @@ describe("pinned atoms keep map ids when an atom is cut into pieces", () => {
 });
 
 describe.skipIf(!hasSources())("the release's map ids", () => {
-  test("1945 to 2025 gives exactly the 46 spans and ids of data release v0.1.0", () => {
+  test("1945 to 2025 gives exactly the 46 spans of data release v0.1.0, with the ids of v0.1.0 except where the world changed since", () => {
     const fixture = JSON.parse(readFileSync(new URL("./fixtures/v0.1.0-spans.json", import.meta.url), "utf8"));
     expect(fixture.spans).toHaveLength(46);
-    expect(distinctMaps(realPeriods(), realAtoms(), 1945, 2025, realPins())).toEqual(fixture.spans);
+    // The maps of 1945 to 1954 changed holder when the Allied occupations got their occupier as ruler (Peter, 3 December 2026): Germany to
+    // 1948, Japan to 1951, Korea to 1947 and Austria to 1954. Every year is still its own span; only these ids moved.
+    const occupations: Record<number, [string, string]> = {
+      1945: ["m215f3157fab6", "m9d794937eeec"],
+      1946: ["m6b014de973ac", "md29810af3d8a"],
+      1947: ["mf98b51964af7", "mddb0ff31f1d7"],
+      1948: ["m271e424183b2", "mf44c115bf658"],
+      1949: ["m8beb970758df", "m0b09736e01a6"],
+      1950: ["m8f053e4b08a9", "m92e4987ae443"],
+      1951: ["mbea9b43c0403", "m4ffbbb7a7f63"],
+      1952: ["m112a70c4902f", "mb2c2f57162bf"],
+      1953: ["m72ce7ff72537", "m6b5286628058"],
+      1954: ["mec1246e7460a", "m10833bc6d5f0"],
+    };
+    const expected = (fixture.spans as MapSpan[]).map(s => {
+      const moved = occupations[s.startYear];
+      if (!moved) return s;
+      expect(s).toEqual({ id: moved[0], startYear: s.startYear, endYear: s.startYear });
+      return { ...s, id: moved[1] };
+    });
+    expect(distinctMaps(realPeriods(), realAtoms(), 1945, 2025, realPins())).toEqual(expected);
   }, 60_000);
 
   test("every pinned atom is still drawn, whole or in pieces that name it", () => {

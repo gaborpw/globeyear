@@ -61,8 +61,8 @@ const mya = [
 const myaAtoms = [atom("A0:MMR", 676000)];
 
 test("a name run follows renames inside one polity", () => {
-  expect(run(mya, myaAtoms, "mya", "1960-12-31")).toEqual({ name: "Burma", start: "1948-01-04", end: "1989-06-17", fromFloor: false });
-  expect(run(mya, myaAtoms, "mya", "2000-12-31")).toEqual({ name: "Myanmar", start: "1989-06-18", end: null, fromFloor: false });
+  expect(run(mya, myaAtoms, "mya", "1960-12-31")).toEqual({ name: "Burma", start: "1948-01-04", end: "1989-06-17", fromFloor: false, occupied: false });
+  expect(run(mya, myaAtoms, "mya", "2000-12-31")).toEqual({ name: "Myanmar", start: "1989-06-18", end: null, fromFloor: false, occupied: false });
   expect(run(mya, myaAtoms, "mya", "1946-12-31")).toBeUndefined();
 });
 
@@ -75,12 +75,12 @@ test("two rows with the same name that touch are one run, and a floor start is f
     P("cze", "1945-01-01", "1968-12-31", ["A0:CZE"], null, "Czechoslovakia", "floor; x"),
     P("cze", "1969-01-01", "1992-12-31", ["A0:CZE"], null, "Czechoslovakia"),
   ];
-  expect(run(ps, [atom("A0:CZE", 127000)], "cze", "1980-12-31")).toEqual({ name: "Czechoslovakia", start: "1945-01-01", end: "1992-12-31", fromFloor: true });
+  expect(run(ps, [atom("A0:CZE", 127000)], "cze", "1980-12-31")).toEqual({ name: "Czechoslovakia", start: "1945-01-01", end: "1992-12-31", fromFloor: true, occupied: false });
 });
 
 test("a run does not join across a gap of even one day", () => {
   const ps = [P("x", "1950-01-01", "1959-12-30", ["A0:XXX"], null, "X"), P("x", "1960-01-01", null, ["A0:XXX"], null, "X")];
-  expect(run(ps, [atom("A0:XXX", 9000)], "x", "1970-12-31")).toEqual({ name: "X", start: "1960-01-01", end: null, fromFloor: false });
+  expect(run(ps, [atom("A0:XXX", 9000)], "x", "1970-12-31")).toEqual({ name: "X", start: "1960-01-01", end: null, fromFloor: false, occupied: false });
 });
 
 const egy = [
@@ -94,16 +94,16 @@ const egy = [
 const egyAtoms = [atom("A0:EGY", 1000000), atom("A0:SYR", 185000)];
 
 test("a run continues through a change of polity when the name stays", () => {
-  const uarRun = { name: "United Arab Republic", start: "1958-02-22", end: "1971-09-01", fromFloor: false };
+  const uarRun = { name: "United Arab Republic", start: "1958-02-22", end: "1971-09-01", fromFloor: false, occupied: false };
   expect(run(egy, egyAtoms, "egy", "1965-12-31")).toEqual(uarRun);
   expect(run(egy, egyAtoms, "uar", "1960-12-31")).toEqual(uarRun);
-  expect(run(egy, egyAtoms, "egy", "1950-12-31")).toEqual({ name: "Egypt", start: "1945-01-01", end: "1958-02-21", fromFloor: true });
+  expect(run(egy, egyAtoms, "egy", "1950-12-31")).toEqual({ name: "Egypt", start: "1945-01-01", end: "1958-02-21", fromFloor: true, occupied: false });
 });
 
 test("a polity that shares a union's land does not take the union's name on its own atom", () => {
   // the UAR row holds SYR too, but uar's principal atom is EGY, so it is no label row of SYR
   expect(run(egy, egyAtoms, "syr", "1960-12-31")).toBeUndefined();
-  expect(run(egy, egyAtoms, "syr", "1970-12-31")).toEqual({ name: "Syria", start: "1961-09-28", end: null, fromFloor: false });
+  expect(run(egy, egyAtoms, "syr", "1970-12-31")).toEqual({ name: "Syria", start: "1961-09-28", end: null, fromFloor: false, occupied: false });
 });
 
 test("a territory under the state's polity never joins a run on its own atom", () => {
@@ -165,10 +165,44 @@ describe.skipIf(!hasSources())("the real names", () => {
   });
 
   test("real name runs", () => {
-    expect(nameRun("dr-congo", "1980-12-31", periods, principal)).toEqual({ name: "Zaire", start: "1971-10-28", end: "1997-05-16", fromFloor: false });
-    expect(nameRun("myanmar", "1960-12-31", periods, principal)).toEqual({ name: "Burma", start: "1948-01-04", end: "1989-06-17", fromFloor: false });
-    expect(nameRun("egypt", "1965-12-31", periods, principal)).toEqual({ name: "United Arab Republic", start: "1958-02-22", end: "1971-09-01", fromFloor: false });
+    expect(nameRun("dr-congo", "1980-12-31", periods, principal)).toEqual({ name: "Zaire", start: "1971-10-28", end: "1997-05-16", fromFloor: false, occupied: false });
+    expect(nameRun("myanmar", "1960-12-31", periods, principal)).toEqual({ name: "Burma", start: "1948-01-04", end: "1989-06-17", fromFloor: false, occupied: false });
+    expect(nameRun("egypt", "1965-12-31", periods, principal)).toEqual({ name: "United Arab Republic", start: "1958-02-22", end: "1971-09-01", fromFloor: false, occupied: false });
     const cze = nameRun("czechoslovakia", "1980-12-31", periods, principal);
-    expect(cze).toMatchObject({ start: "1945-01-01", end: "1992-12-31", fromFloor: true });
+    expect(cze).toMatchObject({ start: "1945-01-01", end: "1992-12-31", fromFloor: true, occupied: false });
   }, 60_000);
+});
+
+describe("occupied land keeps its own name", () => {
+  const atoms = [atom("A0:JPN", 378000), atom("A0:USA", 9000000), atom("A0:DEU", 357000), atom("A0:MHL", 200)];
+  const jpn = [
+    P("japan", "1945-01-01", "1945-09-01", ["A0:JPN"], null, "Japan", "floor;"),
+    P("japan", "1945-09-02", "1952-04-27", ["A0:JPN"], "allies", "Japan", "occupied; x"),
+    P("japan", "1952-04-28", null, ["A0:JPN"], null, "Japan"),
+    P("mhl", "1945-01-01", "1947-07-17", ["A0:MHL"], "japan", "South Seas Mandate", "floor;"),
+  ];
+  const deu = [
+    P("germany", "1880-01-01", "1945-05-07", ["A0:DEU"], null, "Germany", "floor;"),
+    P("germany-occupied", "1945-05-08", "1949-05-22", ["A0:DEU"], "allies", "Germany", "occupied; x"),
+    P("germany-west", "1949-05-23", null, ["A0:DEU"], null, "West Germany"),
+  ];
+
+  test("an occupied row counts as the state's own label, so an occupied ruler still has its name", () => {
+    const principal = principalAtoms(jpn, atoms);
+    expect(principal.get("japan")).toBe("A0:JPN");
+    expect(polityNameAt("japan", "1946-12-31", jpn, principal, atoms)).toBe("Japan");
+  });
+
+  test("a run goes on through its own occupation, and says it is occupied only when all of it is", () => {
+    expect(run(jpn, atoms, "japan", "1950-12-31")).toEqual({ name: "Japan", start: "1945-01-01", end: null, fromFloor: true, occupied: false });
+    expect(run(deu, atoms, "germany-occupied", "1947-12-31")).toEqual({ name: "Germany", start: "1945-05-08", end: "1949-05-22", fromFloor: false, occupied: true });
+  });
+
+  test("a run does not join another polity's row across an occupation", () => {
+    expect(run(deu, atoms, "germany", "1940-12-31")).toMatchObject({ start: "1880-01-01", end: "1945-05-07" });
+  });
+
+  test("the Allied Powers are named though they hold no land", () => {
+    expect(polityNameAt("allies", "1947-12-31", deu, principalAtoms(deu, atoms), atoms)).toBe("Allied Powers");
+  });
 });

@@ -141,7 +141,7 @@ describe.skipIf(!hasSources())("the real clues", () => {
     expect(spans.length).toBeGreaterThan(0);
     const without = spans.filter((_, i) => clues[i].length === 0).map(s => `${s.startYear}-${s.endYear}`);
     expect(without).toEqual([]);
-    const shape = /^.+ \((\d{4} to \d{4}|since \d{4}|until \d{4}|\d{4})\)$/;
+    const shape = /^.+ \((occupied, )?(\d{4} to \d{4}|since \d{4}|until \d{4}|\d{4})\)$/;
     clues.forEach(list => {
       expect(list.length).toBeLessThanOrEqual(3);
       list.forEach(c => expect(c).toMatch(shape));
@@ -156,4 +156,14 @@ describe.skipIf(!hasSources())("the real clues", () => {
       if (s.endYear < 1975) clues[i].forEach(c => expect(c.startsWith("Suriname")).toBe(false));
     });
   }, 120_000);
+});
+
+test("an occupation's own years say it was occupied; a state that stays itself through one prints no break", () => {
+  const deu = [P("deu-occ", "1945-05-08", "1949-05-22", ["A0:DEU"], "allies", "Germany", "occupied; x")];
+  expect(cluesFor(span(1947), deu, [atom("A0:DEU", 357000)], era)).toEqual(["Germany (occupied, 1945 to 1949)"]);
+  const aut = [
+    P("aut", "1945-04-27", "1955-05-14", ["A0:AUT"], "allies", "Austria", "occupied; x"),
+    P("aut", "1955-05-15", null, ["A0:AUT"], null, "Austria"),
+  ];
+  expect(cluesFor(span(1960), aut, [atom("A0:AUT", 84000)], { firstYear: 1940, lastYear: 2025 })).toEqual(["Austria (since 1945)"]);
 });

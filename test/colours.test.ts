@@ -10,8 +10,11 @@ const entries = (m: Map<string, number>) => [...m.entries()].sort((x, y) => (x[0
 
 test("the palette has eight colours and an owner is the ruler, else the polity", () => {
   expect(PALETTE_SIZE).toBe(8);
-  expect(ownerOf({ polity: "col", name: "", ruler: "a" })).toBe("a");
-  expect(ownerOf({ polity: "a", name: "", ruler: null })).toBe("a");
+  expect(ownerOf({ polity: "col", name: "", ruler: "a", occupied: false })).toBe("a");
+  expect(ownerOf({ polity: "a", name: "", ruler: null, occupied: false })).toBe("a");
+  // a single occupier lends its colour; the Allied Powers, who hold no land, leave the land its own
+  expect(ownerOf({ polity: "kor", name: "", ruler: "a", occupied: true })).toBe("a");
+  expect(ownerOf({ polity: "deu", name: "", ruler: "allies", occupied: true })).toBe("deu");
 });
 
 test("independent neighbours never share a colour; a colony takes its ruler's", () => {
@@ -20,7 +23,7 @@ test("independent neighbours never share a colour; a colony takes its ruler's", 
   const ring: Array<[string, string]> = names.map((n, i) => [n, names[(i + 1) % 6]]);
   const colours = assignColours(ps, ring);
   for (const [x, y] of ring) expect(colours.get(x)).not.toBe(colours.get(y));
-  expect(colourOf({ polity: "col", name: "", ruler: "a" }, colours)).toBe(colours.get("a"));
+  expect(colourOf({ polity: "col", name: "", ruler: "a", occupied: false }, colours)).toBe(colours.get("a"));
 });
 
 test("every polity gets an index from 0 to 7, neighbours or not", () => {
@@ -80,8 +83,8 @@ test("a neighbour that is no polity is an error", () => {
 
 test("colourOf refuses an owner with no colour", () => {
   const colours = assignColours([own("a")], []);
-  expect(() => colourOf({ polity: "col", name: "", ruler: "zzz" }, colours)).toThrow(/zzz/);
-  expect(() => colourOf({ polity: "zzz", name: "", ruler: null }, colours)).toThrow(/zzz/);
+  expect(() => colourOf({ polity: "col", name: "", ruler: "zzz", occupied: false }, colours)).toThrow(/zzz/);
+  expect(() => colourOf({ polity: "zzz", name: "", ruler: null, occupied: false }, colours)).toThrow(/zzz/);
 });
 
 describe("owner pairs", () => {
