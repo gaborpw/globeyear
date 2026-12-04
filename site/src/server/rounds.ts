@@ -566,7 +566,10 @@ export async function guess(
   if (!stored) throw new Error("the result was not stored");
   const answer = resultOf(stored, entry);
   if (k === 0) return answer;
-  // the next round's id, sent only now that this round's result is stored
-  const next = k < DAY_MAPS ? dayRoundOf(await roundPuzzle(row.era, row.roundDay ?? 0, k + 1, deps)) : null;
-  return { ...answer, next };
+  if (k === DAY_MAPS) return { ...answer, next: null };
+  // the next round's id, sent only now that this round's result is stored, and checked to be still playable as
+  // GET /api/day checks it (puzzle_retired when its map is gone)
+  const nextRow = await roundPuzzle(row.era, row.roundDay ?? 0, k + 1, deps);
+  await liveEntry(nextRow, deps);
+  return { ...answer, next: dayRoundOf(nextRow) };
 }

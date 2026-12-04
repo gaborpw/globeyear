@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { distance as distanceOf, score as scoreOf } from "../../src/game/score";
 import { distinctIds, loadCatalogue, spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
@@ -23,6 +23,9 @@ import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
 
 beforeAll(requireDatabase);
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const FIXTURE = fileURLToPath(new URL("../fixtures/data", import.meta.url));
 const catalogue = loadCatalogue(FIXTURE);
@@ -588,6 +591,7 @@ describe("guess", () => {
   test("a round of a five-map day plays by its id under its day's rules, and is never the one-map daily", async () => {
     // Migration 0004 holds them (written by ensureDaySchedule from FIVE_MAP_FROM's day on); with it unset (these deps
     // leave it to the environment, where it is unset), the day is one map and its daily is as before.
+    vi.stubEnv("FIVE_MAP_FROM", "");
     await withDb(async (db) => {
       const me = await newPlayer(db);
       await db.insert(dayRound).values([1, 2, 3, 4, 5].map((roundNo) => ({ era: "modern" as const, number: 10, roundNo, mapId: M1, year: 1947, viewLon: 0, viewLat: 0 })));

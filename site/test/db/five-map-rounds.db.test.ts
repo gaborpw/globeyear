@@ -17,7 +17,7 @@ import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
-import { daily, dayRound, player, puzzle, result } from "../../src/server/db/schema";
+import { daily, dayRound, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
 import { ApiError } from "../../src/server/errors";
 import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
@@ -297,6 +297,21 @@ describe("getDay and the rounds of a five-map day", () => {
     });
   });
 
+  test("a next round whose map the data no longer has is puzzle_retired in the guess's answer, as in /api/day", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const GONE = "m111111111111";
+      await db
+        .insert(dayRound)
+        .values([1, 2, 3, 4, 5].map((roundNo) => ({ era: "modern" as const, number: 10, roundNo, mapId: roundNo === 2 ? GONE : M1, year: 1947, viewLon: 0, viewLat: 0 })));
+      const { next } = await getDay(me, TODAY, deps(db));
+      expect(await codeOf(() => guess(me, next!.puzzleId, 1947, 0, TODAY, deps(db)))).toBe("puzzle_retired");
+      // round 1's result is stored; the day answers the same
+      expect(await db.select().from(result)).toHaveLength(1);
+      expect(await codeOf(() => getDay(me, TODAY, deps(db)))).toBe("puzzle_retired");
+    });
+  });
+
   test("an older era has five-map days of its own", async () => {
     await withDb(async (db) => {
       const me = await newPlayer(db);
@@ -509,6 +524,25 @@ describe("stats over days (A1, B1)", () => {
       await storeOneMapDay(db, other, 10, 10);
       await storeDay(db, other, 10, [90, 90, 90, 90]);
       expect((await getStats(other, TODAY, deps(db))).daily).toMatchObject({ played: 1, average: 10, days: [{ maps: 1 }] });
+    });
+  });
+
+  test("an older era's streak runs across the switch too: its one-map days in era_daily, then five-map days", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      for (const n of [7, 8]) {
+        await db.insert(eraDaily).values({ era: "medieval", number: n, mapId: M1, year: 505, viewLon: 0, viewLat: 0 });
+        const [row] = await db
+          .insert(puzzle)
+          .values({ kind: "daily", era: "medieval", mapId: M1, year: 505, viewLon: 0, viewLat: 0, eraDay: n })
+          .returning({ id: puzzle.id });
+        await db.insert(result).values({ playerId: me, puzzleId: row.id, guessYear: 505, distance: 0, score: 100, localDate: dateOf(n), tookMs: 1000 });
+      }
+      for (const n of [9, 10]) await storeDay(db, me, n, [60, 60, 60, 60, 60], { era: "medieval" });
+      const stats = await getStats(me, TODAY, deps(db), "medieval");
+      expect(stats.daily).toMatchObject({ played: 4, current: 4, best: 4, average: 80 });
+      expect(stats.daily.days.map((d) => d.maps)).toEqual([1, 1, 5, 5]);
+      expect((await getStats(me, TODAY, deps(db))).daily.played).toBe(0);
     });
   });
 
