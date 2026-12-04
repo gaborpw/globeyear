@@ -88,7 +88,8 @@ async function gapCells(gaps: FeatureCollection): Promise<FeatureCollection> {
  * Makes the provinces of each country in `codes` tile that country's outline in `admin0` exactly: each province is clipped to the outline, and
  * each piece of the outline that no province covers joins the province nearest to it. Points the clip puts on the outline's edges are added
  * to every other shape that runs along that edge, so neighbours still share their border point for point. Atoms of other countries are
- * returned unchanged except for those added points. Throws for a country with no outline or a province that lies wholly outside it.
+ * returned unchanged except for those added points. Throws for a country with no outline, a province that lies wholly outside it, or a province
+ * that has no shape once the provinces are joined (one wholly inside another).
  */
 export async function conformProvinces(atoms: Atom[], geo: FeatureCollection, admin0: FeatureCollection, codes: string[]): Promise<{ atoms: Atom[]; geo: FeatureCollection }> {
   if (codes.length === 0) return { atoms, geo };
@@ -98,9 +99,14 @@ export async function conformProvinces(atoms: Atom[], geo: FeatureCollection, ad
     const outline = admin0.features.find(f => f.properties?.ADM0_A3 === code);
     if (!outline) throw new Error(`no outline for ${code}`);
     const own = geo.features.filter(f => f.properties?.parent === code && String(f.properties?.id).startsWith("A1:"));
-    const a0: FeatureCollection = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: outline.geometry }] };
+    const a0: FeatureCollection = { type: "FeatureCollection", features: [{ type: "Feature", properties: { outline: 1 }, geometry: outline.geometry }] };
     const p: FeatureCollection = { type: "FeatureCollection", features: own.map(f => ({ type: "Feature", properties: { id: f.properties?.id }, geometry: f.geometry })) };
-    const { c, g } = await layers({ "a0.json": a0, "p.json": p }, "-clip a0 target=p + name=c -erase c target=a0 + name=g -explode target=g -o target=c,g format=geojson");
+    // The gaps are the pieces of a union of the outline and the clipped provinces that no province has. Erasing the provinces from the outline
+    // lost gaps without a word: given all of Croatia's provinces it returned none, though a union finds six (a sliver on Istria's border among them).
+    const { c, g } = await layers(
+      { "a0.json": a0, "p.json": p },
+      "-clip a0 target=p + name=c -union target=a0,c + name=g -filter 'outline === 1 && id === null' target=g -explode target=g -o target=c,g format=geojson",
+    );
     const clipped = new Map<string, Shape>(c.features.filter(f => f.geometry).map(f => [String(f.properties?.id), f.geometry as Shape]));
     for (const f of own) if (!clipped.has(String(f.properties?.id))) throw new Error(`province ${f.properties?.id} lies outside the outline of ${code}`);
     const boxes = [...clipped].map(([id, s]) => {
@@ -114,6 +120,10 @@ export async function conformProvinces(atoms: Atom[], geo: FeatureCollection, ad
     const gaps: Feature[] = cells.features.filter(f => f.geometry).map(f => ({ type: "Feature", properties: { id: nearestProvince(f.geometry as Shape, boxes) }, geometry: f.geometry }));
     const all: FeatureCollection = { type: "FeatureCollection", features: [...c.features.filter(f => f.geometry), ...gaps] };
     const { out } = await layers({ "all.json": all }, "-dissolve2 id name=out -o target=out format=geojson");
+    // A province wholly inside another (Natural Earth's provinces can overlap) comes out of the join with no shape. Left so, it would keep its
+    // own unfitted shape below, so it stops the build instead.
+    const joined = new Set(out.features.filter(f => f.geometry).map(f => String(f.properties?.id)));
+    for (const f of own) if (!joined.has(String(f.properties?.id))) throw new Error(`province ${f.properties?.id} of ${code} has no shape after fitting`);
     for (const f of out.features) shapes.set(String(f.properties?.id), f.geometry as Shape);
     added.push(...addedOnEdges(outline.geometry as Shape, out.features.map(f => f.geometry as Shape)));
   }

@@ -48,31 +48,130 @@ describe("conformProvinces", () => {
     const more = [...atoms, { id: "A1:XXX:X-F", name: "Far", parent: "XXX", areaKm2: 1 }];
     await expect(conformProvinces(more, outside, admin0, ["XXX"])).rejects.toThrow("A1:XXX:X-F lies outside the outline of XXX");
   });
+
+  // Natural Earth's provinces can overlap. One that lies wholly inside another keeps nothing when the provinces are joined, and would
+  // otherwise keep its own unfitted shape.
+  test("a province that loses all its land to another province when they are joined is an error", async () => {
+    const inner: FeatureCollection = { ...geo, features: [...geo.features, feature({ id: "A1:XXX:X-I", name: "Inner", parent: "XXX" }, square(1, 1, 2, 2))] };
+    const more = [...atoms, { id: "A1:XXX:X-I", name: "Inner", parent: "XXX", areaKm2: 1 }];
+    await expect(conformProvinces(more, inner, admin0, ["XXX"])).rejects.toThrow("province A1:XXX:X-I of XXX has no shape after fitting");
+  });
 });
 
+// Points and edges of the real shapes, put in 0.1-degree cells so a big country's thousands of points are each checked against a few neighbours.
+type Shape = Polygon | MultiPolygon;
+const ringsOf = (g: Shape): number[][][] => (g.type === "Polygon" ? g.coordinates : g.coordinates.flat());
+const key = (p: number[]) => `${p[0]},${p[1]}`;
+/** How near a point must be to an edge to lie on it, in degrees squared, as src/cuts.ts decides it. */
+const ON_EDGE = 1e-14;
+const CELL = 0.1;
+const cellOf = (x: number, y: number) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
+/** The keys of the cells around `p`: its own and the eight next to it, so anything within a tenth of a cell is found. */
+const around = (p: number[]) => [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => cellOf(p[0] + i * CELL, p[1] + j * CELL)));
+function distance2(p: number[], a: number[], b: number[]): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const len = dx * dx + dy * dy;
+  const s = len === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len));
+  const [x, y] = [a[0] + s * dx - p[0], a[1] + s * dy - p[1]];
+  return x * x + y * y;
+}
+/** The squared distance, in degrees, from `p` to the nearest edge of `g`, or Infinity past a tenth of a cell. */
+function edgeDistance2(g: Shape): (p: number[]) => number {
+  const cells = new Map<string, number[][][]>();
+  for (const r of ringsOf(g)) {
+    for (let i = 1; i < r.length; i++) {
+      const [a, b] = [r[i - 1], r[i]];
+      for (let x = Math.floor(Math.min(a[0], b[0]) / CELL); x <= Math.floor(Math.max(a[0], b[0]) / CELL); x++) {
+        for (let y = Math.floor(Math.min(a[1], b[1]) / CELL); y <= Math.floor(Math.max(a[1], b[1]) / CELL); y++) cells.set(`${x},${y}`, [...(cells.get(`${x},${y}`) ?? []), [a, b]]);
+      }
+    }
+  }
+  return p => Math.min(Infinity, ...around(p).flatMap(k => (cells.get(k) ?? []).map(([a, b]) => distance2(p, a, b))));
+}
+/** True when `p` lies strictly inside `g` (even-odd over all its rings); a point on an edge is not inside. */
+function strictlyInside(p: number[], g: Shape, toEdge: (p: number[]) => number): boolean {
+  if (toEdge(p) < ON_EDGE) return false;
+  let inside = false;
+  for (const r of ringsOf(g)) {
+    for (let i = 1; i < r.length; i++) {
+      const [a, b] = [r[i - 1], r[i]];
+      if (a[1] > p[1] !== b[1] > p[1] && p[0] < a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) inside = !inside;
+    }
+  }
+  return inside;
+}
+
 describe.skipIf(!hasSources())("the real split countries", () => {
+  const released = new Set(asReleasedCodes());
+  const fitted = () => splitCodes().filter(c => !released.has(c));
+  const outlineOf = (code: string) => realCollections().admin0.features.find(f => f.properties?.ADM0_A3 === code)!.geometry as Shape;
+  const partsOf = (code: string) => realGeo().features.filter(f => f.properties?.parent === code).map(f => f.geometry as Shape);
+
   test("each country split for 1880 is exactly its outline, cut pieces included", () => {
-    const released = new Set(asReleasedCodes());
-    const geo = realGeo();
-    for (const code of splitCodes().filter(c => !released.has(c))) {
-      const outline = realCollections().admin0.features.find(f => f.properties?.ADM0_A3 === code)!.geometry as Polygon | MultiPolygon;
-      const parts = geo.features.filter(f => f.properties?.parent === code).map(f => f.geometry as Polygon | MultiPolygon);
-      const whole = areaKm2(withAdded(outline, addedOnEdges(outline, parts)));
+    expect(fitted().length).toBeGreaterThan(0);
+    for (const code of fitted()) {
+      const outline = outlineOf(code);
+      const whole = areaKm2(withAdded(outline, addedOnEdges(outline, partsOf(code))));
       const sum = realAtoms().filter(a => a.parent === code).reduce((s, a) => s + a.areaKm2, 0);
-      // mapshaper's clip drops specks under its snapping distance, at most about 1e-6 of a country (Lithuania 1.04e-6).
-      expect(Math.abs(sum - whole) / whole, code).toBeLessThan(2e-6);
+      // They agree to 2.2e-7 of a country at most (Italy).
+      expect(Math.abs(sum - whole) / whole, code).toBeLessThan(1e-6);
     }
   });
 
-  test("a neighbour of a split country keeps its outline: Liechtenstein, San Marino and Andorra", () => {
-    for (const code of ["LIE", "SMR", "AND"]) {
-      const raw = realCollections().admin0.features.find(f => f.properties?.ADM0_A3 === code)!.geometry as Polygon | MultiPolygon;
-      const now = realGeo().features.find(f => f.properties?.id === `A0:${code}`)!.geometry as Polygon | MultiPolygon;
-      // Only points the split put on its edges are new, and d3 measures an edge with a new point as two great circles: compare like with like.
-      const same = areaKm2(withAdded(raw, addedOnEdges(raw, [now])));
-      expect(Math.abs(areaKm2(now) - same) / same, code).toBeLessThan(1e-9);
-      const kept = new Set((now.type === "Polygon" ? now.coordinates : now.coordinates.flat()).flat().map(p => `${p[0]},${p[1]}`));
-      for (const p of (raw.type === "Polygon" ? raw.coordinates : raw.coordinates.flat()).flat()) expect(kept.has(`${p[0]},${p[1]}`), code).toBe(true);
+  // Areas can agree while the lines differ (a province's coast that runs out to sea here and short of it there), so the points are checked too.
+  test("the outer edge of each such country's atoms runs along its outline: every point is an outline point or lies on an outline edge", () => {
+    for (const code of fitted()) {
+      const outline = outlineOf(code);
+      const vertices = new Set(ringsOf(outline).flat().map(key));
+      const toOutline = edgeDistance2(outline);
+      // An edge that only one of the country's atoms has is on the country's outer edge; an edge two of them share is a line inside it.
+      const edges = new Map<string, number[][]>();
+      for (const g of partsOf(code)) {
+        for (const r of ringsOf(g)) {
+          for (let i = 1; i < r.length; i++) {
+            const k = [key(r[i - 1]), key(r[i])].sort().join(" ");
+            edges.set(k, edges.has(k) ? [] : [r[i - 1], r[i]]);
+          }
+        }
+      }
+      const outer = [...edges.values()].flat();
+      expect(outer.length, code).toBeGreaterThan(0);
+      const off = outer.filter(p => !vertices.has(key(p)) && toOutline(p) >= ON_EDGE);
+      expect(off.slice(0, 3), `${code}: ${off.length} points off the outline`).toEqual([]);
+    }
+  });
+
+  test("every outline point on a land border with a neighbour is a point of one of the country's atoms", () => {
+    const owners = new Map<string, Set<string>>();
+    for (const f of realCollections().admin0.features) {
+      for (const p of ringsOf(f.geometry as Shape).flat()) owners.set(key(p), (owners.get(key(p)) ?? new Set()).add(String(f.properties?.ADM0_A3)));
+    }
+    for (const code of fitted()) {
+      const kept = new Set(partsOf(code).flatMap(g => ringsOf(g).flat()).map(key));
+      const border = [...new Set(ringsOf(outlineOf(code)).flat().map(key))].filter(k => owners.get(k)!.size > 1);
+      expect(border.length, code).toBeGreaterThan(0);
+      const lost = border.filter(k => !kept.has(k));
+      expect(lost.slice(0, 3), `${code}: ${lost.length} of ${border.length} border points lost`).toEqual([]);
+    }
+  });
+
+  test("the provinces around Liechtenstein, San Marino, the Vatican and Andorra stop at their border and keep its every point", () => {
+    const hosts: Record<string, string> = { LIE: "AUT", SMR: "ITA", VAT: "ITA", AND: "FRA" };
+    for (const [code, host] of Object.entries(hosts)) {
+      expect(fitted(), code).toContain(host);
+      const small = outlineOf(code);
+      const toBorder = edgeDistance2(small);
+      const provinces = partsOf(host);
+      // No point of the host's provinces lies inside the small country, so none of them covers any of its land.
+      const inside = provinces.flatMap(g => ringsOf(g).flat()).filter(p => strictlyInside(p, small, toBorder));
+      expect(inside.slice(0, 3), `${code}: ${inside.length} points of ${host}'s provinces inside it`).toEqual([]);
+      // Every point of the border the two outlines share is a point of the host's provinces, so the border is the same line on both sides.
+      const hostOutline = new Set(ringsOf(outlineOf(host)).flat().map(key));
+      const shared = ringsOf(small).flat().map(key).filter(k => hostOutline.has(k));
+      expect(shared.length, code).toBeGreaterThan(0);
+      const kept = new Set(provinces.flatMap(g => ringsOf(g).flat()).map(key));
+      const lost = shared.filter(k => !kept.has(k));
+      expect(lost.slice(0, 3), `${code}: ${lost.length} of ${shared.length} border points missing from ${host}'s provinces`).toEqual([]);
     }
   });
 });
