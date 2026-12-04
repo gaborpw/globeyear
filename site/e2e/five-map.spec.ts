@@ -153,7 +153,8 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       const { view, date } = await openDay(page);
       expect(view.played).toEqual([]);
       expect(view.next?.round).toBe(1);
-      await expect(page.getByTestId("era-line")).toHaveText(`Daily #${view.number} · Map 1 of 5`);
+      // with older eras in the data, the line starts with the era's name and years ("Modern (1945–2025) · ")
+      await expect(page.getByTestId("era-line")).toHaveText(new RegExp(`(^|· )Daily #${view.number} · Map 1 of 5$`));
       // the header's row keeps its buttons
       for (const control of ["Stats", "How to play", "Play random"]) await expect(page.getByRole("button", { name: control, exact: true })).toBeVisible();
       await expect(page.getByRole("combobox", { name: "Colours" })).toBeVisible();
