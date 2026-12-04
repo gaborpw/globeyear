@@ -11,7 +11,7 @@ import type { Cut } from "../src/cuts.ts";
 import { loadPeriods } from "../src/periods.ts";
 import type { Period } from "../src/periods.ts";
 import { compileMap, prepare } from "../src/compile.ts";
-import { hasSources, realAtoms, realCollections, realCuts, realPeriods, splitCodes } from "../src/real.ts";
+import { hasSources, realAtoms, realCollections, realCuts, realGeo, realPeriods, splitCodes } from "../src/real.ts";
 import { checkCoverage, worldAt } from "../src/world.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 
@@ -256,11 +256,83 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       "A1:GRC:GR-A~western-thrace": [8500, 10000],
       "A0:SVN~littoral": [4000, 5000],
       "A0:MNE~north-east": [3300, 4200],
+      // 5b: Poland, Belarus and Lithuania.
+      "A1:POL:PL-WP~kalisz-konin": [5400, 6000], // Russian before 1918, east of the 1815 line
+      "A1:POL:PL-WP~pila-zlotow": [2100, 2400], // German from 1920, north of the Versailles line
+      "A1:POL:PL-KP~dobrzyn-kuyavia": [5300, 5900], // Russian before 1918
+      "A1:POL:PL-SL~east-upper-silesia": [3050, 3400], // Prussian until 1922, then Polish
+      "A1:POL:PL-SL~west-upper-silesia": [1700, 1950], // Prussian, German after the 1922 partition
+      "A1:POL:PL-PM~slupsk-bytow": [6200, 6850], // German west of the Polish Corridor
+      "A1:POL:PL-PM~kwidzyn-sztum": [1850, 2100], // East Prussian after 1920
+      "A1:POL:PL-PM~danzig": [1850, 2100], // the Free City of Danzig
+      "A1:BLR:BY-MI~maladzyechna-nyasvizh": [11400, 12600], // Polish under the Treaty of Riga
+      "A1:BLR:BY-VI~braslaw-hlybokaye": [10000, 11000], // Polish under the Treaty of Riga
+      "A1:LTU:LT-VL~vilnius": [6250, 6900], // Polish-held, 1920 to 1939
     };
     for (const [id, [lo, hi]] of Object.entries(expected)) {
       expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
       expect(area.get(id), id).toBeLessThanOrEqual(hi);
     }
+  });
+
+  test("places fall in the pieces the old borders give them", () => {
+    // Each place is a town the dated text or the line's description puts on that side: [lon, lat] and the atom or piece that must hold it.
+    const shapes = new Map(realGeo().features.map(f => [String(f.properties?.id), f]));
+    const places: Array<[string, [number, number], string]> = [
+      ["Poznan", [16.925, 52.408], "A1:POL:PL-WP"], // Prussian before 1918, Polish from 1919
+      ["Gniezno", [17.583, 52.535], "A1:POL:PL-WP"],
+      ["Kalisz", [18.091, 51.761], "A1:POL:PL-WP~kalisz-konin"], // Russian: the 1815 line leaves Kalisz a semicircle west of the Prosna
+      ["Konin", [18.251, 52.223], "A1:POL:PL-WP~kalisz-konin"],
+      ["Slupca", [17.872, 52.287], "A1:POL:PL-WP~kalisz-konin"],
+      ["Pila", [16.738, 53.151], "A1:POL:PL-WP~pila-zlotow"], // Schneidemuhl, German after Versailles
+      ["Zlotow", [17.041, 53.363], "A1:POL:PL-WP~pila-zlotow"],
+      ["Chodziez", [16.920, 52.995], "A1:POL:PL-WP"],
+      ["Torun", [18.598, 53.014], "A1:POL:PL-KP"],
+      ["Bydgoszcz", [18.008, 53.123], "A1:POL:PL-KP"],
+      ["Wloclawek", [19.068, 52.648], "A1:POL:PL-KP~dobrzyn-kuyavia"],
+      ["Sluzewo", [18.655, 52.859], "A1:POL:PL-KP~dobrzyn-kuyavia"], // the 1815 text leaves it to the Duchy of Warsaw
+      ["Katowice", [19.022, 50.260], "A1:POL:PL-SL~east-upper-silesia"],
+      ["Rybnik", [18.542, 50.097], "A1:POL:PL-SL~east-upper-silesia"],
+      ["Gliwice", [18.677, 50.298], "A1:POL:PL-SL~west-upper-silesia"],
+      ["Bytom", [18.933, 50.348], "A1:POL:PL-SL~west-upper-silesia"],
+      ["Czestochowa", [19.124, 50.796], "A1:POL:PL-SL"], // Russian before 1915
+      ["Sosnowiec", [19.104, 50.287], "A1:POL:PL-SL"],
+      ["Gdansk", [18.649, 54.352], "A1:POL:PL-PM~danzig"],
+      ["Sopot", [18.560, 54.442], "A1:POL:PL-PM~danzig"],
+      ["Gdynia", [18.532, 54.519], "A1:POL:PL-PM"],
+      ["Tczew", [18.778, 54.092], "A1:POL:PL-PM"],
+      ["Slupsk", [17.029, 54.464], "A1:POL:PL-PM~slupsk-bytow"],
+      ["Bytow", [17.492, 54.171], "A1:POL:PL-PM~slupsk-bytow"],
+      ["Chojnice", [17.557, 53.696], "A1:POL:PL-PM"],
+      ["Kwidzyn", [18.931, 53.725], "A1:POL:PL-PM~kwidzyn-sztum"],
+      ["Malbork", [19.027, 54.036], "A1:POL:PL-PM~kwidzyn-sztum"],
+      ["Maladzyechna", [26.854, 54.317], "A1:BLR:BY-MI~maladzyechna-nyasvizh"], // Polish under the Treaty of Riga
+      ["Rakaw", [27.056, 53.967], "A1:BLR:BY-MI~maladzyechna-nyasvizh"], // Riga: the town of Rakow to Poland
+      ["Slutsk", [27.542, 53.015], "A1:BLR:BY-MI"],
+      ["Hlybokaye", [27.691, 55.139], "A1:BLR:BY-VI~braslaw-hlybokaye"],
+      ["Braslaw", [27.057, 55.644], "A1:BLR:BY-VI~braslaw-hlybokaye"],
+      ["Polatsk", [28.786, 55.488], "A1:BLR:BY-VI"],
+      ["Vilnius", [25.280, 54.689], "A1:LTU:LT-VL~vilnius"], // Polish-held from 1920 to 1939
+      ["Trakai", [24.934, 54.638], "A1:LTU:LT-VL~vilnius"],
+      ["Ukmerge", [24.750, 55.250], "A1:LTU:LT-VL"],
+      ["Sirvintos", [24.954, 55.044], "A1:LTU:LT-VL"],
+    ];
+    // Even-odd ray casting on the plane, which does not depend on the rings' winding (d3's geoContains does).
+    const inside = (g: Geometry, [x, y]: [number, number]): boolean => {
+      const rings = g.type === "Polygon" ? g.coordinates : g.type === "MultiPolygon" ? g.coordinates.flat() : [];
+      let odd = false;
+      for (const r of rings) for (let i = 1; i < r.length; i++) {
+        const [[x0, y0], [x1, y1]] = [r[i - 1], r[i]];
+        if (y0 > y !== y1 > y && x < x0 + ((y - y0) * (x1 - x0)) / (y1 - y0)) odd = !odd;
+      }
+      return odd;
+    };
+    const wrong: string[] = [];
+    for (const [name, at, id] of places) {
+      const f = shapes.get(id);
+      if (!f || !inside(f.geometry, at)) wrong.push(`${name} not in ${id}`);
+    }
+    expect(wrong).toEqual([]);
   });
 
   test("from 1945 every piece has the holder of the rest of its atom, so the modern maps keep their land", () => {
