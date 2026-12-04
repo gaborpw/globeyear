@@ -13,8 +13,9 @@ Peter's pick of 4 December (UTC): "Optional sign-in (Recommended)".
   proof of skill (a known design limit, `docs/security-audit-gaps.md` and the site design, section 9).
 - A signed-in player sees what an anonymous one sees. Sign-in only changes where the stats are kept.
 
-Peter's answers to the choices in section 13 are recorded there. Until then, every "Recommended" below is a
-proposal.
+Peter's answers to the six choices (4 December 2026) are in section 13. Where he chose other than the
+recommendation, the section concerned says so. The design still needs his approval as a whole before anything is
+built.
 
 ## 2. How it fits today's model
 
@@ -26,13 +27,21 @@ The design keeps that. **An account owns exactly one player row.** Every query t
 using a player id; only the way a request finds its player changes:
 
 1. A valid session cookie names an account, and the account names its player. That player is used.
-2. Otherwise the anonymous `__Host-gy_player` cookie is read as today.
+2. Otherwise the anonymous `__Host-gy_player` cookie is read as today, except that a player owned by an account
+   is never taken from it: such a cookie is treated as no cookie, and the device gets a new anonymous player.
 
 The account's player id never goes into the anonymous cookie. It is reachable only through a valid session, so
 signing out (section 7) cannot leave a device still writing to the account.
 
 Because streaks and every stat are derived from `result`, joining two players is only a matter of moving rows
 (section 6). Nothing stored needs recounting.
+
+**The five-map daily.** Peter decided on 4 December 2026 that a daily becomes five rounds in order, scored as
+their average, each era keeping its own five-map daily; a half-played day resumes. That is planned and built in
+its own branch (`docs/five-map-daily.md` when it lands) and changes the schedule, rounds, results and stats code.
+Nothing here depends on today's one-map shape: an account owns a player, and whatever rows the five-map daily keeps
+per player (per-round results, a day's progress) belong to that player and move, or are dropped, with it. The
+build follows whatever schema that work lands, and its tests cover a half-played day on a device that signs in.
 
 ## 3. How people sign in
 
@@ -84,10 +93,13 @@ on the computer, and no mail client has to open the site.
 - **Hide My Email.** Many Apple users give a relay address. Mail to it bounces unless the sending domain (or
   address) is registered with Apple's private email relay and passes SPF (or DKIM aligned with the From domain).
   Peter did this for Playthroughd's `mail.playthroughd.com`; Globeyear's sending domain needs the same.
-- **Account changes.** Apple sends server-to-server notifications (email forwarding on or off, consent revoked,
-  account deleted). One endpoint per app group. Apple's technote TN3194 says to delete the user's data and sign
-  them out on these. A forum report says the payload says `account-deleted` while the docs say `account-delete`;
-  accept both.
+- **Account changes.** Apple sends server-to-server notifications. One endpoint per app group. Two kinds, handled
+  differently:
+  - `email-disabled` and `email-enabled` only change whether Apple forwards mail to the relay address. They set a
+    "can email" flag on the account; they delete nothing.
+  - `consent-revoked` and the account-deleted notice end the account: Apple's technote TN3194 says to delete the
+    user's data and sign them out (section 9). A forum report says the payload says `account-deleted` while the
+    docs say `account-delete`; accept both.
 - **Needs from Peter:** the Apple Developer Program, which he already pays for Playthroughd (99 USD a year, Apple's
   enrol page); a Services ID tied to a primary App ID with Sign in with Apple, the domain and return URL, a Sign in
   with Apple key (.p8), the relay registration and the notification endpoint. The client secret is a JWT signed
@@ -128,7 +140,7 @@ New tables (names are a proposal):
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `account` | id, its `player_id` (unique), email (lower-cased, as proven), created and last-seen dates | Until deleted (section 9) or inactive past the limit Peter picks (section 13, Q5) |
+| `account` | id, its `player_id` (unique), email (lower-cased, as proven), created and last-seen dates | Until the player deletes it (section 9); no expiry (Peter, section 13, Q5) |
 | `account_identity` | provider (`email`, `google`, `apple`), the provider's subject id, the email it gave | With the account |
 | `session` | SHA-256 of the session token, account id, created, last used, expires | Until sign-out or expiry; expired rows removed daily |
 | `login_code` | HMAC of the code, the address sent to, expiry, tries, used | 24 hours, then removed |
@@ -138,8 +150,7 @@ Not stored: names, pictures, birthdays, IP addresses (rate limits keep a keyed h
 user agent, Google or Apple access tokens (Apple's refresh token only if revocation at deletion needs it).
 
 Unchanged and already stored for every player: results, random puzzles, the result's local date, and the spread's
-keyed hash. Today no player row is ever removed; the privacy page must say how long anonymous players are kept, and
-Q5 offers a rule for them too.
+keyed hash. No player row expires (Peter, Q5); the privacy page says so.
 
 Elsewhere: Resend keeps sent-mail logs (address, subject, status) for 30 days. Railway's Postgres backups, once
 turned on, keep deleted rows until the backup expires (6 days for daily, 27 for weekly, 89 for monthly, per
@@ -173,11 +184,19 @@ fails to send, so no answer says which addresses play.
 
 The device has an anonymous player P (from its cookie, read on the server, never from the request body).
 
-- **New account:** P becomes the account's player. Nothing moves. Signing up never loses a streak.
-- **Existing account with player Q:** P's results and random puzzles move into Q in one transaction, then P is
-  deleted and the device's anonymous cookie is cleared. The device now plays as Q.
+- **New account:** the account gets a new player Q, and P's rows (results, random puzzles, any five-map day in
+  progress) move into Q in the same transaction that makes the account; then P is deleted. Signing up never loses a
+  streak. Because P is gone, any copy of the old anonymous cookie (another browser profile, a backup, a stolen
+  value) now names a deleted player and gets a new empty one: it can never reach the account without a session.
+- **Existing account with player Q:** Peter's choice (section 13, Q3): **the account wins.** P and its rows are
+  deleted in the same transaction as the sign-in, and the device plays as Q. The sign-in screen warns first.
+- In both cases the device's anonymous cookie is cleared, and section 2's rule refuses an account's player from an
+  anonymous cookie anyway (defence in depth).
 
-### 6.2 Merge rules (Recommended set, Q3)
+### 6.2 Merge rules (proposed, not chosen: Peter picked "the account wins", Q3)
+
+Kept for the record, in case the choice is revisited. They would apply to the existing-account case only.
+
 
 - **Random rounds:** all move. Random puzzles change owner to Q.
 - **A daily played on both devices:** two results for one puzzle. **The earlier guess is kept** (by `created_at`),
@@ -195,8 +214,11 @@ The device has an anonymous player P (from its cookie, read on the server, never
   request that just proved the sign-in, and never from a parameter.
 - A device already signed in to account A that signs in to account B does not move A's stats: it signs out of A
   first, and only an anonymous P is ever merged.
-- A shared computer: whoever signs in takes that browser's anonymous stats. The sign-in screen says so before the
-  code is checked: "Stats played on this browser without signing in will join your account."
+- An old copy of a device's anonymous cookie, kept from before sign-up, gets a new empty player, never the
+  account's (the case the review of this design found).
+- A sign-in to an existing account deletes only that browser's anonymous player, and only after the code is
+  proved. The sign-in screen says so before the code is checked: "Games played on this browser without signing in
+  will be deleted." A new account says instead: "Games played on this browser will join your new account."
 
 ## 7. Sign-out
 
@@ -222,8 +244,9 @@ The device has an anonymous player P (from its cookie, read on the server, never
 
 ### 8.2 Cross-site forgery
 
-Everything that signs in, signs out, merges or deletes is a `POST` route handler. Next.js checks `Origin` against
-`Host` only for Server Actions, not for route handlers, so each route checks for itself:
+Everything that signs in, signs out, merges or deletes is a `POST` route handler, apart from the OAuth callbacks
+(section 8.3). Next.js checks `Origin` against `Host` only for Server Actions, not for route handlers, so each route
+checks for itself:
 
 - the body must be JSON (`Content-Type: application/json`, as the game API already insists), which a plain
   cross-site form cannot send;
@@ -237,11 +260,18 @@ need a `state` that matches a cookie set for this browser.
 
 ### 8.3 OAuth state
 
+Only if Google or Apple is added later (Peter chose the emailed code alone, Q1).
+
 For Google and Apple, the start route sets a short-lived cookie (10 minutes) holding `state`, the PKCE verifier and
-the `nonce`, signed with the server secret. The callback refuses a missing or different `state`, then checks the
-token's `nonce`. Apple's callback is a cross-site POST, so its state cookie is `SameSite=None; Secure` (Lax would
-not be sent), lives 10 minutes, is spent on first use, and the callback is the one POST route that skips the Origin
-rule, relying on `state` instead.
+the `nonce`, signed with the server secret and spent on first use. The callbacks are the two routes that come from
+another site, so they skip section 8.2's JSON, `Origin` and `Sec-Fetch-Site` rules and rely on these checks instead,
+all made before any session or account is created: a `state` that matches the cookie, the code exchanged with the
+PKCE verifier, then the token's signature, issuer, audience, expiry and `nonce`.
+
+- **Google's callback** is a `GET`: Google redirects the browser back with `code` and `state` in the query. The
+  state cookie is `SameSite=Lax`, which a top-level `GET` navigation carries.
+- **Apple's callback** is a cross-site form `POST` (`application/x-www-form-urlencoded`). Its state cookie is
+  `SameSite=None; Secure` (Lax would not be sent with it).
 
 ## 9. Deleting an account
 
@@ -333,20 +363,26 @@ to publish.
 
 ## 13. Peter's choices
 
-To be filled in from his answers, one question at a time.
+Asked one at a time on 4 December 2026; his answers, in his words where they are options.
 
 1. Sign-in methods: **emailed code only** (Peter, 4 December 2026, the recommended option). Google and Apple
    (sections 3.2 and 3.3) are not built; they stay here for later.
 2. Email sender: **Peter's existing Resend Pro account** (Peter, 4 December 2026, recommended), sending from a
    subdomain such as `mail.globeyear.com`.
 3. Second-device merge: **"Account wins, device dropped"** (Peter, 4 December 2026; not the recommended merge). A
-   device's anonymous games are discarded when it signs in to an account that already exists. Section 6 changes:
-   a new account still takes the device's player (nothing lost at sign-up); for an existing account the device's
-   player P is deleted, not merged, and the sign-in screen warns first ("Games played on this browser without
-   signing in will be deleted"). Sections 6.2 and 6.3's merge rules apply only if this is revisited.
-4. Children and age: _pending_
-5. How long inactive data is kept: _pending_
-6. Legal review of the privacy page: _pending_
+   device's anonymous games are discarded when it signs in to an account that already exists (section 6.1). A new
+   account still keeps the device's games (nothing lost at sign-up). The merge rules of section 6.2 apply only if
+   this is revisited.
+4. Children and age: **"No age question"** (Peter; not the recommended neutral 13+ age question). Sign-up asks no
+   age. The privacy page says accounts are for people 13 and over, and an account found to belong to a child under
+   13 is deleted (COPPA's "actual knowledge"). The cost, as put to him: weaker if a history game is seen as
+   appealing to children. No lawyer was asked.
+5. How long data is kept: **"Keep until deleted"** (Peter; not the recommended two years idle). Accounts and
+   anonymous players never expire; players delete their own (section 9). Codes, sessions and limit rows still
+   expire as section 4 says. The privacy page says so plainly. The cost, as put to him: harder to justify under
+   GDPR's storage limit (Art. 5(1)(e)) if GDPR applies, and the tables grow.
+6. Privacy page: **"Publish our own draft"** (Peter; not the recommended lawyer review). Claude drafts `/privacy`
+   from section 10's checklist and Peter reads and approves it before anyone can sign in. No professional check.
 
 ## Sources
 
