@@ -185,6 +185,32 @@ describe("the start-up check", () => {
     }
   });
 
+  test("logs one line saying whether sign-in is on and whether the Resend key is set, by name, never the key", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
+    vi.stubEnv("DAILY_EPOCH", "2027-01-01");
+    const KEY = "re_TestKeyForTheTests_0123456789";
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      vi.stubEnv("SIGN_IN", "");
+      vi.stubEnv("RESEND_API_KEY", KEY);
+      await register();
+      vi.stubEnv("SIGN_IN", "on");
+      await register();
+      vi.stubEnv("SIGN_IN", "off");
+      vi.stubEnv("RESEND_API_KEY", "");
+      await register();
+      expect(info.mock.calls.map((c) => JSON.parse(String(c[0])))).toEqual([
+        { level: "info", event: "start", signIn: "off", resendApiKey: "set" },
+        { level: "info", event: "start", signIn: "on", resendApiKey: "set" },
+        { level: "info", event: "start", signIn: "off", resendApiKey: "unset" },
+      ]);
+      for (const call of info.mock.calls) expect(String(call[0])).not.toContain(KEY);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   test("still fails on a missing secret first", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("PLAYER_COOKIE_SECRET", "");

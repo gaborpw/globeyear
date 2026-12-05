@@ -6,6 +6,7 @@
 // It checks the settings in src/server/env.ts: PLAYER_COOKIE_SECRET is set and at least 32 characters long,
 // DAILY_EPOCH is set to a real date as YYYY-MM-DD, and FIVE_MAP_FROM, when set, is `off` or a real date no earlier than it.
 // Then sign-in's settings: RESEND_API_KEY, when set, is shaped like a Resend key, and SIGN_IN is `on` only with one.
+// Once all pass it logs one line naming whether sign-in is on and whether the key is set, never the key.
 //
 // `next build` does not call register(): Next.js returns early when NEXT_PHASE is phase-production-build (in
 // registerInstrumentation, next/dist/server/lib/router-utils/instrumentation-globals.external.js), so the build needs
@@ -13,10 +14,14 @@
 // where the site's routes run, and the module is loaded inside it so the other runtimes never load it.
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { checkSignIn, dailyEpoch, fiveMapFrom, playerSecret } = await import("./server/env");
+    const { checkSignIn, dailyEpoch, fiveMapFrom, playerSecret, resendApiKey, signInOn } = await import("./server/env");
     playerSecret();
     dailyEpoch();
     fiveMapFrom();
     checkSignIn();
+    // One line in the deploy log that says, by name only, whether sign-in is on and whether its key is there, so the
+    // key can be confirmed without anyone reading it.
+    const state = { level: "info", event: "start", signIn: signInOn() ? "on" : "off", resendApiKey: resendApiKey() === null ? "unset" : "set" };
+    console.info(JSON.stringify(state));
   }
 }
