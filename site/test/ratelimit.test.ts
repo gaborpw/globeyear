@@ -1,6 +1,6 @@
 // The in-memory rate limiter (src/server/ratelimit.ts): a fixed window per key, and at most MAX_KEYS keys kept.
 import { describe, expect, test } from "vitest";
-import { GUESS_LIMIT, MAX_KEYS, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, createLimiter, limit } from "../src/server/ratelimit";
+import { GUESS_LIMIT, MAX_KEYS, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, SET_COST, createLimiter, limit } from "../src/server/ratelimit";
 
 const MINUTE = 60_000;
 
@@ -17,6 +17,27 @@ describe("limit", () => {
     // The new window counts from its own start: 29 more are allowed, then it refuses again.
     for (let i = 0; i < 29; i++) expect(limit("guess:ip:203.0.113.9", 30, MINUTE, t0 + MINUTE + i)).toBe(true);
     expect(limit("guess:ip:203.0.113.9", 30, MINUTE, t0 + MINUTE + 100)).toBe(false);
+  });
+
+  test("a call may count as several: a random set counts five of the 60 new puzzles a minute, 12 sets a minute", () => {
+    expect(SET_COST).toBe(5);
+    const { limit } = createLimiter();
+    const { max, windowMs } = PUZZLE_LIMIT;
+    for (let i = 0; i < 12; i++) expect(limit("puzzle:ip:a", max, windowMs, 0, SET_COST)).toBe(true);
+    expect(limit("puzzle:ip:a", max, windowMs, 1, SET_COST)).toBe(false);
+    // nor any single call, once the 60 are taken
+    expect(limit("puzzle:ip:a", max, windowMs, 1)).toBe(false);
+  });
+
+  test("a call that would pass the limit with its cost is refused and counts nothing", () => {
+    const { limit } = createLimiter();
+    for (let i = 0; i < 57; i++) limit("k", 60, MINUTE, 0);
+    expect(limit("k", 60, MINUTE, 1, 5)).toBe(false);
+    // the three left are still there for single calls
+    for (let i = 0; i < 3; i++) expect(limit("k", 60, MINUTE, 2)).toBe(true);
+    expect(limit("k", 60, MINUTE, 3)).toBe(false);
+    expect(() => limit("k", 60, MINUTE, 4, 0)).toThrow(/cost/);
+    expect(() => limit("k", 60, MINUTE, 4, 1.5)).toThrow(/cost/);
   });
 
   test("keys count apart", () => {

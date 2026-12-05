@@ -10,8 +10,9 @@
 //
 // Rate limits (src/server/ratelimit.ts), per player and per address:
 // - guesses (POST /api/guess): 30 a minute;
-// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/day, GET /api/stats and
-//   GET /api/puzzle/{id}/spread together. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
+// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/day, GET /api/stats,
+//   GET /api/puzzle/{id}/spread, and POST and GET /api/random/set together. A new random set writes five puzzles, so
+//   it counts five (SET_COST): 12 sets a minute. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
 //   player row, as /api/random does, and so does a stats or spread request.
 // A five-map day (docs/five-map-daily.md) stays well inside both: five guesses a day per era (the order rule and one
 // result per round keep it at exactly five), at most 20 a day over the four eras, and per map one day call plus a map
@@ -28,7 +29,8 @@ import type { CookieJar } from "./player";
 import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
-import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, limit } from "./ratelimit";
+import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, SET_COST, limit } from "./ratelimit";
+import { getRandomSet, newRandomSet, setsOn } from "./random-set";
 import type { Limiter } from "./ratelimit";
 import { PUZZLE_ID, dayNumber, erasOf, getDaily, getDay, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
@@ -43,10 +45,13 @@ type Bucket = "guess" | "puzzle" | "map" | "names";
 
 const LIMITS = { guess: GUESS_LIMIT, puzzle: PUZZLE_LIMIT, map: PUZZLE_FILE_LIMIT, names: PUZZLE_FILE_LIMIT };
 
-/** Counts one call against `bucket` for this address or player, and refuses it (too_many) past the limit. */
-function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string): void {
+/**
+ * Counts one call against `bucket` for this address or player, as `cost` calls (1 unless given), and refuses it
+ * (too_many) past the limit.
+ */
+function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string, cost = 1): void {
   const { max, windowMs } = LIMITS[bucket];
-  const allowed = (deps.limiter ?? { limit }).limit(`${bucket}:${who}:${key}`, max, windowMs);
+  const allowed = (deps.limiter ?? { limit }).limit(`${bucket}:${who}:${key}`, max, windowMs, undefined, cost);
   if (!allowed) throw new ApiError("too_many");
 }
 
@@ -55,9 +60,9 @@ function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string)
  * if new, the cookie set either way), then counted against `bucket`. `isNew` is true when the browser sent no cookie
  * that reads back to a player.
  */
-async function player(deps: ApiDeps, bucket: Bucket): Promise<{ id: string; isNew: boolean }> {
+async function player(deps: ApiDeps, bucket: Bucket, cost = 1): Promise<{ id: string; isNew: boolean }> {
   const found = await getPlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies, now: deps.now });
-  count(deps, bucket, "player", found.id);
+  count(deps, bucket, "player", found.id, cost);
   return found;
 }
 
@@ -188,6 +193,47 @@ export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<
     return json(await newRandom(me, deps, era));
   } catch (e) {
     return answerError(e, "POST /api/random");
+  }
+}
+
+/**
+ * POST /api/random/set, with no body, `{}` or `{ "era": "<era>" }`: a new random set of five maps of that era (the
+ * modern one unless named) for this player, as a SetView (src/server/random-set.ts) with round 1 as its next round. It
+ * replaces any set of the era left open. Counted as five new puzzles, the puzzles it writes. not_found for an era the
+ * data does not hold, and while sets are off (before FIVE_MAP_FROM's day), when random play is one map at a time.
+ */
+export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    checkPost(request);
+    // before the count: while sets are off there is nothing to make, so the refusal costs the address nothing
+    if (!setsOn(deps)) throw new ApiError("not_found");
+    count(deps, "puzzle", "ip", clientIp(request.headers), SET_COST);
+    const text = await readBody(request);
+    const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
+    if (!body.success) throw new ApiError("bad_request");
+    const era = held(body.data.era ?? "modern", deps);
+    const { id: me } = await player(deps, "puzzle", SET_COST);
+    return json(await newRandomSet(me, deps, era));
+  } catch (e) {
+    return answerError(e, "POST /api/random/set");
+  }
+}
+
+/**
+ * GET /api/random/set[?era=<era>]: `{ maps, set }` (SetState in src/server/random-set.ts): `maps` 5 once sets are on,
+ * with this player's unfinished set of the era to resume (its played rounds and the next), or null; `maps` 1 while
+ * random play is one map at a time, and then no player is made. not_found for an era the data does not hold. Counted
+ * with the new puzzles, once.
+ */
+export async function randomSetGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    count(deps, "puzzle", "ip", clientIp(request.headers));
+    const era = held(eraOf(request), deps);
+    if (!setsOn(deps)) return json({ maps: 1, set: null });
+    const { id: me } = await player(deps, "puzzle");
+    return json(await getRandomSet(me, deps, era));
+  } catch (e) {
+    return answerError(e, "GET /api/random/set");
   }
 }
 

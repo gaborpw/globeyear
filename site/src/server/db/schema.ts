@@ -3,8 +3,8 @@
 // This file holds no data and no secret, so it does not import "server-only": Drizzle Kit loads it under plain Node to
 // generate migrations, where that package throws on import. The connection lives in client.ts, which is server only.
 //
-// Every column is required unless it says otherwise; only a puzzle's daily_number, era_day, round_day, round_no and
-// player_id, and a result's spread_key, may be empty.
+// Every column is required unless it says otherwise; only a puzzle's daily_number, era_day, round_day, round_no, set_id
+// and player_id, and a result's spread_key, may be empty.
 // `year` on daily, era_daily, day_round and puzzle is the hidden answer year: it never leaves the server before the guess is stored.
 //
 // The older eras (migration 0002) were added without changing what the previous version reads or writes: a puzzle's
@@ -24,6 +24,13 @@
 //
 // Sign-in (docs/sign-in-design.md) adds an account, which owns exactly one player, and its sessions. A player that has an
 // account is deleted only after the account; deleting an account deletes its sessions.
+//
+// Random sets (migration 0006, docs/five-map-daily.md, section 5, "Random sets") are added the same way: a set is a row
+// of random_set, and its five rounds are random puzzles that name it in set_id and their place in it in round_no. A
+// single random round names neither, so every statement of the previous version runs as before. The one change to an
+// existing rule: puzzle_round_no_check also takes a round of a set. A set belongs to its player alone (only they may
+// guess on its rounds, src/server/rounds.ts), so deleting the player deletes their sets, and with them the sets' rounds
+// and results, which are only ever theirs.
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -110,12 +117,36 @@ export const dayRound = pgTable(
 );
 
 /**
+ * A random set (docs/five-map-daily.md, section 5): five random rounds of one era, played in order by the player it was
+ * made for. Its rounds are the puzzles that name it (puzzle.set_id), all five written with it. Deleting the player
+ * deletes their sets, and their sets' rounds with them (puzzle.set_id).
+ */
+export const randomSet = pgTable(
+  "random_set",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => player.id, { onDelete: "cascade" }),
+    era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern"] }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
+    check("random_set_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern')`),
+    // Finds a player's latest set of an era (GET /api/random/set), and their sets when the player is deleted.
+    index("random_set_player_era_idx").on(t.playerId, t.era, t.createdAt),
+  ],
+);
+
+/**
  * A round, under the random id the browser asks for. A daily puzzle is shared by everyone: it names its day in the
  * schedule and belongs to no player, so deleting a player never takes it, or anyone else's result, with them. A random
  * puzzle belongs to the player it was made for and names no day; once that player is deleted it has no owner and stays,
  * with anyone else's result on it. `era` is the era it is from: a modern daily names its
  * day in daily_number (the daily table), an older era's in era_day (that era's rows of era_daily). A round of a five-map
- * day (kind day_round) is shared as a daily is, and names its day and round in round_day and round_no (day_round).
+ * day (kind day_round) is shared as a daily is, and names its day and round in round_day and round_no (day_round). A
+ * round of a random set is a random puzzle that names its set in set_id and its place in the set in round_no.
  */
 export const puzzle = pgTable(
   "puzzle",
@@ -134,6 +165,8 @@ export const puzzle = pgTable(
     eraDay: integer("era_day"),
     roundDay: integer("round_day"),
     roundNo: integer("round_no"),
+    // cascade: a set's rounds go with it, and only its own player ever has results on them
+    setId: uuid("set_id").references(() => randomSet.id, { onDelete: "cascade" }),
   },
   (t) => [
     check("puzzle_kind_check", sql`${t.kind} in ('daily', 'random', 'day_round')`),
@@ -157,9 +190,17 @@ export const puzzle = pgTable(
       "puzzle_day_round_shape_check",
       sql`${t.kind} <> 'day_round' or (${t.roundDay} is not null and ${t.roundNo} is not null and ${t.roundNo} between 1 and 5 and ${t.playerId} is null and ${t.dailyNumber} is null and ${t.eraDay} is null)`,
     ),
-    // Every other kind leaves both empty; one check each, so a later kind can take one of them alone.
+    // Every other kind leaves both empty, except that a round of a random set names its place in round_no.
     check("puzzle_round_day_check", sql`${t.roundDay} is null or ${t.kind} = 'day_round'`),
-    check("puzzle_round_no_check", sql`${t.roundNo} is null or ${t.kind} = 'day_round'`),
+    check("puzzle_round_no_check", sql`${t.roundNo} is null or ${t.kind} = 'day_round' or (${t.kind} = 'random' and ${t.setId} is not null)`),
+    // A round of a random set is a random puzzle with its place in the set, 1 to 5; set_id and round_no come together on
+    // a random puzzle (with puzzle_round_no_check above).
+    check(
+      "puzzle_set_shape_check",
+      sql`${t.setId} is null or (${t.kind} = 'random' and ${t.roundNo} is not null and ${t.roundNo} between 1 and 5)`,
+    ),
+    // One puzzle per set and place; this index also finds a set's rounds. A row with no set is never a duplicate.
+    uniqueIndex("puzzle_set_round_unique").on(t.setId, t.roundNo),
     foreignKey({
       name: "puzzle_day_round_fk",
       columns: [t.era, t.roundDay, t.roundNo],

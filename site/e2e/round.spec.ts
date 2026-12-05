@@ -236,7 +236,8 @@ test.describe("a round on a phone", () => {
     for (const url of urls) expect(url).not.toMatch(MAP_ID);
     // the era's first and last years are on the page for every puzzle, so they say nothing when the answer's span reaches one
     expect(yearsIn(before.text, startYear, endYear).filter((y) => y !== view.range.min && y !== view.range.max)).toEqual([]);
-    expect(before.text).not.toContain(spanText(result.span));
+    // likewise a one-year span at the era's first or last year ("1945"), which the era line writes ("Modern (1945–2025)")
+    if (![String(view.range.min), String(view.range.max)].includes(spanText(result.span))) expect(before.text).not.toContain(spanText(result.span));
     for (const clue of result.clues) expect(before.text).not.toContain(clue);
   });
 
