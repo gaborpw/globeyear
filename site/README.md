@@ -43,6 +43,11 @@ migration in `drizzle/`, which is committed with the change and never edited by 
 the migrations to the database in `DATABASE_URL`. The server reaches the database through `db()` in
 `src/server/db/client.ts`, which opens one connection pool per process on first use.
 
+Deleting a player deletes their results and nothing of anyone else's. A daily puzzle belongs to no player and stays.
+A random puzzle stays too, with its owner (`player_id`) emptied, because another player may have guessed it and their
+result stays with it (migration `0003_random-owner-set-null`; before it, the delete took the puzzle and every result on
+it). No code deletes a player yet; account deletion will, after the account itself, since an account's player cannot go first (`docs/sign-in-design.md`, section 9).
+
 The database tests (`test/db/*.db.test.ts`) run with the unit tests in `npm test`, so they need Postgres running.
 Without `DATABASE_URL` they use the local database from `docker-compose.yml`; in CI, `DATABASE_URL` must be set. They
 only run against a Postgres on this machine. Each test gets a new database with a random name, migrated from
@@ -75,7 +80,7 @@ becomes five maps of one era, played in order. What is in so far:
 - **Random sets.** Once the server's UTC date reaches `FIVE_MAP_FROM`'s day, random play is in sets of five maps of one
   era, played in order as a five-map day is (`src/server/random-set.ts`). A set's five maps are drawn at random by
   `pickSet` (`src/server/set-pick.ts`): five different maps, at least 5 places apart in the era's list as a day's are,
-  stepping down when the era is too small, never stopping. Migration `0005_random-sets` adds the table `random_set`
+  stepping down when the era is too small, never stopping. Migration `0006_random-sets` adds the table `random_set`
   and two things to `puzzle`: `set_id` (the set, deleted with it) and the `round_no` the five-map daily added; a set's
   five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
   guess on its rounds is `not_found`, so deleting a player deletes their sets, rounds and results with nothing of

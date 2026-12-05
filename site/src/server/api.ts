@@ -24,8 +24,8 @@ import { z } from "zod";
 import { isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
 import type { Era } from "../game/eras";
+import { getPlayer } from "./identity";
 import type { CookieJar } from "./player";
-import { getOrCreatePlayer } from "./player";
 import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
@@ -56,11 +56,12 @@ function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string,
 }
 
 /**
- * The player making this request (made if new, the cookie set either way), then counted against `bucket`. `isNew` is
- * true when the browser sent no cookie that reads back to a player.
+ * The player making this request (src/server/identity.ts: the signed-in account's player, else the anonymous one, made
+ * if new, the cookie set either way), then counted against `bucket`. `isNew` is true when the browser sent no cookie
+ * that reads back to a player.
  */
 async function player(deps: ApiDeps, bucket: Bucket, cost = 1): Promise<{ id: string; isNew: boolean }> {
-  const found = await getOrCreatePlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies });
+  const found = await getPlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies, now: deps.now });
   count(deps, bucket, "player", found.id, cost);
   return found;
 }

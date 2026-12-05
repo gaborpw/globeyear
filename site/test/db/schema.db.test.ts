@@ -1,7 +1,7 @@
 // The database schema (src/server/db/schema.ts and its migration in drizzle/) against a real Postgres, each test in a
 // database of its own (test/db/helpers.ts), and the shared client in src/server/db/client.ts.
 // Needs Postgres: `docker compose up -d --wait` in site/.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
@@ -76,6 +76,10 @@ describe("tables", () => {
       return rows.map((r) => `${r.table_name}.${r.column_name} ${r.data_type}${r.is_nullable === "YES" ? " null" : ""}`);
     });
     expect(columns).toEqual([
+      "account.id uuid",
+      "account.player_id uuid",
+      "account.email text",
+      "account.created_at timestamp with time zone",
       "daily.number integer",
       "daily.map_id text",
       "daily.year integer",
@@ -124,6 +128,11 @@ describe("tables", () => {
       "result.took_ms integer",
       "result.created_at timestamp with time zone",
       "result.spread_key text null",
+      "session.id text",
+      "session.account_id uuid",
+      "session.created_at timestamp with time zone",
+      "session.last_used_at timestamp with time zone",
+      "session.expires_at timestamp with time zone",
     ]);
   });
 
@@ -145,7 +154,7 @@ describe("tables", () => {
   test("are made in the test's own database, and the database in DATABASE_URL is left as it was", async () => {
     const main = postgres(testTarget().url, { max: 1, onnotice: () => {} });
     const ours = () => main`select table_schema, table_name from information_schema.tables
-      where table_name in ('player', 'daily', 'puzzle', 'result', '__drizzle_migrations') order by 1, 2`;
+      where table_name in ('account', 'player', 'daily', 'puzzle', 'result', 'session', '__drizzle_migrations') order by 1, 2`;
     try {
       const before = await ours();
       // CI starts from an empty database, so there `public` must hold none of the tables, before or after.
@@ -156,7 +165,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["daily", "day_round", "era_daily", "player", "puzzle", "random_set", "result"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["account", "daily", "day_round", "era_daily", "player", "puzzle", "random_set", "result", "session"]);
         await newPlayer(db);
         return name;
       });
@@ -248,6 +257,14 @@ describe("result", () => {
   });
 });
 
+/** How many committed migrations come before the one named `name` (its tag without the number), as olderMigrations counts. */
+async function migrationsBefore(name: string): Promise<number> {
+  const journal = JSON.parse(await readFile(join(MIGRATIONS, "meta", "_journal.json"), "utf8")) as { entries: Array<{ tag: string }> };
+  const index = journal.entries.findIndex((e) => e.tag.replace(/^\d+_/, "") === name);
+  if (index < 0) throw new Error(`no committed migration named ${name}`);
+  return index;
+}
+
 describe("player", () => {
   test("deleting a player deletes their results and nobody else's; their random puzzles stay, with no owner", async () => {
     await withDb(async (db) => {
@@ -276,6 +293,25 @@ describe("player", () => {
     });
   });
 
+  test("deleting a player deletes their daily results; the daily puzzles and other players' daily results stay", async () => {
+    await withDb(async (db) => {
+      const [a, b] = [await newPlayer(db), await newPlayer(db)];
+      await newDay(db, 1);
+      await newDay(db, 2);
+      const [day1, day2] = [await newPuzzle(db, dailyPuzzle(1)), await newPuzzle(db, dailyPuzzle(2))];
+      await db.insert(result).values([aResult(a, day1), aResult(a, day2), aResult(b, day1)]);
+
+      await db.delete(player).where(eq(player.id, a));
+
+      const puzzles = await db.select({ id: puzzle.id, playerId: puzzle.playerId }).from(puzzle);
+      expect(puzzles.map((p) => p.id).sort()).toEqual([day1, day2].sort());
+      expect(puzzles.every((p) => p.playerId === null)).toBe(true);
+      const results = await db.select({ playerId: result.playerId, puzzleId: result.puzzleId }).from(result);
+      expect(results).toEqual([{ playerId: b, puzzleId: day1 }]);
+      expect(await db.select().from(daily)).toHaveLength(2);
+    });
+  });
+
   test("a database migrated from the previous version keeps other players' results when a player is deleted", async () => {
     const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
     try {
@@ -293,7 +329,7 @@ describe("player", () => {
 
         expect(await db.select({ playerId: puzzle.playerId }).from(puzzle)).toEqual([{ playerId: null }]);
         expect(await db.select({ playerId: result.playerId }).from(result)).toEqual([{ playerId: b }]);
-      }, await olderMigrations(parent, 3));
+      }, await olderMigrations(parent, await migrationsBefore("random-owner-set-null")));
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
@@ -331,6 +367,11 @@ describe("puzzle", () => {
       await newDay(db, 1);
       // the state a deleted owner leaves (on delete set null); the site itself always gives one (newRandom)
       await newPuzzle(db, { ...randomPuzzle(p), playerId: null });
+      await refused(
+        db.insert(puzzle).values({ ...randomPuzzle(p), playerId: null, dailyNumber: 1 }),
+        CHECK,
+        "puzzle_random_shape_check",
+      );
       await refused(
         db.insert(puzzle).values({ ...randomPuzzle(p), dailyNumber: 1 }),
         CHECK,
@@ -710,7 +751,7 @@ describe("random sets", () => {
   test("the previous version's rows survive the migration, and its own statements still work after it", async () => {
     const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
     try {
-      // the tables as the previous version had them: migrations 0000 to 0004
+      // the tables as the previous version had them: every migration before random-sets (0000 to 0005)
       await withDb(async (db) => {
         const [{ id: p }] = await db.execute<{ id: string }>(sql`insert into player default values returning id`);
         const [{ id: mine }] = await db.execute<{ id: string }>(
@@ -741,7 +782,7 @@ describe("random sets", () => {
         const [{ count }] = await db.execute<{ count: number }>(sql`select count(*)::int as count from puzzle where kind = 'random' and player_id = ${p}`);
         expect(count).toBe(4);
         expect(await db.execute(sql`select 1 from puzzle where kind = 'day_round' and era = 'modern' and round_day = 1 and round_no = 1`)).toHaveLength(1);
-      }, await olderMigrations(parent, 5));
+      }, await olderMigrations(parent, await migrationsBefore("random-sets")));
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
