@@ -386,6 +386,11 @@ anonymous player for an existing account, deletes that anonymous player either w
 are set only after it commits. The anonymous player comes only from the request's signed cookie and only when it has
 no account. Two sign-ups of one address meet on the unique email, and the second takes the existing-account way.
 
+**As built, step 6 (the privacy page).** `site/src/app/privacy/page.tsx`, from section 10's checklist and the vendors'
+own pages read 5 December 2026 (listed at the top of the file). It names Peter as running Globeyear (his name, given
+5 December 2026) and `privacy@globeyear.com` as the contact. It answers 404, and the footer does not link to it, until
+`PRIVACY_EFFECTIVE` in `site/src/server/privacy.ts` holds the date; the PR that switches sign-in on sets it.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.

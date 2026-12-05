@@ -1,5 +1,5 @@
 // The privacy page's gate (src/server/privacy.ts): it is published only once it names who runs Globeyear and the date
-// it takes effect. The PR that switches sign-in on fills both; until then the page answers 404.
+// it takes effect. The PR that switches sign-in on fills in the date; until then the page answers 404.
 import { describe, expect, test } from "vitest";
 import { PRIVACY_EFFECTIVE, PRIVACY_OPERATOR, privacyPublished } from "../src/server/privacy";
 
@@ -12,8 +12,8 @@ describe("privacyPublished", () => {
     expect(privacyPublished("A Name", "")).toBe(false);
   });
 
-  test("is not published yet: the name has not come from Peter", () => {
-    expect(PRIVACY_OPERATOR).toBeNull();
+  test("is not published yet: it names Peter, and waits for the date sign-in is switched on", () => {
+    expect(PRIVACY_OPERATOR).toBe("Peter Gabor");
     expect(PRIVACY_EFFECTIVE).toBeNull();
     expect(privacyPublished()).toBe(false);
   });
