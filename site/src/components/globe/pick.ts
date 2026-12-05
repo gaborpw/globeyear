@@ -51,6 +51,16 @@ export function holdAt(map: GlobeMap, view: View, x: number, y: number): Hold | 
 }
 
 /**
+ * The hold's spot on a canvas resized from `from` to `to` CSS pixels a side: the globe grows or shrinks about the
+ * canvas's middle, so the spot is scaled with it. Whether its shape is still under it is for keep to say: zoomed in,
+ * the visible disc ends 2 px inside the canvas whatever its size, so a spot at its rim can fall off a smaller one.
+ */
+export function resized(hold: Hold, from: number, to: number): Hold {
+  const k = to / from;
+  return { index: hold.index, x: hold.x * k, y: hold.y * k };
+}
+
+/**
  * The hold after the view changed (a drag, a pinch, the wheel, the zoom buttons or keys) or, with (x, y) given, after a
  * mouse moved with no button down: kept, at the new spot, while its shape is under that spot; null once another shape
  * or the sea is (Peter, 5 December 2026). The name never follows the shape across the screen: the spot stays where it

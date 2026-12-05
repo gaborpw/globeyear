@@ -24,9 +24,9 @@ import { draw, prepare } from "./globe/draw";
 import type { GlobeMap, PlayFile } from "./globe/draw";
 import { labelsFor } from "./globe/labels";
 import type { Label, Names } from "./globe/labels";
-import { holdAt, keep } from "./globe/pick";
+import { holdAt, keep, resized } from "./globe/pick";
 import type { Hold } from "./globe/pick";
-import { ZOOM_EXTENT, startTurn, turnTo } from "./globe/view";
+import { ZOOM_EXTENT, canvasSide, startTurn, turnTo } from "./globe/view";
 import type { Turn, View } from "./globe/view";
 import { stepZoom, zoomKey, zoomRoom } from "./globe/zoom";
 import styles from "./Globe.module.css";
@@ -62,9 +62,6 @@ type Props = {
 
 /** A tap is a press that moves less than this many pixels in all (the prototype's). */
 const TAP = 5;
-
-/** The smallest the canvas is drawn, in CSS pixels (the prototype's). */
-const MIN_SIZE = 240;
 
 /** How long one zoom button's step takes, in milliseconds. */
 const STEP_MS = 200;
@@ -147,21 +144,19 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
     };
 
     // The canvas is the largest square that fits the box (the globe inside it keeps a margin, view.ts), below the line
-    // the page may set with --globe-top (Globe.module.css), never under 240 px, and its pixels follow the screen's
-    // pixel ratio. It is drawn at once after a resize: resizing a canvas clears it.
+    // the page may set with --globe-top (Globe.module.css), and never clipped (canvasSide), and its pixels follow the
+    // screen's pixel ratio. It is drawn at once after a resize: resizing a canvas clears it.
     const resize = () => {
       const rect = box.getBoundingClientRect();
       const top = parseFloat(getComputedStyle(canvas).top) || 0;
-      const size = Math.max(MIN_SIZE, Math.floor(Math.min(rect.width, rect.height - top)));
+      const size = canvasSide(rect.width, rect.height, top);
       const pixels = Math.round(size * (window.devicePixelRatio || 1));
       if (size === state.view.size && canvas.width === pixels) return;
-      // the globe grows or shrinks about the canvas's middle, so the land under a tapped spot moves with the spot
-      if (state.hold && state.view.size) {
-        const k = size / state.view.size;
-        state.hold = { ...state.hold, x: state.hold.x * k, y: state.hold.y * k };
-      }
+      // the globe grows or shrinks about the canvas's middle, so the land under a tapped spot moves with the spot; the
+      // frame drawn below looks at the moved spot again, as the view is new: zoomed in, the disc's rim is not in
+      // proportion (2 px inside the canvas), so a spot at the rim can fall off it (CodeRabbit, pull request 53)
+      if (state.hold && state.view.size) state.hold = resized(state.hold, state.view.size, size);
       state.view = { ...state.view, size };
-      heldView = state.view;
       canvas.style.width = canvas.style.height = size + "px";
       canvas.width = canvas.height = pixels;
       if (frameId) { cancelAnimationFrame(frameId); frameId = 0; }

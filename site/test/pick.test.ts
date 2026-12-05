@@ -2,8 +2,8 @@
 import { geoArea } from "d3-geo";
 import { describe, expect, test } from "vitest";
 import { prepare } from "../src/components/globe/draw";
-import { holdAt, keep, pick, under } from "../src/components/globe/pick";
-import { projectionFor, radiusOf } from "../src/components/globe/view";
+import { holdAt, keep, pick, resized, under } from "../src/components/globe/pick";
+import { projectionFor, radiusOf, rimOf } from "../src/components/globe/view";
 import type { View } from "../src/components/globe/view";
 import { box, playFileOf } from "./globe-fixtures";
 
@@ -114,5 +114,36 @@ describe("a tapped name is held while its shape is under the spot", () => {
     expect(keep(map, over, hold, mx, my)).toEqual({ index: 0, x: mx, y: my });
     expect(keep(map, over, hold, ...at(over, -80, 45))).toBeNull();
     expect(keep(map, over, hold, ...at(over, -90, 30))).toBeNull();
+  });
+});
+
+// CodeRabbit's review of pull request 53: on a resize the spot is scaled with the canvas, and must be looked at again,
+// since zoomed in the disc's rim is 2 px inside the canvas whatever its size, not in proportion.
+describe("a resize scales the held spot, and the name goes if the scaled spot is off the smaller disc", () => {
+  // one big square, 80 degrees a side, round the view's middle
+  const big = prepare(playFileOf([{ parts: [box(-40, -40, 40, 40)], c: 0 }]));
+  const zoomed: View = { lon: 0, lat: 0, zoom: 2, size: 400 };
+
+  test("the big square's ring goes the right way round", () => {
+    expect(geoArea(big.features[0])).toBeLessThan(2 * Math.PI);
+  });
+
+  test("a spot at the rim of a zoomed-in globe falls off it when the canvas shrinks; one further in stays, scaled", () => {
+    const rimX = size / 2 + rimOf(zoomed) - 0.5;
+    const atRim = holdAt(big, zoomed, rimX, size / 2)!;
+    const inside = holdAt(big, zoomed, size / 2 + 100, size / 2)!;
+    expect([atRim.index, inside.index]).toEqual([0, 0]);
+    const smaller: View = { ...zoomed, size: 300 };
+    const rimSpot = resized(atRim, 400, 300);
+    expect(rimSpot.x).toBeCloseTo(rimX * 0.75, 9);
+    expect(Math.hypot(rimSpot.x - 150, rimSpot.y - 150)).toBeGreaterThan(rimOf(smaller));
+    expect(keep(big, smaller, rimSpot)).toBeNull();
+    expect(keep(big, smaller, resized(inside, 400, 300))).toEqual({ index: 0, x: (size / 2 + 100) * 0.75, y: (size / 2) * 0.75 });
+  });
+
+  test("at 1x the globe scales in proportion, so a resized spot keeps its shape", () => {
+    const one: View = { ...zoomed, zoom: 1 };
+    const hold = holdAt(big, one, size / 2 + 60, size / 2 + 30)!;
+    expect(keep(big, { ...one, size: 300 }, resized(hold, 400, 300))).not.toBeNull();
   });
 });

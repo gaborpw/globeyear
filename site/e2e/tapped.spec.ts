@@ -254,3 +254,24 @@ for (const [width, height, touch] of [[375, 667, true], [402, 874, true], [402, 
     });
   });
 }
+
+// CodeRabbit's review of pull request 53: in a 320 by 360 window the room under the band is under 240 px, and the
+// canvas, held at 240 px, ran past the stage's bottom and was cut off. The globe is never clipped: it is drawn in the
+// room there is, under the band, which stays where it is.
+test.describe("on a 320 by 360 window", () => {
+  test.use({ ...phone, viewport: { width: 320, height: 360 } });
+
+  test("the whole globe is inside the stage, under the band", async ({ page }) => {
+    await openRandom(page);
+    const canvas = (await page.locator("canvas").boundingBox())!;
+    const stage = (await page.locator("canvas").evaluate((c) => c.parentElement!.getBoundingClientRect().toJSON())) as { x: number; y: number; width: number; height: number };
+    expect(canvas.height).toBeGreaterThan(0);
+    expect(canvas.y).toBeGreaterThanOrEqual(stage.y);
+    expect(canvas.y + canvas.height).toBeLessThanOrEqual(stage.y + stage.height + 0.5);
+    expect(canvas.x).toBeGreaterThanOrEqual(stage.x);
+    expect(canvas.x + canvas.width).toBeLessThanOrEqual(stage.x + stage.width + 0.5);
+    // the zoom buttons still keep above it
+    const zoomOut = (await page.getByRole("button", { name: "Zoom out" }).boundingBox())!;
+    expect(zoomOut.y + zoomOut.height).toBeLessThanOrEqual(canvas.y);
+  });
+});

@@ -41,7 +41,8 @@
    the round's line, the tapped name and the zoom buttons (Peter, 5 December 2026). The canvas's top keeps below the
    band they take (--globe-band): it stays centred when that leaves it there, comes down as far as it must when the
    stage has the spare height, and only on a phone too short for that is the globe drawn smaller, in the room under
-   the band (Globe.tsx sizes it from the box less --globe-top). The stage's height and width are read as the box's
+   the band (Globe.tsx sizes it from the box less --globe-top, under its usual 240 px least if the room is smaller:
+   the globe is never clipped). The stage's height and width are read as the box's
    (container query units); a browser without them keeps the globe centred, as before. */
 @supports (width: 1cqw) {
   .globe {
