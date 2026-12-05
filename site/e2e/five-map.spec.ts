@@ -330,6 +330,13 @@ for (const [name, device] of [["375 px phone", phone], ["320 px phone", narrow],
     test("is readable above the globe, clear of the disc, with the map count on a line of its own", async ({ page }) => {
       await openDay(page);
       await lineClearOfGlobe(page, true);
+      // and in a wide font, wider than the Mac's system font, as CI's Linux one is: there "Map 1 of 5" once ran past
+      // the screen's edge on a 320 px phone (pull request 53). Through the CSSOM: the page's Content Security Policy
+      // refuses a <style> tag.
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll<HTMLElement>("header, header *")) el.style.setProperty("font-family", 'Verdana, "DejaVu Sans", sans-serif', "important");
+      });
+      await lineClearOfGlobe(page, true);
     });
   });
 }
