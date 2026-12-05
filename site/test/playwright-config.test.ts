@@ -60,11 +60,11 @@ describe("playwright.config.ts and DATABASE_URL", () => {
 
   test("the five-map server is the same server one port up, on the same database, with FIVE_MAP_FROM today", async () => {
     // a FIVE_MAP_FROM in the environment the tests run in never reaches the first server: Playwright passes its own
-    // environment on before a server's, so the first server's empty value clears it (empty is unset)
+    // environment on before a server's, so the first server's own value (off) replaces it
     const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear", FIVE_MAP_FROM: "2026-01-01" });
     const [plain, five] = Array.isArray(config.webServer) ? config.webServer : [];
-    // the specs that are not the five-map one run with the switch unset, as the site runs today
-    expect(plain.env?.FIVE_MAP_FROM).toBe("");
+    // the specs that are not the five-map one run with the five-map daily off: one map a day
+    expect(plain.env?.FIVE_MAP_FROM).toBe("off");
     expect(five.env?.FIVE_MAP_FROM).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
     expect(String(five.env?.FIVE_MAP_FROM) >= String(five.env?.DAILY_EPOCH)).toBe(true);
     const { FIVE_MAP_FROM, ...rest } = five.env!;

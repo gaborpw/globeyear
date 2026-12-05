@@ -264,6 +264,11 @@ describe("the switch", () => {
     expect(setsOn({ now: () => NOW })).toBe(true);
     vi.stubEnv("FIVE_MAP_FROM", "2027-01-11");
     expect(setsOn({ now: () => NOW })).toBe(false);
+    // unset: five maps, and sets, from DAILY_EPOCH's day; `off`: one map at a time
+    vi.stubEnv("FIVE_MAP_FROM", "");
+    expect(setsOn({ now: () => NOW })).toBe(true);
+    vi.stubEnv("FIVE_MAP_FROM", "off");
+    expect(setsOn({ now: () => NOW })).toBe(false);
   });
 });
 

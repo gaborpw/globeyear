@@ -71,6 +71,7 @@ By name only. No value is ever written in the repository, in an issue, in a pull
 | `DATA_SHA256` | The `SHA-256:` line in that release's notes | Build |
 | `DATA_RELEASE_TOKEN` | A fine-grained GitHub token (see below), sealed, only while the repository is private | Build |
 | `NEXT_TELEMETRY_DISABLED` | `1`. The Dockerfile sets it too; setting it on the service as well is harmless | Build and start |
+| `FIVE_MAP_FROM` | Optional, normally unset: every day is five maps. `off` for one map a day, or a date (see below) | Start |
 
 Never set on the service:
 
@@ -101,6 +102,23 @@ it on your Mac without printing it, paste it, then seal it:
 The date of daily puzzle number 1. Set it to the UTC day before the first deploy, so a player whose local date is
 still the day before (UTC-12) gets puzzle number 1 rather than `bad_date`. Example: a first deploy on 3 December 2026
 UTC takes `2026-12-02`. Never change it afterwards: every daily would get a new number, and streaks would break.
+
+### FIVE_MAP_FROM
+
+The five-map daily (`docs/five-map-daily.md`) is the default: leave the variable unset and every day of every era,
+from `DAILY_EPOCH`'s, is five maps (Peter, 5 December 2026). It is not a secret, and it needs setting only to change
+that:
+
+- `off`: every day is one map, as at launch. For a rollback of the format.
+- A date as `YYYY-MM-DD`, no earlier than `DAILY_EPOCH`: days before it are one map, days from it five.
+
+Anything else stops the server at start: the health check fails and the previous deployment keeps serving. A change
+applies with **Deploy**. Check afterwards that `/api/health` answers 200 and `GET /api/day?date=` today answers
+`"maps":5` (or `1` with `off`).
+
+Days played as one map before the switch keep their one result: each counts as a played day with that score, and a
+finished five-map day on the same date takes its place. Random play stays one map at a time until random sets of five
+ship (pull request 5 in `docs/five-map-daily.md`, section 7).
 
 ### DATA_RELEASE_TOKEN
 

@@ -25,8 +25,8 @@ git-ignored; never commit a real value. `docker compose down` stops the database
 secret is unset or under 32 characters, or the epoch is not a real date, both print why: `npm run dev` then stops, and
 `npm run start` keeps running but answers every request with an error. `openssl rand -base64 32` makes a good secret.
 `FIVE_MAP_FROM`, optional, is the first date whose dailies are five maps (see "The five-map daily" below); unset,
-every day stays one map, and when set it must be a real date no earlier than `DAILY_EPOCH`, checked at start the same
-way. `npm run build` needs none of them, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
+every day from `DAILY_EPOCH` is five maps, `off` makes every day one map, and any other value must be a real date no
+earlier than `DAILY_EPOCH`, checked at start the same way. `npm run build` needs none of them, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
 back for their server when they are not set.
 
 The player cookie is `__Host-gy_player`: HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain, which the `__Host-`
@@ -56,11 +56,11 @@ only run against a Postgres on this machine. Each test gets a new database with 
 
 ## The five-map daily
 
-Being built, in the pull requests of `docs/five-map-daily.md`, section 7, and dark until `FIVE_MAP_FROM` is set: a day
-becomes five maps of one era, played in order. What is in so far:
+On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off), from the pull requests of
+`docs/five-map-daily.md`, section 7: a day is five maps of one era, played in order. What is in so far:
 
 - **Schedule.** `ensureDaySchedule` (`src/server/five-map-schedule.ts`) writes each era's five-map days, round by
-  round, to the table `day_round`, from `FIVE_MAP_FROM`'s day on; for any earlier day, or with the variable unset, it
+  round, to the table `day_round`, from `FIVE_MAP_FROM`'s day on; for any earlier day, or with the variable `off`, it
   writes nothing and says the day is one map. It appends whole cycles of the generator in `src/server/day-schedule.ts`
   (five different maps a day, at least 5 places apart in the era's list; in an older era also 5 from the day before;
   no map again within R days, R = maps / 10), the last day of a cycle finished by the next. Its first cycle keeps away
@@ -75,12 +75,13 @@ becomes five maps of one era, played in order. What is in so far:
   round k is `bad_request` until rounds 1 to k - 1 have this player's results. Every round is bound to its day's date,
   so a day started before midnight can be finished after it, while the server takes that date, and counts for it.
   `GET /api/daily` answers a tab of the previous version with the player's current round. Stats and the spread count
-  days, not rounds (see the API below). The page is the next pull request; with `FIVE_MAP_FROM` unset nothing here
-  changes what a player sees.
-- **Random sets.** Once the server's UTC date reaches `FIVE_MAP_FROM`'s day, random play is in sets of five maps of one
-  era, played in order as a five-map day is (`src/server/random-set.ts`). A set's five maps are drawn at random by
-  `pickSet` (`src/server/set-pick.ts`): five different maps, at least 5 places apart in the era's list as a day's are,
-  stepping down when the era is too small, never stopping. Migration `0006_random-sets` adds the table `random_set`
+  days, not rounds (see the API below). With `FIVE_MAP_FROM=off` nothing here changes what a player
+  sees.
+- **Random sets.** Once the server's UTC date reaches the first five-map day (`DAILY_EPOCH`'s with `FIVE_MAP_FROM`
+  unset, never with it `off`), random play is in sets of five maps of one era, played in order as a five-map day is
+  (`src/server/random-set.ts`). A set's five maps are drawn at random by `pickSet` (`src/server/set-pick.ts`): five
+  different maps, at least 5 places apart in the era's list as a day's are, stepping down when the era is too small,
+  never stopping. Migration `0006_random-sets` adds the table `random_set`
   and two things to `puzzle`: `set_id` (the set, deleted with it) and the `round_no` the five-map daily added; a set's
   five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
   guess on its rounds is `not_found`, so deleting a player deletes their sets, rounds and results with nothing of

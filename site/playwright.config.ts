@@ -16,8 +16,9 @@
 // before anything is migrated or started, and so does a missing one in CI.
 // The globe's tests (e2e/globe.spec.ts) use the development page /dev/globe, which a production build serves only with
 // GLOBEYEAR_DEV_PAGES=1 (src/server/devpages.ts), so the server started here is given it. A deployed site never is.
-// The five-map daily (docs/five-map-daily.md) ships dark: unset, FIVE_MAP_FROM leaves every day one map, and every spec
-// runs against a server without it, as the site runs today. Its own specs (e2e/five-map.spec.ts, and random sets in
+// The five-map daily (docs/five-map-daily.md) is the default: unset, FIVE_MAP_FROM makes every day five maps, and
+// random play is in sets of five. Every spec but the five-map ones was written for the one-map daily and single random
+// rounds, and runs against a server with FIVE_MAP_FROM=off. Their own specs (e2e/five-map.spec.ts, and random sets in
 // e2e/random-set.spec.ts) run in a project of their own against a second server, the same build on the same database
 // one port up (or on E2E_FIVE_PORT), whose FIVE_MAP_FROM is today's UTC date, so today is a five-map day there,
 // yesterday a one-map day, and random play is in sets of five.
@@ -74,8 +75,8 @@ export default defineConfig({
   webServer: [
     {
       command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
-      // Playwright passes its own environment on first, so a FIVE_MAP_FROM there is cleared: empty is unset.
-      env: { ...serverEnv, FIVE_MAP_FROM: "" },
+      // Playwright passes its own environment on first, so a FIVE_MAP_FROM there is replaced: off is one map a day.
+      env: { ...serverEnv, FIVE_MAP_FROM: "off" },
       url: baseURL,
       reuseExistingServer: false,
       timeout: 120_000,

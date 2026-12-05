@@ -125,15 +125,25 @@ const MODERN = modernOf(46);
 const EARLY = olderOf("early-modern", 116);
 
 describe("FIVE_MAP_FROM", () => {
-  test("unset: every day stays one map, and nothing is written", async () => {
+  test("off: every day stays one map, and nothing is written", async () => {
     await withDb(async (db) => {
       expect(await ensureDaySchedule("modern", 30, { db, catalogue: MODERN, rng: seeded(1), from: null })).toBe(false);
       // read from the environment when left out, as the server does
-      vi.stubEnv("FIVE_MAP_FROM", "");
+      vi.stubEnv("FIVE_MAP_FROM", "off");
       expect(await ensureDaySchedule("modern", 30, { db, catalogue: MODERN, rng: seeded(1) })).toBe(false);
       expect(await ensureDaySchedule("early-modern", 30, { db, catalogue: EARLY, rng: seeded(1) })).toBe(false);
       expect(await db.select().from(dayRound)).toEqual([]);
       expect(await db.select().from(daily)).toEqual([]);
+    });
+  });
+
+  test("unset in the environment, every day from DAILY_EPOCH's is a five-map day", async () => {
+    await withDb(async (db) => {
+      vi.stubEnv("DAILY_EPOCH", "2027-01-01");
+      vi.stubEnv("FIVE_MAP_FROM", "");
+      expect(await ensureDaySchedule("modern", 1, { db, catalogue: MODERN, rng: seeded(1) })).toBe(true);
+      expect(await ensureDaySchedule("modern", 30, { db, catalogue: MODERN, rng: seeded(1) })).toBe(true);
+      expect((await rows(db, "modern"))[0].number).toBe(1);
     });
   });
 

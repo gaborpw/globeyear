@@ -36,12 +36,19 @@ describe("dailyEpoch", () => {
 describe("fiveMapFrom", () => {
   const EPOCH = "2027-01-01";
 
-  test("unset or empty: no five-map day at all, every day stays one map", () => {
-    expect(fiveMapFrom({ DAILY_EPOCH: EPOCH })).toBeNull();
-    expect(fiveMapFrom({ DAILY_EPOCH: EPOCH, FIVE_MAP_FROM: "" })).toBeNull();
-    expect(fiveMapDay({ DAILY_EPOCH: EPOCH })).toBeNull();
-    // unset needs no epoch to say so
-    expect(fiveMapDay({})).toBeNull();
+  test("unset or empty: five maps from DAILY_EPOCH, day 1, so every day is five maps", () => {
+    expect(fiveMapFrom({ DAILY_EPOCH: EPOCH })).toBe(EPOCH);
+    expect(fiveMapFrom({ DAILY_EPOCH: EPOCH, FIVE_MAP_FROM: "" })).toBe(EPOCH);
+    expect(fiveMapDay({ DAILY_EPOCH: EPOCH })).toBe(1);
+    // the default is the epoch, so it needs one
+    expect(() => fiveMapDay({})).toThrow("DAILY_EPOCH is not set");
+  });
+
+  test("off: no five-map day at all, every day is one map", () => {
+    expect(fiveMapFrom({ DAILY_EPOCH: EPOCH, FIVE_MAP_FROM: "off" })).toBeNull();
+    expect(fiveMapDay({ DAILY_EPOCH: EPOCH, FIVE_MAP_FROM: "off" })).toBeNull();
+    // off needs no epoch to say so
+    expect(fiveMapDay({ FIVE_MAP_FROM: "off" })).toBeNull();
   });
 
   test("a real date from DAILY_EPOCH on, and its day number", () => {
@@ -51,7 +58,7 @@ describe("fiveMapFrom", () => {
   });
 
   test("throws, naming the variable and not repeating the value, on a date that is not real", () => {
-    for (const bad of ["2027-02-29", "2027-3-10", "10/03/2027", "2027-03-10T00:00:00Z", " 2027-03-10", "yes"]) {
+    for (const bad of ["2027-02-29", "2027-3-10", "10/03/2027", "2027-03-10T00:00:00Z", " 2027-03-10", "yes", "OFF", " off"]) {
       let message = "";
       try {
         fiveMapFrom({ DAILY_EPOCH: EPOCH, FIVE_MAP_FROM: bad });
@@ -86,11 +93,13 @@ describe("the start-up check", () => {
     await expect(register()).rejects.toThrow("DAILY_EPOCH is not a real date");
   });
 
-  test("passes with FIVE_MAP_FROM unset, as it is until the switch, and with a good date", async () => {
+  test("passes with FIVE_MAP_FROM unset (five maps from the epoch), off, and a good date", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
     vi.stubEnv("DAILY_EPOCH", "2027-01-01");
     vi.stubEnv("FIVE_MAP_FROM", "");
+    await expect(register()).resolves.toBeUndefined();
+    vi.stubEnv("FIVE_MAP_FROM", "off");
     await expect(register()).resolves.toBeUndefined();
     vi.stubEnv("FIVE_MAP_FROM", "2027-01-01");
     await expect(register()).resolves.toBeUndefined();
