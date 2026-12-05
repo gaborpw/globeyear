@@ -89,24 +89,27 @@ function squaresOf(score: number): string {
   return `${FILLED.repeat(filled)}${EMPTY.repeat(10 - filled)}`;
 }
 
-/**
- * The text Share sends after a five-map day: the era's name and the day's number, a row per map in order (squares,
- * score and its band), the total out of `outOf` and the day's average out of 100 on one line, and the address. The
- * numbers are daySummary's: `average` is the day's score (dayScore).
- */
-export function dayShareText(
-  d: { number: number; scores: readonly number[]; total: number; outOf: number; average: number; era?: Era; range?: Range },
-  url: string,
-): string {
+/** The numbers of five maps played, as daySummary (src/game/day.ts) gives them. */
+type Summary = { scores: readonly number[]; total: number; outOf: number; average: number };
+
+/** A row per map in order (squares, score and its band), then the total out of `outOf` and the average out of 100. */
+function summaryLines(d: Summary): string[] {
   return [
-    `${titleOf(d.era, d.range)} #${d.number}`,
     ...d.scores.map((score) => {
       const band = scoreBand(score);
       return `${squaresOf(score)} ${score}${band === "" ? "" : ` ${band}`}`;
     }),
     `Total ${d.total}/${d.outOf} · Average ${d.average}/100`,
-    url,
-  ].join("\n");
+  ];
+}
+
+/**
+ * The text Share sends after a five-map day: the era's name and the day's number, a row per map in order (squares,
+ * score and its band), the total out of `outOf` and the day's average out of 100 on one line, and the address. The
+ * numbers are daySummary's: `average` is the day's score (dayScore).
+ */
+export function dayShareText(d: Summary & { number: number; era?: Era; range?: Range }, url: string): string {
+  return [`${titleOf(d.era, d.range)} #${d.number}`, ...summaryLines(d), url].join("\n");
 }
 
 /**
@@ -150,8 +153,8 @@ function isWebAddress(line: string): boolean {
 
 /**
  * The text Share sends after a random set (docs/five-map-daily.md, section 5, "Random sets"): as a five-map day's
- * (dayShareText), with no number, a row per map in order (squares, score and its band), then the set's total out of 500
- * and its average out of 100, and the era's random address. Never a year, a span, a clue or "off by".
+ * (dayShareText), with no number and the era's random address. The numbers are daySummary's. Never a year, a span, a
+ * clue or "off by".
  *
  *   Globeyear Modern, random set
  *   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
@@ -159,14 +162,6 @@ function isWebAddress(line: string): boolean {
  *   Total 412/500 · Average 82/100
  *   https://<site>/random
  */
-export function setShareText(s: { scores: readonly number[]; total: number; average: number; era?: Era; range?: Range }, url: string): string {
-  return [
-    `${titleOf(s.era, s.range)}, random set`,
-    ...s.scores.map((score) => {
-      const band = scoreBand(score);
-      return `${squaresOf(score)} ${score}${band === "" ? "" : ` ${band}`}`;
-    }),
-    `Total ${s.total}/${s.scores.length * 100} · Average ${s.average}/100`,
-    url,
-  ].join("\n");
+export function setShareText(d: Summary & { era?: Era; range?: Range }, url: string): string {
+  return [`${titleOf(d.era, d.range)}, random set`, ...summaryLines(d), url].join("\n");
 }

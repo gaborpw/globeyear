@@ -7,6 +7,7 @@
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { daySummary } from "../src/game/day";
 import { setShareText } from "../src/game/share";
 
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number }; clues: string[] };
@@ -112,6 +113,7 @@ async function checkSetCard(page: Page, results: RoundResult[]): Promise<void> {
   const total = scores.reduce((a, b) => a + b, 0);
   await expect(card.getByText(`${total} / 500`, { exact: true })).toBeVisible();
   await expect(card.getByText(`Average ${Math.round(total / 5)} / 100`, { exact: true })).toBeVisible();
+  await expect(card.getByText(`Total ${total} of 500, average ${Math.round(total / 5)}`, { exact: true })).toHaveCount(1);
   const maps = card.getByTestId("set-map");
   await expect(maps).toHaveCount(5);
   for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
@@ -140,8 +142,9 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       const scores = results.map((r) => r.score);
+      expect(copied).toBe(setShareText(daySummary(scores), `${new URL(baseURL!).origin}/random`));
       const total = scores.reduce((a, b) => a + b, 0);
-      expect(copied).toBe(setShareText({ scores, total, average: Math.round(total / 5) }, `${new URL(baseURL!).origin}/random`));
+      expect(copied.split("\n").at(-2)).toBe(`Total ${total}/500 · Average ${Math.round(total / 5)}/100`);
       for (const r of results) {
         expect(copied).not.toContain(String(r.span.startYear));
         expect(copied).not.toContain(String(r.guess));
