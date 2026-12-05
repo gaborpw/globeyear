@@ -275,6 +275,27 @@
   white-space: nowrap;
 }
 
+/* The day card's head: the total ("412 / 500") with Hide at its right, and the average on the line under the total,
+   on every screen. Side by side, a wide font (CI's Linux one) pushed Hide off a 375 px phone. */
+.day .head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 0;
+}
+
+.day .score {
+  grid-area: 1 / 1;
+}
+
+.day .off {
+  grid-area: 2 / 1;
+}
+
+.day .fold {
+  grid-area: 1 / 2;
+}
+
 /* The day card on a narrow phone (320 px wide, the smallest iPhone's): a smaller score, a lower row of bars, 13 px
    lines and 44 px buttons, so Share stays in view at 320 by 568 with nothing scrolling, even with the day's spread
    shown and a wide system font (Linux's, which CI's browser uses). */

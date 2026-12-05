@@ -8,6 +8,7 @@
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { daySummary } from "../src/game/day";
 import { dayShareText } from "../src/game/share";
 
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number }; clues: string[] };
@@ -35,7 +36,8 @@ const isGuess = (r: Response) => r.url().endsWith("/api/guess");
 const today = () => new Date().toISOString().slice(0, 10);
 /** The date before a YYYY-MM-DD date. */
 const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-const mean = (scores: number[]) => Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+const sum = (scores: number[]) => scores.reduce((a, b) => a + b, 0);
+const mean = (scores: number[]) => Math.round(sum(scores) / scores.length);
 
 test.use({ timezoneId: "UTC" });
 
@@ -55,7 +57,7 @@ async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Five maps a day; your day’s score is the average.")).toBeVisible();
+  await expect(dialog.getByText("Five maps a day: you get your total out of 500, and your average, which is your day’s score.")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   const answer = await day;
   const date = new URL(answer.url()).searchParams.get("date")!;
@@ -124,13 +126,15 @@ async function playOn(page: Page, date: string, from: number, before: RoundResul
   return results;
 }
 
-/** Checks the day card: the five scores in order, their average, the countdown and the buttons on screen. */
+/** Checks the day card: the five scores in order, their total and average, the countdown and the buttons on screen. */
 async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   const card = page.getByRole("region", { name: "Your day" });
   await expect(card).toBeVisible();
   const scores = results.map((r) => r.score);
-  await expect(card.getByText(`${mean(scores)} / 100`, { exact: true })).toBeVisible();
-  await expect(card.getByText("Average of 5 maps", { exact: true })).toBeVisible();
+  // the total large, out of 500, and the average, the day's score, under it; a screen reader hears both at once
+  await expect(card.getByText(`${sum(scores)} / 500`, { exact: true })).toBeVisible();
+  await expect(card.getByText(`Average ${mean(scores)} / 100`, { exact: true })).toBeVisible();
+  await expect(card.getByText(`Total ${sum(scores)} of 500, average ${mean(scores)}`, { exact: true })).toHaveCount(1);
   const maps = card.getByTestId("day-map");
   await expect(maps).toHaveCount(5);
   for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
@@ -148,7 +152,7 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
   test.describe(`a whole five-map day on a ${name}`, () => {
     test.use({ ...device, permissions: ["clipboard-read", "clipboard-write"] });
 
-    test("five maps in order, each reveal, the day card with five scores and the average, and Share", async ({ page, baseURL }) => {
+    test("five maps in order, each reveal, the day card with five scores, the total and the average, and Share", async ({ page, baseURL }) => {
       await noShareSheet(page);
       const { view, date } = await openDay(page);
       expect(view.played).toEqual([]);
@@ -162,13 +166,14 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       const results = await playOn(page, date, 1);
       await checkDayCard(page, results);
 
-      // Share copies the day's text: five rows and the average, the title and the address
+      // Share copies the day's text: five rows, the total and the average, the title and the address
       const card = page.getByRole("region", { name: "Your day" });
       await card.getByRole("button", { name: "Share", exact: true }).click();
       await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       const scores = results.map((r) => r.score);
-      expect(copied).toBe(dayShareText({ number: view.number, scores, average: mean(scores) }, new URL(baseURL!).origin));
+      expect(copied).toBe(dayShareText({ number: view.number, ...daySummary(scores) }, new URL(baseURL!).origin));
+      expect(copied.split("\n").at(-2)).toBe(`Total ${sum(scores)}/500 · Average ${mean(scores)}/100`);
       for (const r of results) {
         expect(copied).not.toContain(String(r.span.startYear));
         expect(copied).not.toContain(String(r.guess));

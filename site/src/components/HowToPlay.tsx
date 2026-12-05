@@ -78,7 +78,8 @@ export function keepTabInside(event: KeyboardEvent<HTMLDialogElement>): void {
 
 /**
  * `olderEras` is true when the data holds an older era, which the Change era button then offers (Eras.tsx);
- * `fiveMaps` when today's daily is five maps (docs/five-map-daily.md), whose score is their average.
+ * `fiveMaps` when today's daily is five maps (docs/five-map-daily.md): the player gets their total out of 500 and
+ * their average, which is the day's score.
  */
 export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }: { open: boolean; onClose: () => void; olderEras?: boolean; fiveMaps?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -103,7 +104,7 @@ export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }
         {fiveMaps ? (
           <>
             <p>Guess the year. You get one guess per map, scored out of 100.</p>
-            <p>Five maps a day; your day&rsquo;s score is the average.</p>
+            <p>Five maps a day: you get your total out of 500, and your average, which is your day&rsquo;s score.</p>
           </>
         ) : (
           <p>Guess the year. You get one guess, scored out of 100.</p>
