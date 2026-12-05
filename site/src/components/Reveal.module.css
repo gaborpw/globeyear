@@ -116,6 +116,12 @@
   border: 1px solid var(--soft);
 }
 
+/* a button whose work is on its way ("Loading the next map…"): it looks it, and takes no tap */
+.primary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .primary:focus-visible,
 .secondary:focus-visible,
 .fold:focus-visible {
@@ -160,6 +166,13 @@
 .beaten {
   margin: 6px 0 0;
   font: 600 14px/1.35 system-ui, sans-serif;
+}
+
+/* under five players today: a plain note in the soft ink, not a bold line that reads like an error */
+.few {
+  margin: 6px 0 0;
+  color: var(--soft);
+  font: 14px/1.35 system-ui, sans-serif;
 }
 
 .everyone {
@@ -288,8 +301,10 @@
   grid-area: 1 / 1;
 }
 
+/* room between the total and the average under it (Peter's phone test, 5 December 2026: the two lines nearly touched) */
 .day .off {
   grid-area: 2 / 1;
+  margin-top: 8px;
 }
 
 .day .fold {
@@ -305,6 +320,7 @@
   }
 
   .day .off {
+    margin-top: 6px;
     font-size: 13px;
     line-height: 1.15;
   }
@@ -324,13 +340,15 @@
 
   .day .next,
   .day .keep,
-  .day .beaten {
+  .day .beaten,
+  .day .few {
     font-size: 13px;
   }
 
   .day .maps,
   .day .next,
   .day .beaten,
+  .day .few,
   .day .everyone {
     margin-top: 4px;
   }

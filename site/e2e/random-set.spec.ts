@@ -17,6 +17,8 @@ type SetState = { maps: 1 | 5; set: SetView | null };
 
 const phone = { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: devices["Pixel 7"].userAgent };
 const narrow = { ...phone, viewport: { width: 320, height: 568 } };
+/** Peter's iPhone 17 Pro in Safari. */
+const large = { ...phone, viewport: { width: 402, height: 874 } };
 const desktop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
 
 const YEARS = ["1990", "1975", "2005", "1960", "2015"];
@@ -105,6 +107,23 @@ async function playOn(page: Page, from: number, before: RoundResult[] = []): Pro
   return results;
 }
 
+/**
+ * The room between the total ("412 / 500") and the average on the line under it, in CSS pixels: from the bottom of the
+ * total's text to the top of the average's (Peter's phone test, 5 December 2026: the two nearly touched).
+ */
+async function roomUnderTotal(card: ReturnType<Page["getByRole"]>): Promise<number> {
+  return card.evaluate((el) => {
+    const boxes = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter((r) => r.height > 0);
+    };
+    const total = el.querySelector("p[tabindex='-1'] > span[aria-hidden='true']")!;
+    const average = [...el.querySelectorAll("p")].find((p) => p.textContent!.startsWith("Average"))!;
+    return Math.min(...boxes(average).map((r) => r.top)) - Math.max(...boxes(total).map((r) => r.bottom));
+  });
+}
+
 /** Checks the set card: the total out of 500, the average, the five scores in order, and its buttons on screen. */
 async function checkSetCard(page: Page, results: RoundResult[]): Promise<void> {
   const card = page.getByRole("region", { name: "Your set" });
@@ -121,9 +140,10 @@ async function checkSetCard(page: Page, results: RoundResult[]): Promise<void> {
   expect(await card.innerText()).not.toMatch(/It was|You guessed|Next puzzle in|streak/i);
   expect(await fits(page)).toBe(true);
   for (const name of ["Share", "Play again", "Hide"]) expect(await onScreen(page, name, card), name).toBe(true);
+  expect(await roomUnderTotal(card)).toBeGreaterThanOrEqual(4);
 }
 
-for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568", narrow], ["desktop, 1280 by 800", desktop]] as const) {
+for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568", narrow], ["phone, 402 by 874", large], ["desktop, 1280 by 800", desktop]] as const) {
   test.describe(`a whole random set on a ${name}`, () => {
     test.use({ ...device, permissions: ["clipboard-read", "clipboard-write"] });
 

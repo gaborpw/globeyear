@@ -24,7 +24,7 @@ const database = localTarget(process.env, "the browser tests");
 
 const RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
 const COUNTDOWN = /^Next puzzle in ((\d+h )?\d+m|less than a minute)$/;
-const SPREAD = /^(You scored higher than \d{1,3}% of today's players|Not enough players yet today)$/;
+const SPREAD = /^(You scored higher than \d{1,3}% of today's players|You’re one of the first today\. Everyone’s scores show once a few more have played\.)$/;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 type PuzzleView = { puzzleId: string; number: number | null };
