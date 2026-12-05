@@ -381,6 +381,13 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           <div className={styles.globe}>
             {/* keyed by the puzzle, so the next map of a day starts a globe of its own */}
             <Globe key={round.puzzle.puzzleId} map={round.map} names={round.names} view={round.puzzle.view} palette={palette} onPick={onPick} />
+            {/* in the globe's box, so on a wide screen, where the header has a band of its own, it sits just under it */}
+            {tapped ? (
+              <p className={styles.tapped} role="status" data-testid="tapped">
+                <b>{tapped.name ?? unnamed}</b>
+                {tapped.ruler ? <span> {tapped.occupied ? "occupied by" : "ruled by"} {tapped.ruler}</span> : null}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -428,28 +435,22 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               <p data-testid="era-line">
                 {/* on a narrow phone the line breaks after the era's name, never inside "Daily #8" */}
                 {/* the years give way on the narrowest phones (Round.module.css); the era picker still names them */}
+                {/* "Map 1 of 5" is set apart, in ink and bolder, on a line of its own on a phone (Round.module.css) */}
                 {picker || era !== "modern" ? (
                   <>
                     {ERA_NAMES[era]}
                     {eraYears ? <span className={styles.years}> ({eraYears})</span> : null} · <span className={styles.keep}>{label}</span>
-                    {progress ? <> · <span className={styles.keep} data-testid="day-progress">{progress}</span></> : null}
+                    {progress ? <><span className={styles.sep}> · </span><span className={styles.progress} data-testid="day-progress">{progress}</span></> : null}
                   </>
                 ) : progress ? (
                   <>
-                    <span className={styles.keep}>{label}</span> · <span className={styles.keep} data-testid="day-progress">{progress}</span>
+                    <span className={styles.keep}>{label}</span><span className={styles.sep}> · </span><span className={styles.progress} data-testid="day-progress">{progress}</span>
                   </>
                 ) : label}
               </p>
             ) : null}
           </div>
         </header>
-
-        {tapped ? (
-          <p className={styles.tapped} role="status" data-testid="tapped">
-            <b>{tapped.name ?? unnamed}</b>
-            {tapped.ruler ? <span> {tapped.occupied ? "occupied by" : "ruled by"} {tapped.ruler}</span> : null}
-          </p>
-        ) : null}
 
         {status === "loading" ? <p className={styles.note} role="status">Loading the map.</p> : null}
         {status === "failed" ? (

@@ -1,5 +1,6 @@
 /* The globe fills the box its page gives it; the canvas is a square centred in it, sized by Globe.tsx.
-   The canvas is taken out of the flow, so its size never feeds back into the box it is measured from. */
+   The canvas is taken out of the flow, so its size never feeds back into the box it is measured from. A page may
+   bring it down from the box's top by setting --globe-top: it is then sized and centred in the room below that line. */
 .box {
   position: relative;
   width: 100%;
@@ -10,7 +11,7 @@
 
 .canvas {
   position: absolute;
-  inset: 0;
+  inset: var(--globe-top, 0px) 0 0;
   margin: auto;
   display: block;
   /* a drag or pinch on the globe turns or zooms the globe, never the page */
@@ -26,14 +27,15 @@
 }
 
 /* The zoom buttons, + over −, laid over the globe. The page puts them where nothing of its own covers them by setting
-   --globe-zoom-inset (top, right, bottom and left, as for inset); without it they sit at the bottom right. They look
-   like the round's other round buttons: the palette's ink on the card's paper, with the soft line round them. */
+   --globe-zoom-inset (top, right, bottom and left, as for inset); without it they sit at the bottom right. Setting
+   --globe-zoom-direction to row sets them side by side, + first. They look like the round's other round buttons:
+   the palette's ink on the card's paper, with the soft line round them. */
 .zoom {
   position: absolute;
   z-index: 1;
   inset: var(--globe-zoom-inset, auto 12px 12px auto);
   display: flex;
-  flex-direction: column;
+  flex-direction: var(--globe-zoom-direction, column);
   gap: 8px;
 }
 

@@ -1,12 +1,16 @@
 /* The round fills the screen above the page's foot line (src/app/layout.tsx): the stage, where the globe takes all
    the room, and under it the bar's slot, which keeps one height before and after the guess so the globe never moves.
-   Everything else (the title, the tools, a tapped name, the reveal) is laid over the stage, never in its flow. */
+   Everything else (the title, the tools, a tapped name, the reveal) is laid over the stage, never in its flow, except
+   on a wide screen, where the header takes a band of its own above the globe (see the end of this file). */
 .round {
   --bar-h: 68px;
-  /* The globe's zoom buttons on a tall screen (Globe.tsx): where they start, under the line a tapped name takes, and
-     how far down the reveal's panel must keep clear for them (two 44 px buttons, the 8 px between, 8 px to spare). */
+  /* The globe's zoom buttons on a tall screen (Globe.tsx): where they start, level with the line a tapped name takes,
+     and how far down the reveal's panel must keep clear for them (the 44 px buttons side by side, 8 px to spare). */
   --zoom-top: calc(max(6px, env(safe-area-inset-top)) + 96px);
-  --zoom-clear: calc(var(--zoom-top) + 104px);
+  --zoom-clear: calc(var(--zoom-top) + 52px);
+  /* On a tall screen, the band at the top that the globe's disc keeps below (.globe): the header's two rows, then the
+     tapped name and the zoom buttons on one line under them. */
+  --globe-band: var(--zoom-clear);
   position: relative;
   flex: 1 1 0;
   min-height: 0;
@@ -25,11 +29,25 @@
 
 /* The globe fills the stage; <Globe> draws the largest square that fits it. Its zoom buttons go where the reveal never
    is. On a tall screen the reveal is a panel along the bottom (Reveal.module.css keeps it below --zoom-clear), so they
-   hang at the top right, in line with the tools above them. */
+   sit at the top right under the tools, side by side, level with the tapped name. */
 .globe {
   position: absolute;
   inset: 0;
   --globe-zoom-inset: var(--zoom-top) max(10px, env(safe-area-inset-right)) auto auto;
+  --globe-zoom-direction: row;
+}
+
+/* On a tall screen the globe is as wide as the stage and centred in its height, so on a phone its top came up under
+   the round's line, the tapped name and the zoom buttons (Peter, 5 December 2026). The canvas's top keeps below the
+   band they take (--globe-band): it stays centred when that leaves it there, comes down as far as it must when the
+   stage has the spare height, and only on a phone too short for that is the globe drawn smaller, in the room under
+   the band (Globe.tsx sizes it from the box less --globe-top). The stage's height and width are read as the box's
+   (container query units); a browser without them keeps the globe centred, as before. */
+@supports (width: 1cqw) {
+  .globe {
+    container-type: size;
+    --globe-top: clamp(0px, 2 * var(--globe-band) - 100cqh + 100cqw, var(--globe-band));
+  }
 }
 
 /* On a wide screen the reveal is a card at the bottom right, and on a short window (a phone on its side) it reaches up
@@ -38,6 +56,8 @@
 @media (min-aspect-ratio: 5/4) {
   .globe {
     --globe-zoom-inset: auto auto 12px max(12px, env(safe-area-inset-left));
+    --globe-zoom-direction: column;
+    --globe-top: 0px;
   }
 }
 
@@ -116,6 +136,22 @@
 
 .row .keep {
   white-space: nowrap;
+}
+
+/* "Map 1 of 5" on a five-map day: the thing a player most needs from the line, so it reads first (Peter, 5 December
+   2026: on his phone it was small grey text wrapped in with the era and the daily's number, easy to miss). It is in
+   the ink's colour, bold and a little bigger, and on a line of its own under the era and the number, which stay quiet.
+   On a wide screen's single header line it stays in the line, after a dot, still in ink and bold. */
+.row .progress {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.row .sep {
+  display: none;
 }
 
 .pill {
@@ -249,11 +285,11 @@
 }
 
 /* The name of the country last tapped, small, at a fixed place under the row under the title, never on the country
-   itself. On a tall screen it keeps clear of the zoom buttons at the right (--zoom-top is level with it), so it is
-   centred in the room left of them. */
+   itself. On a tall screen it keeps clear of the zoom buttons at the right (--zoom-top is level with it; the two
+   buttons and the gaps take 108 px), so it is centred in the room left of them. It sits in the globe's box (.globe), which on a tall screen is the whole stage. */
 .tapped {
   --tapped-left: max(12px, env(safe-area-inset-left));
-  --tapped-right: calc(max(10px, env(safe-area-inset-right)) + 56px);
+  --tapped-right: calc(max(10px, env(safe-area-inset-right)) + 108px);
   position: absolute;
   z-index: 2;
   top: calc(max(6px, env(safe-area-inset-top)) + 100px);
@@ -391,4 +427,100 @@ a.action {
   color: var(--soft);
   font: 14px/1.35 system-ui, sans-serif;
   text-align: center;
+}
+
+/* A wide screen that is tall enough (a desktop window, a tablet on its side): the header leaves the globe and takes a
+   band of its own above it (Peter, 5 December 2026). Laid over the globe, the round's line ran on under the disc
+   ("MAP 1 OF 5" hidden behind it in a maximised window) and the disc's top met the page's top. Now the title, the row
+   (Change era, the random button and the line) and the tools share one line, the row taking the room between; when
+   it is short of room the line wraps under the buttons, and the band grows to hold it, the globe taking what is left.
+   The same breakpoint as the reveal's; a phone on its side (under 500 px tall) keeps the header over the globe,
+   whose room it could not spare. */
+@media (min-aspect-ratio: 5/4) and (min-height: 500px) {
+  .stage {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .top {
+    position: relative;
+    order: -1;
+    flex: none;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "title row tools";
+    align-items: start;
+    column-gap: 16px;
+  }
+
+  .title {
+    grid-area: title;
+  }
+
+  .tools {
+    grid-area: tools;
+  }
+
+  .row {
+    position: static;
+    grid-area: row;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    min-height: 44px;
+  }
+
+  .row p {
+    flex: 1 1 16rem;
+    padding: 4px 0;
+  }
+
+  .row .progress {
+    display: inline;
+    font-size: 12px;
+  }
+
+  .row .sep {
+    display: inline;
+  }
+
+  .globe {
+    position: relative;
+    inset: auto;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  /* The tapped name sits at the top left of the globe's box, in the room left of the disc, so it never lies over the
+     globe's edge and the globe keeps its full height. A long name is cut short within that room (the box's width less
+     its height, halved: the box is a size container). */
+  .tapped {
+    top: 4px;
+    right: auto;
+    margin: 0;
+    max-width: calc((100cqw - 100cqh) / 2 - 2 * var(--tapped-left));
+  }
+}
+
+/* A phone on its side keeps the header over the globe, which takes the stage's whole height. The round's line goes
+   under the buttons and keeps to the room left of the disc (the stage's width less its height, halved), where it
+   wraps; the zoom buttons at the bottom left are further down. */
+@supports (width: 1cqw) {
+  @media (min-aspect-ratio: 5/4) and (max-height: 499.98px) {
+    .stage {
+      container-type: size;
+    }
+
+    .row {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+
+    /* a line of the row's own (a max-width would let it sit beside the buttons), whose text keeps left of the disc:
+       the row starts 12 px in and ends 10 px short, the disc's left edge is at (width - height) / 2 */
+    .row p {
+      box-sizing: border-box;
+      flex: 0 0 100%;
+      padding-right: calc((100cqw + 100cqh) / 2 - 10px);
+    }
+  }
 }
