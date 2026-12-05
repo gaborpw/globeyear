@@ -254,7 +254,7 @@ test.describe("the stats after a five-map day", () => {
     const off = old.distance === 0 ? "exact" : old.distance === 1 ? "off by 1 year" : `off by ${old.distance} years`;
     await expect(sheet.getByRole("cell", { name: `${label(yesterday)}: ${old.score}, ${off}`, exact: true })).toBeVisible();
 
-    // A random year after the day: its round is one map, but the daily's rule is still the five-map one
+    // Random play after the day (a random set here, e2e/random-set.spec.ts): the daily's rule is still the five-map one
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Play random", exact: true }).click();
     await expect(page).toHaveURL(/\/random$/);

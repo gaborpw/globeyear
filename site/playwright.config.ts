@@ -17,9 +17,10 @@
 // The globe's tests (e2e/globe.spec.ts) use the development page /dev/globe, which a production build serves only with
 // GLOBEYEAR_DEV_PAGES=1 (src/server/devpages.ts), so the server started here is given it. A deployed site never is.
 // The five-map daily (docs/five-map-daily.md) ships dark: unset, FIVE_MAP_FROM leaves every day one map, and every spec
-// runs against a server without it, as the site runs today. Its own spec (e2e/five-map.spec.ts) runs in a project of
-// its own against a second server, the same build on the same database one port up (or on E2E_FIVE_PORT), whose
-// FIVE_MAP_FROM is today's UTC date, so today is a five-map day there and yesterday a one-map day.
+// runs against a server without it, as the site runs today. Its own specs (e2e/five-map.spec.ts, and random sets in
+// e2e/random-set.spec.ts) run in a project of their own against a second server, the same build on the same database
+// one port up (or on E2E_FIVE_PORT), whose FIVE_MAP_FROM is today's UTC date, so today is a five-map day there,
+// yesterday a one-map day, and random play is in sets of five.
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 import { localTarget } from "./test/db/target";
@@ -45,8 +46,8 @@ const serverEnv = {
   DATABASE_URL: database.url,
   GLOBEYEAR_DEV_PAGES: "1",
 };
-/** The spec that plays the five-map daily, against the second server only. */
-const FIVE_MAP_SPEC = /five-map\.spec\.ts$/;
+/** The specs that play the five-map daily and random sets, against the second server only. */
+const FIVE_MAP_SPEC = /(five-map|random-set)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "e2e",
