@@ -15,5 +15,8 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    // The unit and database tests were written for the one-map daily, with the five-map one switched on per test.
+    // Unset, FIVE_MAP_FROM now means five maps from DAILY_EPOCH (src/server/env.ts), so the tests start from `off`.
+    env: { FIVE_MAP_FROM: "off" },
   },
 });

@@ -1,7 +1,7 @@
 // The five-map daily in a real browser (docs/five-map-daily.md, section 6), against the second server that
 // playwright.config.ts starts for it: the same build on the same database, with FIVE_MAP_FROM set to today's UTC date.
 // So today is a five-map day there and yesterday a one-map day. Every other spec runs against the first server, whose
-// FIVE_MAP_FROM is unset, and keeps checking that the page plays exactly as before without it.
+// FIVE_MAP_FROM is off, and keeps checking that the page plays exactly as before without it.
 //
 // The browser's clock zone is UTC here, so the page's own date is the server's today, the switch's date. Each test is
 // a new browser context, so a new player whose day is unplayed whatever the database holds.

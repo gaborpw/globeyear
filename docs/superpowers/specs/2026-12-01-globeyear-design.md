@@ -474,3 +474,16 @@ These replace what the sections above say where they differ.
     the "occupations are not drawn" rule for these four. The maps of
     1945 to 1954 change, and with them their ids; nothing reaches
     players before a new data release.
+13. **The daily becomes five maps (4 and 5 December 2026).** Peter: "it
+    should be a 5 set daily thing ... gives you the rating after of each
+    and the average", five from the picked era. Each era's day is five
+    maps in order, each with its reveal, then a day card with the five
+    scores and their average (`docs/five-map-daily.md`). His answers: A,
+    the streak needs all five; B, one-map days from before the switch
+    count as played; C, random play becomes sets of five as well; D, all
+    four eras switch on the same date. On 5 December he asked for five
+    maps at once, with no host setting: five maps is the default, and
+    `FIVE_MAP_FROM=off` brings back one map a day (`docs/deploy.md`).
+    This replaces the one-map-a-day rule for the daily only; random play
+    stays one map at a time until random sets of five ship, a later
+    change (`docs/five-map-daily.md`, section 7, pull request 5).

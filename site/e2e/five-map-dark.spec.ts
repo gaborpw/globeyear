@@ -1,10 +1,10 @@
-// The five-map daily ships dark (docs/five-map-daily.md, section 3): with FIVE_MAP_FROM unset, as on the server every
+// The five-map daily switched off (docs/five-map-daily.md, section 3): with FIVE_MAP_FROM=off, as on the server every
 // spec but e2e/five-map.spec.ts runs against (playwright.config.ts), the day is one map and the page plays it exactly as
 // before. The page asks GET /api/day, reads one map, and plays the daily through GET /api/daily as it always has: no
 // "Map 1 of 5", no "Next map", Share on the reveal, and the one-map texts in How to play and the Stats sheet.
 import { expect, test } from "./fixtures";
 
-test("with FIVE_MAP_FROM unset the daily is one map, played as before", async ({ page }) => {
+test("with FIVE_MAP_FROM off the daily is one map, played as before", async ({ page }) => {
   const day = page.waitForResponse((r) => /\/api\/day\?/.test(r.url()));
   const daily = page.waitForResponse((r) => /\/api\/daily\?/.test(r.url()));
   await page.goto("/");
