@@ -71,6 +71,7 @@ By name only. No value is ever written in the repository, in an issue, in a pull
 | `DATA_SHA256` | The `SHA-256:` line in that release's notes | Build |
 | `DATA_RELEASE_TOKEN` | A fine-grained GitHub token (see below), sealed, only while the repository is private | Build |
 | `NEXT_TELEMETRY_DISABLED` | `1`. The Dockerfile sets it too; setting it on the service as well is harmless | Build and start |
+| `FIVE_MAP_FROM` | Optional. The first date whose dailies are five maps, as `YYYY-MM-DD` (see below). Unset, every day is one map | Start |
 
 Never set on the service:
 
@@ -101,6 +102,26 @@ it on your Mac without printing it, paste it, then seal it:
 The date of daily puzzle number 1. Set it to the UTC day before the first deploy, so a player whose local date is
 still the day before (UTC-12) gets puzzle number 1 rather than `bad_date`. Example: a first deploy on 3 December 2026
 UTC takes `2026-12-02`. Never change it afterwards: every daily would get a new number, and streaks would break.
+
+### FIVE_MAP_FROM
+
+The switch for the five-map daily (`docs/five-map-daily.md`). Unset or empty, every day of every era is one map, as
+at launch. Set, every era's days from that date on are five maps; days before it stay one map, and a streak runs
+across the switch. It is not a secret.
+
+Pick a date no player has reached yet: the next-but-one UTC date, or the next one if it is still before 10:00 UTC
+(UTC+14 reaches a date 14 hours before UTC does). A date some players have already reached makes their day five maps
+after they may have played its one map: the one result stays stored, but the day counts as played only once all five
+are.
+
+1. In Railway, on the `site` service, open **Variables** and add `FIVE_MAP_FROM` with the date.
+2. Apply the staged change with **Deploy**. The server checks the date when it starts: not a real date, or a date
+   before `DAILY_EPOCH`, and it stops, the health check fails, and the previous deployment keeps serving.
+3. Check: `/api/health` answers 200, and `GET /api/day?date=` the switch date answers `"maps":5`.
+
+To switch back, delete the variable and deploy. Five-map days already played keep their five results and still count.
+Random play stays one map at a time until random sets of five ship (pull request 5 in `docs/five-map-daily.md`,
+section 7); from then on they follow the same date.
 
 ### DATA_RELEASE_TOKEN
 
