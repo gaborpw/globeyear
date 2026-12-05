@@ -394,6 +394,16 @@ per address. Sign-out answers the same whether or not there was a session; sign 
 the guess (`signed_out`), and one that comes while it is stored waits for it. To pass that transaction on, `Db` in
 `site/src/server/db/client.ts` is now the base type a client and a transaction share.
 
+**As built, step 3b (the emailed code; migration 0007).** `POST /api/auth/code` and `POST /api/auth/verify`
+(`site/src/server/auth-api.ts`, with `site/src/server/login-code.ts`). Table `login_code` keeps one code per address
+(a new one replaces the old) as an HMAC of the address and the code; one `UPDATE` counts the try, checks it and spends
+it, so 5 tries is 5 even when they race, and a right code sent twice at once signs in once. Table `auth_limit` keeps
+section 5's counters in Postgres under HMAC keys (no address stored), counted in one upsert each. Past an address's or
+the site's limit, or when Resend fails, the answer is the same `{ sent: true }` and no email goes; only a client
+address's limits answer `too_many`. The 500th code of a UTC day emails one alert to `privacy@globeyear.com`. Each code
+request sweeps codes over 24 hours old, ended limit windows and ended sessions, so no scheduled job is needed. The
+code is in the email's text, not its subject.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.
