@@ -6,7 +6,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Db } from "../../src/server/db/client";
-import { account, player, puzzle, result, session } from "../../src/server/db/schema";
+import { account, player, puzzle, randomSet, result, session } from "../../src/server/db/schema";
 import { LEGACY_PLAYER_COOKIE, PLAYER_COOKIE, getOrCreatePlayer, signPlayer } from "../../src/server/player";
 import { SESSION_COOKIE, createSession, sessionCookieOptions, validateSession } from "../../src/server/session";
 import { completeSignIn } from "../../src/server/sign-in";
@@ -99,6 +99,26 @@ describe("a new account", () => {
       expect(cookie.options).toEqual(sessionCookieOptions(signedIn.expiresAt, NOW));
       // and the anonymous cookie is expired
       expect(set).toContainEqual(expect.objectContaining({ name: PLAYER_COOKIE, value: "", options: expect.objectContaining({ maxAge: 0 }) }));
+    });
+  });
+
+  test("takes the device's random sets of five too, with their puzzles and results", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      const [set] = await db.insert(randomSet).values({ playerId: p, era: "modern" }).returning({ id: randomSet.id });
+      const [round] = await db
+        .insert(puzzle)
+        .values({ kind: "random", mapId: MAP, year: 1962, viewLon: -40, viewLat: 5, playerId: p, setId: set.id, roundNo: 1 })
+        .returning({ id: puzzle.id });
+      const played = await resultOn(db, p, round.id);
+      const { jar } = device(p);
+
+      const signedIn = await completeSignIn("sets@example.com", deps(db, jar));
+
+      expect(signedIn.joined).toBe(1);
+      expect(await db.select({ playerId: randomSet.playerId }).from(randomSet)).toEqual([{ playerId: signedIn.playerId }]);
+      expect(await db.select({ id: puzzle.id, playerId: puzzle.playerId }).from(puzzle)).toEqual([{ id: round.id, playerId: signedIn.playerId }]);
+      expect(await resultsOf(db, signedIn.playerId)).toEqual([played]);
     });
   });
 
