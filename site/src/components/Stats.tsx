@@ -77,8 +77,9 @@ type Props = {
   era?: Era;
   range?: { min: number; max: number };
   /**
-   * True on a five-map day's page: the streak rule and Share stats speak of days of five maps. They do too once the
-   * player has finished a five-map day (fiveMapDailies), so a random round after the day gives the same rule.
+   * True on a five-map day's page, or a random set's: the streak rule and Share stats speak of days of five maps, and
+   * the random line of sets. They do too once the player has finished a five-map day (fiveMapDailies), so a random
+   * round after the day gives the same rule.
    */
   fiveMaps?: boolean;
 };
@@ -86,9 +87,13 @@ type Props = {
 /** "1 game", "2 games". */
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "Random rounds: 2 played, average 51", or "Random rounds: 0 played" when there is no average. */
-function randomLine({ played, average }: PlayerStats["random"]): string {
-  return `Random rounds: ${played} played${average === null ? "" : `, average ${average}`}`;
+/**
+ * "Random rounds: 2 played, average 51", or "Random rounds: 0 played" when there is no average. Once random play is in
+ * sets of five (`sets`, with the five-map daily) the line counts finished sets, a single round from before being a
+ * one-map set: "Random sets: 4 played, average 71".
+ */
+function randomLine({ played, average }: PlayerStats["random"], sets = false): string {
+  return `${sets ? "Random sets" : "Random rounds"}: ${played} played${average === null ? "" : `, average ${average}`}`;
 }
 
 function Tile({ label, value }: { label: string; value: number | null }) {
@@ -224,7 +229,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
         {/* the player's own date as the stats are drawn: the calendar's last month */}
         <Calendar days={daily.days} today={localDate()} />
         <Spread buckets={daily.buckets} />
-        <p className={styles.random}>{randomLine(stats.random)}</p>
+        <p className={styles.random}>{randomLine(stats.random, days)}</p>
         <ShareButton label="Share stats" text={share} className={styles.share} />
       </>
     );
