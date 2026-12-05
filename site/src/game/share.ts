@@ -18,12 +18,13 @@
 //   https://<site>
 //
 // On a five-map day (docs/five-map-daily.md, section 5) Share comes after the fifth map only, and sends a row per map
-// (its squares, score and band) and the day's average, with no "off by": five of those would give too much away.
+// (its squares, score and band), then the five's total out of 500 and the day's average, with no "off by": five of
+// those would give too much away.
 //
 //   Globeyear Modern #12
 //   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
 //   (four more rows)
-//   Average 74/100
+//   Total 370/500 · Average 74/100
 //   https://<site>
 //
 // and Share stats then counts days: "Played 30 days · average 74".
@@ -90,16 +91,20 @@ function squaresOf(score: number): string {
 
 /**
  * The text Share sends after a five-map day: the era's name and the day's number, a row per map in order (squares,
- * score and its band), the day's average out of 100, and the address. `average` is the day's score (dayScore).
+ * score and its band), the total out of `outOf` and the day's average out of 100 on one line, and the address. The
+ * numbers are daySummary's: `average` is the day's score (dayScore).
  */
-export function dayShareText(d: { number: number; scores: readonly number[]; average: number; era?: Era; range?: Range }, url: string): string {
+export function dayShareText(
+  d: { number: number; scores: readonly number[]; total: number; outOf: number; average: number; era?: Era; range?: Range },
+  url: string,
+): string {
   return [
     `${titleOf(d.era, d.range)} #${d.number}`,
     ...d.scores.map((score) => {
       const band = scoreBand(score);
       return `${squaresOf(score)} ${score}${band === "" ? "" : ` ${band}`}`;
     }),
-    `Average ${d.average}/100`,
+    `Total ${d.total}/${d.outOf} · Average ${d.average}/100`,
     url,
   ].join("\n");
 }
