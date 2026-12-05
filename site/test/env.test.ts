@@ -171,6 +171,20 @@ describe("the start-up check", () => {
     await expect(register()).rejects.toThrow("RESEND_API_KEY does not look like a Resend API key");
   });
 
+  test("passes with SIGN_IN off, and fails on any other value than unset, empty, on or off, not repeating it", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
+    vi.stubEnv("DAILY_EPOCH", "2027-01-01");
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("SIGN_IN", "off");
+    await expect(register()).resolves.toBeUndefined();
+    // a mistyped switch stops the deploy, rather than leaving sign-in dark while Peter thinks it is on
+    for (const typo of ["ON", "On", "true", "1", "yes", " on"]) {
+      vi.stubEnv("SIGN_IN", typo);
+      await expect(register(), typo).rejects.toThrow(/^SIGN_IN must be on or off, or unset$/);
+    }
+  });
+
   test("still fails on a missing secret first", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("PLAYER_COOKIE_SECRET", "");

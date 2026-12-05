@@ -92,6 +92,15 @@ describe("sendMail", () => {
     expect(calls).toHaveLength(0);
   });
 
+  test("a RESEND_API_KEY not shaped like a key is not_configured too, and nothing is sent", async () => {
+    vi.stubEnv("RESEND_API_KEY", "not-a-resend-key-0123456789");
+    const { fetch, calls } = fakeFetch();
+    const error = await mailErrorOf(() => sendMail(MAIL, { fetch }));
+    expect(error.code).toBe("not_configured");
+    expect(everything(error)).not.toContain("not-a-resend-key-0123456789");
+    expect(calls).toHaveLength(0);
+  });
+
   test("refuses anything but one plain address, before sending: no list, no line break, no display name", async () => {
     const { fetch, calls } = fakeFetch();
     for (const to of ["", "a@b.example, c@d.example", "a@b.example\r\nBcc: c@d.example", "Name <a@b.example>", "no-at-sign", "a@b.example\n"]) {

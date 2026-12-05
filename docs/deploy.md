@@ -73,7 +73,7 @@ By name only. No value is ever written in the repository, in an issue, in a pull
 | `NEXT_TELEMETRY_DISABLED` | `1`. The Dockerfile sets it too; setting it on the service as well is harmless | Build and start |
 | `FIVE_MAP_FROM` | Optional, normally unset: every day is five maps. `off` for one map a day, or a date (see below) | Start |
 | `RESEND_API_KEY` | A Resend key with sending access to `mail.globeyear.com` only, made and pasted by Peter, sealed (see below) | Start and each sign-in email |
-| `SIGN_IN` | Unset until the whole sign-in flow works; then `on` (see below) | Start and each sign-in request |
+| `SIGN_IN` | Unset (or `off`) until the whole sign-in flow works; then `on` (see below) | Start and each sign-in request |
 
 Never set on the service:
 
@@ -115,10 +115,11 @@ it stops the server at start, and the previous deployment keeps serving.
 
 ### SIGN_IN
 
-Sign-in (`docs/sign-in-design.md`) ships dark: while `SIGN_IN` is anything but `on`, its routes answer 404 and the
-pages show nothing of it. Set it to `on` only with Peter's yes, after the whole flow works and he has approved
-`/privacy`. `on` without `RESEND_API_KEY` stops the server at start. To switch sign-in off again, delete the variable:
-players then play anonymously, and signed-in browsers keep their session cookies until it is back on.
+Sign-in (`docs/sign-in-design.md`) ships dark: while `SIGN_IN` is unset or `off`, its routes answer 404 and the pages
+show nothing of it. Set it to `on` only with Peter's yes, after the whole flow works and he has approved `/privacy`.
+Any other value (`ON`, `true`) stops the server at start, as does `on` without `RESEND_API_KEY`; the previous deployment
+keeps serving. To switch sign-in off again, set `off` or delete the variable: players then play anonymously, and
+signed-in browsers keep their session cookies until it is back on.
 
 ### DAILY_EPOCH
 

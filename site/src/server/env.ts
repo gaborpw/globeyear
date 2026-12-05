@@ -82,8 +82,8 @@ export function fiveMapDay(env: Record<string, string | undefined> = process.env
 export const SIGN_IN_ON = "on";
 
 /**
- * Whether sign-in is on: SIGN_IN from `env` (the process's environment by default) is exactly `on`. Anything else,
- * or nothing, keeps it dark: its routes answer 404 and the pages show nothing of it, so it can be merged and deployed
+ * Whether sign-in is on: SIGN_IN from `env` (the process's environment by default) is exactly `on`. Unset, empty or
+ * `off` keeps it dark (and checkSignIn stops the start for any other value): its routes answer 404 and the pages show nothing of it, so it can be merged and deployed
  * piece by piece and switched on once the whole flow works (docs/sign-in-design.md, section 12).
  */
 export function signInOn(env: Record<string, string | undefined> = process.env): boolean {
@@ -108,8 +108,19 @@ export function resendApiKey(env: Record<string, string | undefined> = process.e
   return value;
 }
 
-/** The start-up check of sign-in's settings: a key, when set, is shaped like one, and sign-in is on only with a key. */
+/** The value of SIGN_IN that keeps sign-in dark, as leaving it unset does. */
+export const SIGN_IN_OFF = "off";
+
+/**
+ * The start-up check of sign-in's settings: SIGN_IN is unset, empty, `on` or `off`; a key, when set, is shaped like
+ * one; and sign-in is on only with a key. Any other SIGN_IN (`ON`, `true`) stops the start, so a mistyped switch fails
+ * the deploy, and the previous one keeps serving, rather than leaving sign-in dark while it looks on.
+ */
 export function checkSignIn(env: Record<string, string | undefined> = process.env): void {
+  const value = env.SIGN_IN;
+  if (value !== undefined && value !== "" && value !== SIGN_IN_ON && value !== SIGN_IN_OFF) {
+    throw new Error("SIGN_IN must be on or off, or unset");
+  }
   const key = resendApiKey(env);
   if (signInOn(env) && key === null) {
     throw new Error("SIGN_IN is on but RESEND_API_KEY is not set: sign-in cannot send its codes without it");

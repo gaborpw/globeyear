@@ -2,9 +2,9 @@
 // HTTPS API, from Peter's Resend account and its verified domain mail.globeyear.com. Railway allows outbound SMTP only
 // on its Pro plan, so the site calls the API (`POST https://api.resend.com/emails`) rather than SMTP. Server only.
 //
-// It fails closed. Without RESEND_API_KEY nothing is sent and the caller gets a MailError (`not_configured`); an
-// address that is not one plain address is refused before anything is sent; an answer that is not 2xx, a failed
-// connection and a timeout are MailErrors too, never a silent success.
+// It fails closed. Without RESEND_API_KEY, or with one not shaped like a key, nothing is sent and the caller gets a
+// MailError (`not_configured`); an address that is not one plain address is refused before anything is sent; an
+// answer that is not 2xx, a failed connection and a timeout are MailErrors too, never a silent success.
 //
 // Nothing here logs, and no MailError holds the address, the subject, the text, the key or Resend's answer: only a
 // code, the HTTP status, and a failed connection's error name and code. A caller that logs one (src/server/errors.ts,
@@ -82,12 +82,18 @@ function isPlainAddress(to: string): boolean {
 
 /**
  * Sends `mail` through Resend, and resolves once Resend has accepted it. Rejects with a MailError: `not_configured`
- * without a key, `bad_address` for anything but one plain address (both before anything is sent), `rejected` for an
- * answer that is not 2xx (its status kept), and `unreachable` for a failed connection or a send that took over
- * MAIL_TIMEOUT_MS.
+ * without a key or with one not shaped like a key, `bad_address` for anything but one plain address (both before
+ * anything is sent), `rejected` for an answer that is not 2xx (its status kept), and `unreachable` for a failed
+ * connection or a send that took over MAIL_TIMEOUT_MS.
  */
 export async function sendMail(mail: Mail, deps: MailDeps = {}): Promise<void> {
-  const apiKey = deps.apiKey === undefined ? resendApiKey() : deps.apiKey;
+  let apiKey: string | null;
+  try {
+    apiKey = deps.apiKey === undefined ? resendApiKey() : deps.apiKey;
+  } catch {
+    // a key not shaped like one; the start-up check refuses it too, so this is for a path that skipped that check
+    apiKey = null;
+  }
   if (apiKey === null) throw new MailError("not_configured");
   if (!isPlainAddress(mail.to)) throw new MailError("bad_address");
   const fetch = deps.fetch ?? globalThis.fetch;

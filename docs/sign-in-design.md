@@ -371,7 +371,8 @@ left out until something needs them: `account_identity` (only the emailed code w
 has an account cannot be deleted before the account (`ON DELETE restrict`).
 
 **As built, step 3a (the switch, the origin check and the sender; no migration).** Sign-in is dark until `SIGN_IN` is
-`on` (`signInOn` in `site/src/server/env.ts`); `on` without `RESEND_API_KEY` stops the server at start. Section 8.2's
+`on` (`signInOn` in `site/src/server/env.ts`); `on` without `RESEND_API_KEY`, or a value other than `on` or `off`,
+stops the server at start. Section 8.2's
 checks are `checkSignInPost` in `site/src/server/http.ts`: an `https` Origin (http only for a site on this machine) and
 `Sec-Fetch-Site: same-origin` when present. `site/src/server/mail.ts` sends one plain-text email through Resend's
 HTTPS API from `sign-in@mail.globeyear.com`, with an idempotency key, and fails closed: no key, a bad address, an
