@@ -68,6 +68,37 @@ export function checkPost(request: Request): void {
   if (!fromThisSite(request)) throw new ApiError("bad_request");
 }
 
+/** Host names that are this machine: a site served from one is a development or test server, reached over http. */
+const THIS_MACHINE = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Refuses (`bad_request`) a sign-in POST (send or check a code, sign out, delete) unless it is plainly from a page of
+ * this site, more strictly than checkPost (docs/sign-in-design.md, section 8.2):
+ *
+ * - everything checkPost asks: `application/json`, and an Origin, when present, with this site's host;
+ * - that Origin's scheme is https. Unlike the host, the scheme cannot be checked against the request, since the proxy
+ *   ends TLS, so it is checked against what the site is: https, except a site on this machine (`next dev`, the
+ *   browser tests), which is http;
+ * - Sec-Fetch-Site, when present, is `same-origin`: OWASP's first signal against cross-site requests, sent by every
+ *   major browser since 2023, and one a page cannot set.
+ *
+ * A request with neither Origin nor Sec-Fetch-Site (a script, curl) is let through, as checkPost lets it: no browser
+ * leaves both out of a POST, so it cannot carry another site's page's request, and the session cookie's SameSite=Lax
+ * stays behind both as defence in depth.
+ */
+export function checkSignInPost(request: Request): void {
+  checkPost(request);
+  const origin = request.headers.get("origin");
+  if (origin !== null) {
+    // checkPost has read it as an address with this site's host
+    const { protocol, hostname } = new URL(origin);
+    const scheme = THIS_MACHINE.has(hostname) ? "http:" : "https:";
+    if (protocol !== scheme && protocol !== "https:") throw new ApiError("bad_request");
+  }
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite !== null && fetchSite !== "same-origin") throw new ApiError("bad_request");
+}
+
 /**
  * The request body as text, refusing (`bad_request`) one over MAX_BODY_BYTES or one that is not UTF-8. A
  * Content-Length over the cap is refused before any of the body is read. The body is then read chunk by chunk and the

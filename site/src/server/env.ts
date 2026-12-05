@@ -1,8 +1,10 @@
 // The settings the server reads from its environment, checked: PLAYER_COOKIE_SECRET, the secret that signs the
 // anonymous player cookie, DAILY_EPOCH, the date of daily puzzle number 1, and FIVE_MAP_FROM, the date the five-map
 // daily starts (optional: unset, every day from DAILY_EPOCH is five maps; `off`, every day is one map). Server only: the secret is the key to every player's cookie.
+// Sign-in (docs/sign-in-design.md) adds two: SIGN_IN, its switch (only `on` turns it on; unset, sign-in stays dark), and
+// RESEND_API_KEY, the key the sign-in emails are sent with, another secret.
 //
-// All three are checked when the server starts (src/instrumentation.ts), so a server without them fails at start-up, not
+// All of them are checked when the server starts (src/instrumentation.ts), so a server without them fails at start-up, not
 // at its first player, and again where they are used: src/server/rounds.ts checks the epoch each time it numbers a
 // day, and player.ts checks the secret each time it signs or reads a cookie, so no path can ever sign with an empty
 // or short key, even one that skips the start-up check (a test, a script).
@@ -74,4 +76,42 @@ export function fiveMapFrom(env: Record<string, string | undefined> = process.en
 export function fiveMapDay(env: Record<string, string | undefined> = process.env): number | null {
   const from = fiveMapFrom(env);
   return from === null ? null : dailyNumber(from, dailyEpoch(env));
+}
+
+/** The one value of SIGN_IN that turns sign-in on. */
+export const SIGN_IN_ON = "on";
+
+/**
+ * Whether sign-in is on: SIGN_IN from `env` (the process's environment by default) is exactly `on`. Anything else,
+ * or nothing, keeps it dark: its routes answer 404 and the pages show nothing of it, so it can be merged and deployed
+ * piece by piece and switched on once the whole flow works (docs/sign-in-design.md, section 12).
+ */
+export function signInOn(env: Record<string, string | undefined> = process.env): boolean {
+  return env.SIGN_IN === SIGN_IN_ON;
+}
+
+/** The fewest characters a Resend API key may have, its `re_` included; a real one is far longer. */
+const MIN_RESEND_KEY_LENGTH = 16;
+
+/**
+ * RESEND_API_KEY from `env` (the process's environment by default): the key sign-in emails are sent with, or null when
+ * it is unset or empty (src/server/mail.ts then sends nothing). Throws when it is set but not shaped like a Resend key:
+ * `re_` then letters, digits, `_` or `-`, with no space or line break (Resend's API docs show keys as `re_xxxxxxxxx`).
+ * The error names the variable, never the value.
+ */
+export function resendApiKey(env: Record<string, string | undefined> = process.env): string | null {
+  const value = env.RESEND_API_KEY;
+  if (value === undefined || value === "") return null;
+  if (!/^re_[A-Za-z0-9_-]+$/.test(value) || value.length < MIN_RESEND_KEY_LENGTH) {
+    throw new Error("RESEND_API_KEY does not look like a Resend API key: it should start with re_ and have no spaces");
+  }
+  return value;
+}
+
+/** The start-up check of sign-in's settings: a key, when set, is shaped like one, and sign-in is on only with a key. */
+export function checkSignIn(env: Record<string, string | undefined> = process.env): void {
+  const key = resendApiKey(env);
+  if (signInOn(env) && key === null) {
+    throw new Error("SIGN_IN is on but RESEND_API_KEY is not set: sign-in cannot send its codes without it");
+  }
 }

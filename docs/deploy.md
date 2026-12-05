@@ -72,6 +72,8 @@ By name only. No value is ever written in the repository, in an issue, in a pull
 | `DATA_RELEASE_TOKEN` | A fine-grained GitHub token (see below), sealed, only while the repository is private | Build |
 | `NEXT_TELEMETRY_DISABLED` | `1`. The Dockerfile sets it too; setting it on the service as well is harmless | Build and start |
 | `FIVE_MAP_FROM` | Optional, normally unset: every day is five maps. `off` for one map a day, or a date (see below) | Start |
+| `RESEND_API_KEY` | A Resend key with sending access to `mail.globeyear.com` only, made and pasted by Peter, sealed (see below) | Start and each sign-in email |
+| `SIGN_IN` | Unset until the whole sign-in flow works; then `on` (see below) | Start and each sign-in request |
 
 Never set on the service:
 
@@ -96,6 +98,27 @@ it on your Mac without printing it, paste it, then seal it:
 3. Open the variable's three-dot menu and choose **Seal**. From then on Railway gives it to the server but never shows
    it again, in the dashboard or the API.
 4. Copy something else, so the secret leaves the clipboard.
+
+### RESEND_API_KEY
+
+The key the sign-in emails are sent with (`src/server/mail.ts`), from Peter's Resend account. Only Peter makes it and
+pastes it; no session sees it.
+
+1. In Resend, open **API Keys**, choose **Create API Key**, name it `globeyear-site`, permission **Sending access**,
+   domain `mail.globeyear.com` only.
+2. Copy the key Resend shows once.
+3. In Railway, on the `site` service, open **Variables**, add `RESEND_API_KEY`, paste, and **Seal** it.
+4. Copy something else, so the key leaves the clipboard.
+
+Without it nothing is sent: a code request fails closed. Set but not shaped like a Resend key (`re_` and no spaces),
+it stops the server at start, and the previous deployment keeps serving.
+
+### SIGN_IN
+
+Sign-in (`docs/sign-in-design.md`) ships dark: while `SIGN_IN` is anything but `on`, its routes answer 404 and the
+pages show nothing of it. Set it to `on` only with Peter's yes, after the whole flow works and he has approved
+`/privacy`. `on` without `RESEND_API_KEY` stops the server at start. To switch sign-in off again, delete the variable:
+players then play anonymously, and signed-in browsers keep their session cookies until it is back on.
 
 ### DAILY_EPOCH
 
