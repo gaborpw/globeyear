@@ -11,14 +11,18 @@
 // the old name keeps its player: getOrCreatePlayer reads it when the new name gives no player, sets the same value
 // under the new name, and expires the old one, so it is read on one request only.
 //
+// A player that has an account (docs/sign-in-design.md, section 2) is never taken from this cookie: it is reached only
+// through a session (src/server/session.ts, src/server/identity.ts). A cookie that names one is treated as no cookie,
+// so an old copy of a device's cookie, kept from before sign-up, gets a new empty player and never the account's.
+//
 // Nothing here logs, and no error here holds a cookie value or the secret.
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { cookies as requestCookies } from "next/headers";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
-import { player } from "./db/schema";
+import { account, player } from "./db/schema";
 import { checkSecret, playerSecret } from "./env";
 
 /**
@@ -109,7 +113,8 @@ export function readPlayer(cookie: string | undefined, secret: string): string |
 export type PlayerDeps = { db?: Db; secret?: string; cookies?: CookieJar };
 
 /**
- * The player making this request. When the player cookie reads back to the id of a player that exists, that player
+ * The anonymous player making this request. When the player cookie reads back to the id of a player that exists and
+ * has no account, that player
  * (`isNew: false`), and the same cookie is set again, with the same value and attributes, so its expiry slides and a
  * player who keeps coming back keeps their stats (see PLAYER_COOKIE_MAX_AGE). Otherwise a new player is stored and
  * the cookie is set to it (`isNew: true`).
@@ -143,7 +148,13 @@ export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: st
   for (const value of [current, legacy]) {
     const id = readPlayer(value, secret);
     if (id === null) continue;
-    const [known] = await database.select({ id: player.id }).from(player).where(eq(player.id, id)).limit(1);
+    // a player that has an account is not this cookie's to give (see the top of this file)
+    const [known] = await database
+      .select({ id: player.id })
+      .from(player)
+      .leftJoin(account, eq(account.playerId, player.id))
+      .where(and(eq(player.id, id), isNull(account.id)))
+      .limit(1);
     if (known) {
       // The same text as the cookie that came in: readPlayer accepts only the one spelling signPlayer gives.
       settle(known.id);

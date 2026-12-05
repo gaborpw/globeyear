@@ -1,0 +1,51 @@
+// Which player a request plays as (docs/sign-in-design.md, section 2). Server only.
+//
+// 1. A session cookie whose session is good names an account, and the account names its player: that player.
+// 2. Otherwise the anonymous player cookie, as before (getOrCreatePlayer in player.ts), which never gives a player that
+//    has an account.
+//
+// Every query that reads or writes stats keeps using a player id; only this choice is new. The account's player id
+// never goes into the anonymous cookie, so it is reachable only through a session. A session cookie that names nobody
+// (unknown, ended, signed out, its account deleted) is expired, and the request plays anonymously.
+//
+// Nothing here logs, and no error here holds a cookie value.
+import "server-only";
+import { cookies as requestCookies } from "next/headers";
+import { db as defaultDb } from "./db/client";
+import { checkSecret, playerSecret } from "./env";
+import { getOrCreatePlayer } from "./player";
+import type { PlayerDeps } from "./player";
+import { SESSION_COOKIE, expiredSessionCookie, sessionCookieOptions, validateSession } from "./session";
+
+/** What getPlayer works with: the player's own, and a clock for the session's end. Each defaults to the real one. */
+export type IdentityDeps = PlayerDeps & { now?: () => Date };
+
+/** The player a request plays as; `accountId` is the signed-in account, or null for an anonymous player. */
+export type RequestPlayer = { id: string; isNew: boolean; accountId: string | null };
+
+/**
+ * The player making this request: the signed-in account's player when the session cookie names a good session (the
+ * cookie is set again, so its end slides with the session's), else the anonymous player (made if new, its cookie set).
+ *
+ * As getOrCreatePlayer: the cookie store is asked for first, then the secret is checked, before any cookie is read or
+ * the database is touched. Call it from a Route Handler or a Server Function, where Next.js can set a cookie.
+ */
+export async function getPlayer(deps: IdentityDeps = {}): Promise<RequestPlayer> {
+  const jar = deps.cookies ?? (await requestCookies());
+  const secret = checkSecret(deps.secret ?? playerSecret());
+  const database = deps.db ?? defaultDb();
+  const now = (deps.now ?? (() => new Date()))();
+
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (token !== undefined) {
+    const found = await validateSession(token, { db: database, now: () => now });
+    if (found) {
+      jar.set(SESSION_COOKIE, token, sessionCookieOptions(found.expiresAt, now));
+      return { id: found.playerId, isNew: false, accountId: found.accountId };
+    }
+    jar.set(SESSION_COOKIE, "", expiredSessionCookie());
+  }
+
+  const anonymous = await getOrCreatePlayer({ db: database, secret, cookies: jar });
+  return { ...anonymous, accountId: null };
+}

@@ -363,6 +363,13 @@ to publish.
   deletion; privacy page; then Google and Apple if chosen.
 - **Peter's yes each time** for anything on Resend, Cloudflare, Google, Apple or Railway.
 
+**As built, step 2 (tables and sessions).** Sessions are written by hand (`site/src/server/session.ts`), following
+Pilcrow's session guide: Better Auth stores the session token itself in its session table, with the client's IP
+address and user agent (its `createSession`), and this design stores none of the three. Two tables of section 4 are
+left out until something needs them: `account_identity` (only the emailed code was chosen, so the account's own
+`email` is its identity) and an account's last-seen date (a session's `last_used_at` already holds it). A player that
+has an account cannot be deleted before the account (`ON DELETE restrict`).
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.
