@@ -205,12 +205,13 @@ export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<
 export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     checkPost(request);
+    // before the count: while sets are off there is nothing to make, so the refusal costs the address nothing
+    if (!setsOn(deps)) throw new ApiError("not_found");
     count(deps, "puzzle", "ip", clientIp(request.headers), SET_COST);
     const text = await readBody(request);
     const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
     if (!body.success) throw new ApiError("bad_request");
     const era = held(body.data.era ?? "modern", deps);
-    if (!setsOn(deps)) throw new ApiError("not_found");
     const { id: me } = await player(deps, "puzzle", SET_COST);
     return json(await newRandomSet(me, deps, era));
   } catch (e) {

@@ -110,12 +110,13 @@ today's spread in `src/server/spread.ts`.
 - `POST /api/random/set`: a new random set of five maps (the body as `POST /api/random`'s), in place of any set of the
   era left open: `{ era, range, eras, played: [], next }`, `next` being round 1 as `/api/day` gives a round
   (`{ round, puzzleId, view }`). Its five puzzles are written at once, so it counts 5 against the 60 new puzzles a
-  minute (12 sets). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or with it off.
+  minute (12 sets). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or with it off, and then it
+  costs nothing. The set it replaces is dropped: its rounds take no more guesses.
 - `GET /api/random/set` (`?era=` as the daily's): `{ maps, set }`. `maps` is 1 while random play is one map at a time
   (then `set` is `null` and no player is made) and 5 once it is in sets; `set` is then the player's latest set of the
   era while it is unfinished, as `POST` answers it but with the rounds played (`played`, as `/api/day`'s), or `null`
   when it is finished or there is none, and the page starts one. A guess on a round of a set is `not_found` for anyone
-  but its player and `bad_request` until the rounds before it are guessed; its answer holds `next`, the next round
+  but its player, and for them once a newer set of the era has replaced it, and `bad_request` until the rounds before it are guessed; its answer holds `next`, the next round
   (`null` after the fifth), whose id is sent only then.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is

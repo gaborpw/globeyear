@@ -12,10 +12,11 @@
 // - Playing it: the guess (src/server/rounds.ts) keeps a set's rounds to its own player, in order, and answers the next
 //   round's id with the guess before it.
 // - Resuming it (getRandomSet): the player's latest set of the era, while it is unfinished: its played rounds with their
-//   results and the next round. A newer set replaces it, and a finished one (or one whose map a data update took away)
-//   is not answered: the page then starts a new one. An unfinished set never counts in the stats (src/server/stats.ts).
+//   results and the next round. A newer set replaces it, and the replaced one is dropped: its rounds take no more
+//   guesses, so it can never be finished and count. A finished set (or one whose map a data update took away) is not
+//   answered: the page then starts a new one. An unfinished set never counts in the stats (src/server/stats.ts).
 import "server-only";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { dailyNumber } from "../game/dates";
 import type { Era } from "../game/eras";
 import { puzzle, randomSet, result } from "./db/schema";
@@ -23,7 +24,7 @@ import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
 import { eraCentre, viewNear } from "./era-view";
 import { placesOf } from "./five-map-schedule";
-import { askedFor, databaseOf, dayRoundOf, dirOf, erasOf, fiveMapFromOf, liveEntry, rangeOf, resultOf } from "./rounds";
+import { askedFor, databaseOf, dayRoundOf, dirOf, erasOf, fiveMapFromOf, latestSet, liveEntry, rangeOf, resultOf } from "./rounds";
 import type { DayRound, EraRange, PlayedRound, RoundDeps } from "./rounds";
 import { pickView, pickYear, secureRandom } from "./schedule";
 import { pickSet } from "./set-pick";
@@ -105,19 +106,14 @@ export async function getRandomSet(playerId: string, deps: RoundDeps = {}, era: 
   const c = askedFor(era, deps);
   if (!setsOn(deps)) return { maps: 1, set: null };
   const database = databaseOf(deps);
-  const [latest] = await database
-    .select({ id: randomSet.id })
-    .from(randomSet)
-    .where(and(eq(randomSet.playerId, playerId), eq(randomSet.era, era)))
-    .orderBy(desc(randomSet.createdAt), desc(randomSet.id))
-    .limit(1);
-  if (!latest) return { maps: 5, set: null };
+  const latest = await latestSet(playerId, era, deps);
+  if (latest === null) return { maps: 5, set: null };
 
   const rows = await database
     .select({ puzzle, result })
     .from(puzzle)
     .leftJoin(result, and(eq(result.puzzleId, puzzle.id), eq(result.playerId, playerId)))
-    .where(eq(puzzle.setId, latest.id))
+    .where(eq(puzzle.setId, latest))
     .orderBy(asc(puzzle.roundNo));
   const played: PlayedRound[] = [];
   let next: DayRound | null = null;

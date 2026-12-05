@@ -18,7 +18,8 @@
 //   (with the answer read elsewhere) or on a day that is not theirs yet. A random puzzle takes any date the server
 //   accepts.
 // - A round of a random set (src/server/random-set.ts) is a random puzzle of its set's player alone: another player's
-//   guess on it is not_found. Its rounds are played in order as a five-map day's are: a guess on round k is bad_request
+//   guess on it is not_found, and so is the player's own once a newer set of the era has replaced it ("New set" drops
+//   the open set, so a tab still holding it can never finish it and have it count). Its rounds are played in order as a five-map day's are: a guess on round k is bad_request
 //   until rounds 1 to k - 1 have this player's results, and the next round's id leaves the server only in the answer to
 //   the guess before it (or in GET /api/random/set).
 // - From FIVE_MAP_FROM's day on (docs/five-map-daily.md), a day of an era's daily is five maps, played in order: each
@@ -33,7 +34,7 @@
 //   (`puzzle_retired`), never a server error.
 // - A refusal the request caused is an ApiError with its code; anything else thrown is a fault of the server.
 import "server-only";
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { acceptsLocalDate, dailyNumber, isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
@@ -43,7 +44,7 @@ import { dataDir, distinctIds, hasPlayFile, loadCatalogue, loadEra, playFile, re
 import type { Catalogue, MapEntry, Reveal } from "./catalogue";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
-import { daily, dayRound, eraDaily, puzzle, result } from "./db/schema";
+import { daily, dayRound, eraDaily, puzzle, randomSet, result } from "./db/schema";
 import { DAY_MAPS } from "./day-schedule";
 import { dailyEpoch, fiveMapDay } from "./env";
 import { ApiError } from "./errors";
@@ -502,7 +503,8 @@ export function spreadSubject(row: Pick<PuzzleRow, "id" | "kind" | "era" | "roun
  *
  * On a round of a five-map day, the guess is refused (bad_request), storing nothing, until this player has a result on
  * every round before it; the answer then also holds the next round (`next`, null after the fifth), whose id is sent
- * only now. A round of a random set is the same, and not_found for anyone but the set's player.
+ * only now. A round of a random set is the same, and not_found for anyone but the set's player, and for them too once
+ * a newer set of its era has replaced the set (latestSet).
  *
  * `spreadKeyOf` (spreadKey() in spread-count.ts, for this guess's address) is given when the guess may count in
  * today's spread: its browser sent its cookie back. On a one-map daily, or round 1 of a five-map day, the result then
@@ -525,7 +527,7 @@ export async function guess(
   const row = await findPuzzle(puzzleId, deps);
   // a round of a random set is its player's alone: to anyone else it is not there
   const inSet = row.kind === "random" && row.setId !== null;
-  if (inSet && row.playerId !== playerId) throw new ApiError("not_found");
+  if (inSet && (row.playerId !== playerId || (await latestSet(playerId, row.era, deps)) !== row.setId)) throw new ApiError("not_found");
   if (row.kind !== "random" && dayNumber(localDate, deps) !== dayOf(row)) throw new ApiError("bad_date");
   const entry = await liveEntry(row, deps);
   // the year must be in the puzzle's own era; parseGuess took any era's
@@ -593,6 +595,20 @@ export async function guess(
   const nextRow = await roundPuzzle(row.era, row.roundDay ?? 0, k + 1, deps);
   await liveEntry(nextRow, deps);
   return { ...answer, next: dayRoundOf(nextRow) };
+}
+
+/**
+ * The id of the player's latest random set of `era`, the one open to play (a newer set replaces it), or null when they
+ * have none. GET /api/random/set resumes it, and a guess on any other set's round is not_found.
+ */
+export async function latestSet(playerId: string, era: Era, deps: RoundDeps): Promise<string | null> {
+  const [latest] = await databaseOf(deps)
+    .select({ id: randomSet.id })
+    .from(randomSet)
+    .where(and(eq(randomSet.playerId, playerId), eq(randomSet.era, era)))
+    .orderBy(desc(randomSet.createdAt), desc(randomSet.id))
+    .limit(1);
+  return latest?.id ?? null;
 }
 
 /**

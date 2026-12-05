@@ -346,7 +346,10 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       }
     } catch (e) {
       if (current.current !== round.puzzle.puzzleId) return;
-      if (retiredOrNot(e) === "retired") {
+      if (inSet && codeOf(e) === "not_found") {
+        // a newer set replaced this one (in another tab): it takes no more guesses, so open the set now open
+        reload();
+      } else if (retiredOrNot(e) === "retired") {
         setRound(null);
         setStatus("retired");
       } else if (e instanceof ApiFailure && e.code === "bad_date" && round.puzzle.kind === "daily") {
