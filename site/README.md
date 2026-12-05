@@ -72,10 +72,18 @@ becomes five maps of one era, played in order. What is in so far:
   `GET /api/daily` answers a tab of the previous version with the player's current round. Stats and the spread count
   days, not rounds (see the API below). The page is the next pull request; with `FIVE_MAP_FROM` unset nothing here
   changes what a player sees.
+- **Random sets.** Once the server's UTC date reaches `FIVE_MAP_FROM`'s day, random play is in sets of five maps of one
+  era, played in order as a five-map day is (`src/server/random-set.ts`). A set's five maps are drawn at random by
+  `pickSet` (`src/server/set-pick.ts`): five different maps, at least 5 places apart in the era's list as a day's are,
+  stepping down when the era is too small, never stopping. Migration `0005_random-sets` adds the table `random_set`
+  and two things to `puzzle`: `set_id` (the set, deleted with it) and the `round_no` the five-map daily added; a set's
+  five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
+  guess on its rounds is `not_found`, so deleting a player deletes their sets, rounds and results with nothing of
+  anyone else's. A single random round (`POST /api/random`, kept for old tabs) names no set and plays as before.
 
 ## The game API
 
-The browser plays through nine routes in `src/app/api/`, each a few lines that hand the request to
+The browser plays through ten routes in `src/app/api/`, each a few lines that hand the request to
 `src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, the stats in `src/server/stats.ts`, and
 today's spread in `src/server/spread.ts`.
 
@@ -91,7 +99,18 @@ today's spread in `src/server/spread.ts`.
   view }`, the round to play now, or `null` once every round is played; `score` is then the day's score (the mean of
   its rounds' scores, rounded), else `null`. No later round's id is ever in it.
 - `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
-  the daily's `era`.
+  the daily's `era`. It stays a single round once random play is in sets, for a tab of the previous version; the stats
+  count it as a one-map set.
+- `POST /api/random/set`: a new random set of five maps (the body as `POST /api/random`'s), in place of any set of the
+  era left open: `{ era, range, eras, played: [], next }`, `next` being round 1 as `/api/day` gives a round
+  (`{ round, puzzleId, view }`). Its five puzzles are written at once, so it counts 5 against the 60 new puzzles a
+  minute (12 sets). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or with it off.
+- `GET /api/random/set` (`?era=` as the daily's): `{ maps, set }`. `maps` is 1 while random play is one map at a time
+  (then `set` is `null` and no player is made) and 5 once it is in sets; `set` is then the player's latest set of the
+  era while it is unfinished, as `POST` answers it but with the rounds played (`played`, as `/api/day`'s), or `null`
+  when it is finished or there is none, and the page starts one. A guess on a round of a set is `not_found` for anyone
+  but its player and `bad_request` until the rounds before it are guessed; its answer holds `next`, the next round
+  (`null` after the fifth), whose id is sent only then.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
@@ -101,7 +120,9 @@ today's spread in `src/server/spread.ts`.
   holds `next`, the next round as `/api/day` gives it (`null` after the fifth).
 - `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats (of one era: the modern one, or the `&era=` named,
   as for the daily), with the date taken as the daily's is:
-  `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `current`
+  `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `random`
+  counts finished random sets, each by the mean of its five scores, rounded, and single random rounds by their one
+  score; an unfinished set is not counted. `current`
   and `best` are streaks; `bestScore` is the best daily score; `buckets[i]` counts the daily scores that fill `i` of
   the share text's ten squares; `days` is `[{ date, score, distance, maps }]`, one per day played, by the result's
   stored local date, oldest first. An average or best score is a whole number, or `null` with no games. Everything in
@@ -124,8 +145,9 @@ today's spread in `src/server/spread.ts`.
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
-request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, daily, day, stats and
-spread together) to 60 a minute, per player and per address, in the server's memory. A puzzle's map and its names are
+request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, random sets, daily,
+day, stats and spread together; a new set counts 5) to 60 a minute, per player and per address, in the server's
+memory. A puzzle's map and its names are
 limited to 120 a minute each, per address only (they need no player): a round fetches each once after a new puzzle, so
 a player meets the new puzzles' limit first. The address is the second `X-Forwarded-For` entry from the right, the one
 before Railway's edge, as measured on Railway (`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`,
@@ -181,6 +203,13 @@ and after it (`src/game/nextRound.ts`). On the daily it reads "Play random" and 
 is left as it was, unanswered and with the streak untouched until it is guessed, and the title or the era picker's
 Daily link goes back to it. On a random round it reads "Skip map" before a guess and "Play again" after one, and loads
 a new puzzle in place through `POST /api/random`, so a skip counts against the 60 new puzzles a minute like any other.
+Once random play is in sets of five (`GET /api/random/set` says so), the random page plays a set as a five-map day is
+played ("Random set · Map 3 of 5", "Next map (4 of 5)", then "See your set"), resumes the player's open set after a
+reload, and ends on the set card (`SetCard.tsx`): the total out of 500, the average out of 100, the five scores, Share
+(`setShareText`: a row per map, then `Total 412/500 · Average 82/100` and the era's random address) and Play again.
+There the button reads "New set" until the fifth map is guessed (a fresh set in place of the open one; there is no
+skipping a map inside a set) and "Play again" after it, and the Stats sheet's random line reads "Random sets: 4
+played, average 71".
 When the API refuses one as too many, the page says so in the API's own words ("Too many requests. Wait a minute and
 try again.") with Try again. Under 360 px the line drops the era's years ("Ancient · Daily #8"; the era picker still
 names them), so the row keeps above the zoom buttons whatever the system font's width. A tapped country's name shows

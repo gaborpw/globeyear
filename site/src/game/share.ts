@@ -142,3 +142,26 @@ function isWebAddress(line: string): boolean {
     return false;
   }
 }
+
+/**
+ * The text Share sends after a random set (docs/five-map-daily.md, section 5, "Random sets"): as a five-map day's
+ * (dayShareText), with no number, a row per map in order (squares, score and its band), then the set's total out of 500
+ * and its average out of 100, and the era's random address. Never a year, a span, a clue or "off by".
+ *
+ *   Globeyear Modern, random set
+ *   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
+ *   (four more rows)
+ *   Total 412/500 · Average 82/100
+ *   https://<site>/random
+ */
+export function setShareText(s: { scores: readonly number[]; total: number; average: number; era?: Era; range?: Range }, url: string): string {
+  return [
+    `${titleOf(s.era, s.range)}, random set`,
+    ...s.scores.map((score) => {
+      const band = scoreBand(score);
+      return `${squaresOf(score)} ${score}${band === "" ? "" : ` ${band}`}`;
+    }),
+    `Total ${s.total}/${s.scores.length * 100} · Average ${s.average}/100`,
+    url,
+  ].join("\n");
+}
