@@ -379,6 +379,13 @@ HTTPS API from `sign-in@mail.globeyear.com`, with an idempotency key, and fails 
 answer that is not 2xx and a timeout are all errors that hold no address, key or text. No new secret: the code and
 limit hashes of the next step are HMACs under `PLAYER_COOKIE_SECRET` with labels of their own, as `spreadKey` is.
 
+**As built, step 4 (joining a device at sign-in; no migration).** `completeSignIn` in `site/src/server/sign-in.ts`
+runs once a code is proved: one transaction signs the browser out of any session it had, makes the account if there
+is none (a new player whose results and random puzzles come from the browser's anonymous player), or drops the
+anonymous player for an existing account, deletes that anonymous player either way, and starts the session. Cookies
+are set only after it commits. The anonymous player comes only from the request's signed cookie and only when it has
+no account. Two sign-ups of one address meet on the unique email, and the second takes the existing-account way.
+
 **As built, step 5a (sign-out; no migration).** `POST /api/auth/sign-out` and `POST /api/auth/sign-out-everywhere`
 (`site/src/server/auth-api.ts`) answer 404 while sign-in is dark, then take only `checkSignInPost` requests, 30 a minute
 per address. Sign-out answers the same whether or not there was a session; sign out everywhere needs a good session

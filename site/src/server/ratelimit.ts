@@ -18,8 +18,14 @@ export const MAX_KEYS = 10_000;
 /** Guesses: 30 a minute, per player and per address. */
 export const GUESS_LIMIT = { max: 30, windowMs: 60_000 };
 
-/** New puzzles (POST /api/random and GET /api/daily): 60 a minute, per player and per address. */
+/**
+ * New puzzles (POST /api/random and GET /api/daily, and the rest src/server/api.ts lists): 60 a minute, per player and
+ * per address. A random set (POST /api/random/set) writes five puzzles, so it counts five (SET_COST): 12 sets a minute.
+ */
 export const PUZZLE_LIMIT = { max: 60, windowMs: 60_000 };
+
+/** What a random set counts against PUZZLE_LIMIT: its five puzzles. */
+export const SET_COST = 5;
 
 /**
  * A puzzle's map and its names (GET /api/puzzle/{id}/map and /names): 120 a minute each, per address. A round fetches
@@ -30,8 +36,11 @@ export const PUZZLE_LIMIT = { max: 60, windowMs: 60_000 };
 export const PUZZLE_FILE_LIMIT = { max: 120, windowMs: 60_000 };
 
 export type Limiter = {
-  /** True when this call is allowed: fewer than `max` calls of `key` so far in its window. Counts the call. */
-  limit(key: string, max: number, windowMs: number, now?: number): boolean;
+  /**
+   * True when this call is allowed: the calls of `key` so far in its window, plus this one's `cost` (1 unless given),
+   * are at most `max`. Counts the call as `cost` calls; a refused call counts nothing.
+   */
+  limit(key: string, max: number, windowMs: number, now?: number, cost?: number): boolean;
   /** How many keys are kept now. */
   size(): number;
 };
@@ -52,8 +61,9 @@ export function createLimiter(maxKeys: number = MAX_KEYS): Limiter {
   }
 
   return {
-    limit(key, max, windowMs, now = Date.now()) {
+    limit(key, max, windowMs, now = Date.now(), cost = 1) {
       if (!Number.isSafeInteger(max) || max < 1) throw new Error("max must be a whole number from 1");
+      if (!Number.isSafeInteger(cost) || cost < 1) throw new Error("cost must be a whole number from 1");
       if (!(windowMs > 0)) throw new Error("windowMs must be more than zero");
       let window = windows.get(key);
       if (window === undefined || window.endsAt <= now) {
@@ -62,8 +72,8 @@ export function createLimiter(maxKeys: number = MAX_KEYS): Limiter {
         window = { endsAt: now + windowMs, count: 0 };
         windows.set(key, window);
       }
-      if (window.count >= max) return false;
-      window.count += 1;
+      if (window.count + cost > max) return false;
+      window.count += cost;
       return true;
     },
     size: () => windows.size,
@@ -72,7 +82,10 @@ export function createLimiter(maxKeys: number = MAX_KEYS): Limiter {
 
 const shared = createLimiter();
 
-/** The site's limiter: true when this call of `key` is allowed, at most `max` in a window of `windowMs`. */
-export function limit(key: string, max: number, windowMs: number, now?: number): boolean {
-  return shared.limit(key, max, windowMs, now);
+/**
+ * The site's limiter: true when this call of `key` is allowed, at most `max` in a window of `windowMs`, the call
+ * counting as `cost` (1 unless given).
+ */
+export function limit(key: string, max: number, windowMs: number, now?: number, cost?: number): boolean {
+  return shared.limit(key, max, windowMs, now, cost);
 }

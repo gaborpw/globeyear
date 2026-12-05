@@ -38,10 +38,13 @@ export type DayScheduleDeps = { db?: Db; catalogue: Catalogue; rng?: () => numbe
 type Reader = Pick<Db, "select">;
 
 /** A place the generator shuffles: the map id it shows, and the spans its year is picked from. */
-type Place = { id: string; entries: MapEntry[] };
+export type Place = { id: string; entries: MapEntry[] };
 
-/** The era's places in time order, and the place of a stored map id and year (-1 when the data no longer has it). */
-function placesOf(c: Catalogue): { places: Place[]; placeOf: (mapId: string, year: number) => number } {
+/**
+ * The era's places in time order, and the place of a stored map id and year (-1 when the data no longer has it). A
+ * random set (src/server/random-set.ts) draws its five from the same places.
+ */
+export function placesOf(c: Catalogue): { places: Place[]; placeOf: (mapId: string, year: number) => number } {
   const spans = [...c.maps].sort((a, b) => a.startYear - b.startYear);
   if (c.era === "modern") {
     const ids = [...new Set(spans.map((s) => s.id))];
