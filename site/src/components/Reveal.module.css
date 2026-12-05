@@ -356,8 +356,15 @@
     min-height: 30px;
   }
 
+  /* A one-map daily's reveal can still be taller than the panel may be there: three clues of two lines each, the
+     countdown, the streak and the spread come to about 400 px, against about 300 px above the zoom buttons. Then the
+     panel's text scrolls under its buttons, which stay at its foot, so Share is always in view. */
   .actions {
-    margin-top: 8px;
+    position: sticky;
+    bottom: -14px;
+    margin: 8px 0 -14px;
+    padding: 0 0 14px;
+    background: var(--card);
   }
 
   .primary,
