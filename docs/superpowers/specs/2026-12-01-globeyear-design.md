@@ -481,6 +481,7 @@ These replace what the sections above say where they differ.
     scores and their average (`docs/five-map-daily.md`). His answers: A,
     the streak needs all five; B, one-map days from before the switch
     count as played; C, random play becomes sets of five as well; D, all
-    four eras switch on the same date. The code ships dark and switches
-    on with `FIVE_MAP_FROM` on the host (`docs/deploy.md`). This replaces
-    the one-map-a-day rule for every day from that date on.
+    four eras switch on the same date. On 5 December he asked for five
+    maps at once, with no host setting: five maps is the default, and
+    `FIVE_MAP_FROM=off` brings back one map a day (`docs/deploy.md`).
+    This replaces the one-map-a-day rule.

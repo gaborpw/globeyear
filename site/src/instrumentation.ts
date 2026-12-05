@@ -4,7 +4,7 @@
 // keeps running but answers every request with a 500 and the same error in its log (Next.js 16.4.6, tried).
 //
 // It checks three things (src/server/env.ts): PLAYER_COOKIE_SECRET is set and at least 32 characters long,
-// DAILY_EPOCH is set to a real date as YYYY-MM-DD, and FIVE_MAP_FROM, when set, is a real date no earlier than it.
+// DAILY_EPOCH is set to a real date as YYYY-MM-DD, and FIVE_MAP_FROM, when set, is `off` or a real date no earlier than it.
 //
 // `next build` does not call register(): Next.js returns early when NEXT_PHASE is phase-production-build (in
 // registerInstrumentation, next/dist/server/lib/router-utils/instrumentation-globals.external.js), so the build needs

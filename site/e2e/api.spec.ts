@@ -150,7 +150,7 @@ test.describe("the game API", () => {
     expect((await (await fetch(dailyUrl)).json()).result).toBeNull();
   });
 
-  test("GET /api/day with FIVE_MAP_FROM unset: the day's daily as its one round, then played with its result", async ({ baseURL }) => {
+  test("GET /api/day with FIVE_MAP_FROM off: the day's daily as its one round, then played with its result", async ({ baseURL }) => {
     const first = await fetch(`${baseURL}/api/daily?date=${today()}`);
     const view: PuzzleView = await first.json();
     const cookie = playerCookie(first);

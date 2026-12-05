@@ -423,10 +423,10 @@ describe("GET /api/day", () => {
   });
 });
 
-describe("FIVE_MAP_FROM unset", () => {
-  test("every day is one map, exactly as before: the same daily, a guess's answer without `next`, and no round written", async () => {
+describe("FIVE_MAP_FROM off or unset", () => {
+  test("off: every day is one map, exactly as before: the same daily, a guess's answer without `next`, and no round written", async () => {
     await withDb(async (db) => {
-      vi.stubEnv("FIVE_MAP_FROM", "");
+      vi.stubEnv("FIVE_MAP_FROM", "off");
       // left to the environment, as the server leaves it
       const unset = deps(db, { fiveMapFrom: undefined });
       const me = await newPlayer(db);
@@ -440,6 +440,17 @@ describe("FIVE_MAP_FROM unset", () => {
       expect(await db.select().from(dayRound)).toEqual([]);
       expect(await db.select().from(puzzle).where(eq(puzzle.kind, "day_round"))).toEqual([]);
       expect((await getStats(me, TODAY, unset)).daily.days).toEqual([{ date: TODAY, score: answer.score, distance: answer.distance, maps: 1 }]);
+    });
+  });
+
+  test("unset in the environment: every day from DAILY_EPOCH's is five maps", async () => {
+    await withDb(async (db) => {
+      vi.stubEnv("FIVE_MAP_FROM", "");
+      vi.stubEnv("DAILY_EPOCH", EPOCH);
+      const fromEnv = deps(db, { fiveMapFrom: undefined });
+      const me = await newPlayer(db);
+      expect((await getDay(me, TODAY, fromEnv)).maps).toBe(5);
+      expect((await getDay(me, "2027-01-09", fromEnv)).maps).toBe(5);
     });
   });
 
