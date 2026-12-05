@@ -31,19 +31,29 @@
 // card (DayCard.tsx) shows the five scores, their total and average, and Share. The next map's id comes in the guess's answer,
 // and its map is fetched while the reveal is read. A reload, or a visit later that day, opens on the next unplayed
 // map, or on the day card once all five are played. Every guess of the day carries the date it was started on, so a
-// day started before midnight can still be finished after it. Random rounds stay one map at a time.
+// day started before midnight can still be finished after it.
+//
+// Random sets (docs/five-map-daily.md, section 5, "Random sets"; Peter's answer C2). A random page asks
+// GET /api/random/set first. Before the switch (`maps` 1) it plays one random map at a time, exactly as before. Once
+// random play is in sets of five, it plays a set as a five-map day is played: "Random set · Map 3 of 5" on the era
+// line, each map's reveal with "Next map (4 of 5)", the fifth's "See your set", and the set card (SetCard.tsx) with
+// the five scores, their total and average, Share and Play again. It resumes the player's unfinished set of the era
+// (a reload, or a later visit), and starts a new one when there is none (POST /api/random/set). The button under the
+// title reads "New set" until the fifth map is guessed (a fresh set in place of the open one; "Skip map" goes, as
+// skipping inside a set would let a player pick their maps), then "Play again".
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { mapOf, nextMapLabel, DAY_MAPS } from "../game/day";
+import { SEE_SET, SET_LABEL } from "../game/set";
 import { ERA_NAMES, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
 import { nextRoundLabel } from "../game/nextRound";
 import { rangeText, yearText } from "../game/years";
-import { ApiFailure, TOO_MANY, getDaily, getDay, getPuzzleMap, localDate, newRandom, sendGuess } from "../lib/api";
+import { ApiFailure, TOO_MANY, getDaily, getDay, getPuzzleMap, getRandomSet, localDate, newRandom, newRandomSet, sendGuess } from "../lib/api";
 import type { DayRound, PlayedRound, PuzzleView, RoundResult } from "../lib/api";
 import { DayCard } from "./DayCard";
 import { Eras } from "./Eras";
@@ -52,6 +62,7 @@ import type { PlayFile } from "./globe/draw";
 import type { Names } from "./globe/labels";
 import { HowToPlay, useSeenHowToPlay } from "./HowToPlay";
 import { Reveal } from "./Reveal";
+import { SetCard } from "./SetCard";
 import { Stats, useStats } from "./Stats";
 import { usePalette } from "./usePalette";
 import { YearPicker } from "./YearPicker";
@@ -67,11 +78,14 @@ const MAX_TOOK_MS = 86_400_000;
 
 /**
  * A round once loaded; `day` is the local date a daily was asked for with (the countdown's, and on a five-map day the
- * date every guess of the day carries), null for a random one. `mapNo` is the map's place in a five-map day, 1 to 5,
- * and null on a one-map daily or a random round.
+ * date every guess of the day carries), null for a random one. `mapNo` is the map's place in a five-map day or a random
+ * set, 1 to 5, and null on a one-map daily or a single random round.
  */
 type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null; mapNo: number | null };
-/** A five-map day as far as this player has played it: the maps guessed, with results, and the next one, if any. */
+/**
+ * A five-map day, or a random set, as far as this player has played it: the maps guessed, with results, and the next
+ * one, if any.
+ */
 type FiveDay = { played: PlayedRound[]; next: DayRound | null };
 /** "busy": the API refused the puzzle as too many requests (too_many), and the page says so in the API's words. */
 type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "busy" | "failed";
@@ -82,9 +96,12 @@ const retiredOrNot = (e: unknown): Status => {
   return code === "puzzle_retired" ? "retired" : code === "not_found" ? "absent" : code === "too_many" ? "busy" : "failed";
 };
 
-/** A round of a five-map day as the round plays it: the day's own fields, the round's id and view, its result if any. */
-function puzzleOf(day: Pick<PuzzleView, "era" | "number" | "range" | "eras">, r: DayRound, result: RoundResult | null): PuzzleView {
-  return { puzzleId: r.puzzleId, kind: "daily", era: day.era, number: day.number, range: day.range, eras: day.eras, view: r.view, result };
+/**
+ * A round of a five-map day or a random set as the round plays it: the day's (or set's) own fields, the round's id and
+ * view, its result if any.
+ */
+function puzzleOf(day: Pick<PuzzleView, "kind" | "era" | "number" | "range" | "eras">, r: DayRound, result: RoundResult | null): PuzzleView {
+  return { puzzleId: r.puzzleId, kind: day.kind, era: day.era, number: day.number, range: day.range, eras: day.eras, view: r.view, result };
 }
 
 /** A guess's answer without the next round, as the reveal and the day's played rounds keep it. */
@@ -160,6 +177,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   // the next map of the day and its names, asked for as soon as the guess's answer names it
   const nextMap = useRef<{ puzzleId: string; files: Promise<{ map: PlayFile; names: Names }> } | null>(null);
   const inFlight = useRef(false);
+  // set by "New set" and "Play again" in a random set: the next load starts a fresh set rather than resume the open one
+  const freshSet = useRef(false);
   // the puzzle on screen, so a guess's answer that arrives after the round has moved on is dropped
   const current = useRef<string | null>(null);
   const startedAt = useRef(0);
@@ -195,10 +214,22 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           const last = fives.played.at(-1) ?? null;
           const shown: DayRound | null = fives.next ?? last;
           if (shown === null) throw new ApiFailure(null);
-          puzzle = puzzleOf(fives, shown, fives.next === null ? (last?.result ?? null) : null);
+          puzzle = puzzleOf({ ...fives, kind: "daily" }, shown, fives.next === null ? (last?.result ?? null) : null);
           five = { played: fives.played, next: fives.next };
           mapNo = shown.round;
-        } else puzzle = day !== null ? await getDaily(day, era) : await newRandom(era);
+        } else if (day !== null) puzzle = await getDaily(day, era);
+        else {
+          // a random page asks whether random play is in sets: once it is, it resumes the open set or starts one
+          const sets = await getRandomSet(era);
+          const fresh = freshSet.current;
+          freshSet.current = false;
+          if (sets.maps === DAY_MAPS) {
+            const set = (!fresh ? sets.set : null) ?? (await newRandomSet(era));
+            puzzle = puzzleOf({ kind: "random", era: set.era, number: null, range: set.range, eras: set.eras }, set.next, null);
+            five = { played: set.played, next: set.next };
+            mapNo = set.next.round;
+          } else puzzle = await newRandom(era);
+        }
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
         const middle = middleOf(puzzle.range);
@@ -246,11 +277,19 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     setAttempt((n) => n + 1);
   }, []);
 
-  /** The daily goes to the era's random page and stays unanswered; a random round loads the next puzzle in place. */
+  // a random set being played (null on the daily and on a single random round)
+  const inSet = kind === "random" && fiveDay !== null;
+
+  /**
+   * The daily goes to the era's random page and stays unanswered; a random round loads the next puzzle in place, and in
+   * a random set a fresh set, in place of the open one.
+   */
   const playRandom = useCallback(() => {
-    if (kind === "random") reload();
-    else router.push(randomPath(era));
-  }, [kind, era, reload, router]);
+    if (kind === "random") {
+      if (inSet) freshSet.current = true;
+      reload();
+    } else router.push(randomPath(era));
+  }, [kind, era, inSet, reload, router]);
 
   const range = round?.puzzle.range;
   const onText = (value: string) => {
@@ -307,7 +346,10 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       }
     } catch (e) {
       if (current.current !== round.puzzle.puzzleId) return;
-      if (retiredOrNot(e) === "retired") {
+      if (inSet && codeOf(e) === "not_found") {
+        // a newer set replaced this one (in another tab): it takes no more guesses, so open the set now open
+        reload();
+      } else if (retiredOrNot(e) === "retired") {
         setRound(null);
         setStatus("retired");
       } else if (e instanceof ApiFailure && e.code === "bad_date" && round.puzzle.kind === "daily") {
@@ -363,8 +405,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const closeEras = useCallback(() => setErasOpen(false), []);
 
   const tapped = round && picked !== null ? round.names[picked] : null;
-  const label = round ? (round.puzzle.number === null ? "Random year" : `Daily #${round.puzzle.number}`) : null;
-  // on a five-map day, the map being played (or the last one, under the day card)
+  const label = round ? (round.puzzle.number !== null ? `Daily #${round.puzzle.number}` : inSet ? SET_LABEL : "Random year") : null;
+  // on a five-map day or in a random set, the map being played (or the last one, under the day or set card)
   const progress = round?.mapNo != null ? mapOf(round.mapNo) : null;
   // the era picker is offered once the data is known to hold an older era
   const eras = round?.puzzle.eras ?? [];
@@ -428,7 +470,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             {status === "ready" && round ? (
               // waits while a guess is being sent, so its answer is never shown on the next puzzle
               <button type="button" className={styles.pill} disabled={sending} onClick={playRandom}>
-                {nextRoundLabel(kind, result !== null)}
+                {/* in a set, "Play again" once its fifth map is guessed, "New set" until then */}
+                {nextRoundLabel(kind, inSet ? result !== null && fiveDay?.next === null : result !== null, inSet)}
               </button>
             ) : null}
             {label ? (
@@ -502,7 +545,9 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         {status === "ready" && result ? <p className={styles.after}>Turn the globe and tap a country to see its name.</p> : null}
       </div>
 
-      {status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
+      {status === "ready" && round && result && inSet && dayShown ? (
+        <SetCard played={fiveDay.played} era={era} range={round.puzzle.range} onAgain={playRandom} justFinished={justGuessed} />
+      ) : status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
         <DayCard
           played={fiveDay.played}
           era={era}
@@ -529,7 +574,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             fiveDay !== null && round.mapNo !== null
               ? fiveDay.next !== null
                 ? { label: nextMapLabel(round.mapNo), onClick: () => void goNext(), busy: advancing }
-                : { label: "See your day", onClick: () => setDayShown(true), busy: false }
+                : { label: inSet ? SEE_SET : "See your day", onClick: () => setDayShown(true), busy: false }
               : null
           }
         />

@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Db } from "../../src/server/db/client";
 import { CATALOGUE_ERAS } from "../../src/server/catalogue-schema";
-import { daily, dayRound, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
+import { daily, dayRound, eraDaily, player, puzzle, randomSet, result } from "../../src/server/db/schema";
 import { MIGRATIONS, olderMigrations, requireDatabase, testTarget, withDb } from "./helpers";
 
 beforeAll(requireDatabase);
@@ -67,7 +67,7 @@ const CHECK = "23514";
 const FOREIGN_KEY = "23503";
 
 describe("tables", () => {
-  test("have the planned columns, types and nullability: only the five optional puzzle columns and a result's spread key may be null", async () => {
+  test("have the planned columns, types and nullability: only the six optional puzzle columns and a result's spread key may be null", async () => {
     const columns = await withDb(async (db) => {
       const rows = await db.execute<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(
         sql`select table_name, column_name, data_type, is_nullable from information_schema.columns
@@ -113,6 +113,11 @@ describe("tables", () => {
       "puzzle.era_day integer null",
       "puzzle.round_day integer null",
       "puzzle.round_no integer null",
+      "puzzle.set_id uuid null",
+      "random_set.id uuid",
+      "random_set.player_id uuid",
+      "random_set.era text",
+      "random_set.created_at timestamp with time zone",
       "result.id uuid",
       "result.player_id uuid",
       "result.puzzle_id uuid",
@@ -160,7 +165,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["account", "daily", "day_round", "era_daily", "player", "puzzle", "result", "session"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["account", "daily", "day_round", "era_daily", "player", "puzzle", "random_set", "result", "session"]);
         await newPlayer(db);
         return name;
       });
@@ -673,6 +678,111 @@ describe("the five-map daily", () => {
         expect(await db.select().from(result)).toEqual([]);
         expect(await db.execute(sql`select 1 from puzzle where kind = 'random' and player_id is null`)).toHaveLength(2);
       }, await olderMigrations(parent, 4));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("random sets", () => {
+  /** A set of `era` for `playerId`, and its id. */
+  async function newSet(db: Db, playerId: string, era: (typeof CATALOGUE_ERAS)[number] = "modern"): Promise<string> {
+    const [row] = await db.insert(randomSet).values({ playerId, era }).returning({ id: randomSet.id });
+    return row.id;
+  }
+  const setRound = (playerId: string, setId: string, roundNo: number) => ({ ...randomPuzzle(playerId), setId, roundNo });
+
+  test("random_set: a player and an era of the four, its id and creation time filled in by the database", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      for (const era of CATALOGUE_ERAS) await newSet(db, p, era);
+      const rows = await db.select().from(randomSet);
+      expect(rows).toHaveLength(4);
+      expect(rows.every((r) => UUID.test(r.id) && r.createdAt instanceof Date)).toBe(true);
+      await refused(db.execute(sql`insert into random_set (player_id, era) values (${p}, 'renaissance')`), CHECK, "random_set_era_check");
+      await refused(
+        db.insert(randomSet).values({ playerId: "00000000-0000-4000-8000-000000000000", era: "modern" }),
+        FOREIGN_KEY,
+        "random_set_player_id_player_id_fk",
+      );
+    });
+  });
+
+  test("a set's round is a random puzzle naming its set and its place, 1 to 5, once each", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      const s = await newSet(db, p);
+      for (const k of [1, 2, 3, 4, 5]) await newPuzzle(db, setRound(p, s, k));
+      await refused(db.insert(puzzle).values(setRound(p, s, 1)), UNIQUE, "puzzle_set_round_unique");
+      const other = await newSet(db, p);
+      await refused(db.insert(puzzle).values(setRound(p, other, 6)), CHECK, "puzzle_set_shape_check");
+      await refused(db.insert(puzzle).values(setRound(p, other, 0)), CHECK, "puzzle_set_shape_check");
+      // set_id and round_no come together
+      await refused(db.insert(puzzle).values({ ...randomPuzzle(p), setId: other }), CHECK, "puzzle_set_shape_check");
+      await refused(db.insert(puzzle).values({ ...randomPuzzle(p), roundNo: 1 }), CHECK, "puzzle_round_no_check");
+      // only a random puzzle belongs to a set
+      await newDay(db, 1);
+      await refused(db.insert(puzzle).values({ ...dailyPuzzle(1), setId: other, roundNo: 1 }), CHECK, "puzzle_round_no_check");
+      await refused(db.insert(puzzle).values({ ...dailyPuzzle(1), setId: other }), CHECK, "puzzle_set_shape_check");
+      await db.insert(dayRound).values(dayRoundRow(1, 1));
+      await refused(db.insert(puzzle).values({ ...roundPuzzle(1, 1), setId: other }), CHECK, "puzzle_set_shape_check");
+      await refused(db.insert(puzzle).values(setRound(p, "00000000-0000-4000-8000-000000000000", 1)), FOREIGN_KEY, "puzzle_set_id_random_set_id_fk");
+      // single random rounds name no set and repeat freely beside the set's
+      await newPuzzle(db, randomPuzzle(p));
+      await newPuzzle(db, randomPuzzle(p));
+      expect(await db.select().from(puzzle)).toHaveLength(7);
+    });
+  });
+
+  test("deleting a player deletes their sets with the sets' rounds and results; other puzzles stay as 0003 made them", async () => {
+    await withDb(async (db) => {
+      const [a, b] = [await newPlayer(db), await newPlayer(db)];
+      const s = await newSet(db, a);
+      const round = await newPuzzle(db, setRound(a, s, 1));
+      const single = await newPuzzle(db, randomPuzzle(a));
+      await db.insert(result).values([aResult(a, round), aResult(a, single), aResult(b, single)]);
+      await db.delete(player).where(eq(player.id, a));
+      expect(await db.select().from(randomSet)).toEqual([]);
+      expect((await db.select({ id: puzzle.id, playerId: puzzle.playerId }).from(puzzle))).toEqual([{ id: single, playerId: null }]);
+      expect(await db.select({ playerId: result.playerId }).from(result)).toEqual([{ playerId: b }]);
+    });
+  });
+
+  test("the previous version's rows survive the migration, and its own statements still work after it", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
+    try {
+      // the tables as the previous version had them: every migration before random-sets (0000 to 0005)
+      await withDb(async (db) => {
+        const [{ id: p }] = await db.execute<{ id: string }>(sql`insert into player default values returning id`);
+        const [{ id: mine }] = await db.execute<{ id: string }>(
+          sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id) values ('random', ${MAP}, 1950, 1, 2, ${p}) returning id`,
+        );
+        await db.execute(sql`insert into day_round (era, number, round_no, map_id, year, view_lon, view_lat) values ('modern', 1, 1, ${MAP}, 1950, 1, 2)`);
+        await db.execute(
+          sql`insert into puzzle (kind, era, map_id, year, view_lon, view_lat, round_day, round_no) values ('day_round', 'modern', ${MAP}, 1950, 1, 2, 1, 1)`,
+        );
+        await db.insert(result).values(aResult(p, mine));
+
+        await migrate(db, { migrationsFolder: MIGRATIONS });
+
+        const rows = await db.select({ kind: puzzle.kind, setId: puzzle.setId, roundNo: puzzle.roundNo }).from(puzzle).orderBy(puzzle.kind);
+        expect(rows).toEqual([
+          { kind: "day_round", setId: null, roundNo: 1 },
+          { kind: "random", setId: null, roundNo: null },
+        ]);
+
+        // the new version's set beside the previous version's single random rounds
+        const s = await newSet(db, p);
+        for (const k of [1, 2]) await newPuzzle(db, setRound(p, s, k));
+        await db.execute(sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id) values ('random', ${MAP}, 1951, 1, 2, ${p})`);
+        await db.execute(
+          sql`insert into puzzle (kind, era, map_id, year, view_lon, view_lat, round_day, round_no) values ('day_round', 'modern', ${MAP}, 1950, 1, 2, 1, 1) on conflict (era, round_day, round_no) do nothing`,
+        );
+        // its own reads: a player's random rounds, the day's round by its index
+        const [{ count }] = await db.execute<{ count: number }>(sql`select count(*)::int as count from puzzle where kind = 'random' and player_id = ${p}`);
+        expect(count).toBe(4);
+        expect(await db.execute(sql`select 1 from puzzle where kind = 'day_round' and era = 'modern' and round_day = 1 and round_no = 1`)).toHaveLength(1);
+      }, await olderMigrations(parent, await migrationsBefore("random-sets")));
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

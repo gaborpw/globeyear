@@ -14,6 +14,14 @@ describe("nextRoundLabel", () => {
     expect(nextRoundLabel("random", true)).toBe("Play again");
   });
 
+  test("in a random set there is no skipping: a new set until the fifth map is guessed, then play again", () => {
+    expect(nextRoundLabel("random", false, true)).toBe("New set");
+    expect(nextRoundLabel("random", true, true)).toBe("Play again");
+    // the daily's button is the same whatever the random page plays
+    expect(nextRoundLabel("daily", false, true)).toBe("Play random");
+    for (const guessed of [false, true]) expect(nextRoundLabel("random", guessed, true).length).toBeLessThanOrEqual(11);
+  });
+
   test("every label starts with a verb and is short enough for the row under the title on a phone", () => {
     for (const kind of ["daily", "random"] as const) {
       for (const guessed of [false, true]) {

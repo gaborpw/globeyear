@@ -259,7 +259,10 @@ Rules:
   set of that era while it is unfinished: its played rounds and the next.
   `/random` and `/era/<era>/random` open on it after a reload or a later
   visit, on any day, until it is finished or replaced. A new set replaces
-  it; an unfinished set never counts.
+  it; an unfinished set never counts. The replaced set is dropped: its
+  rounds take no more guesses (`not_found`), even from another tab.
+  So "New set" after a bad map leaves the random average untouched, by
+  design: only finished sets are scored.
 - **Buttons** (PR 34's row): on the daily "Play random" opens the era's
   random page, as now. On a random set, "New set" before the fifth map
   (it starts a fresh set and drops the open one) and "Play again" after

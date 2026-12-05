@@ -21,7 +21,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, lte } from "drizzle-orm";
 import { db as defaultDb } from "./db/client";
-import type { Db } from "./db/client";
+import type { Db, Tx } from "./db/client";
 import { account, session } from "./db/schema";
 import type { PlayerCookieOptions } from "./player";
 
@@ -42,8 +42,11 @@ const REFRESH_MS = DAY_MS;
 /** A token's form: 32 bytes in base64url are 43 characters, with no padding. */
 export const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-/** What the sessions work with; each defaults to the real one. Tests pass their own database and clock. */
-export type SessionDeps = { db?: Db; now?: () => Date };
+/**
+ * What the sessions work with; each defaults to the real one. Tests pass their own database and clock; sign-in passes
+ * its transaction, so the session is made with the account it names (src/server/sign-in.ts).
+ */
+export type SessionDeps = { db?: Db | Tx; now?: () => Date };
 
 /** A session that is still good: its account, the account's player, and when it ends. */
 export type ValidSession = { accountId: string; playerId: string; expiresAt: Date };
