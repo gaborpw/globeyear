@@ -370,6 +370,13 @@ left out until something needs them: `account_identity` (only the emailed code w
 `email` is its identity) and an account's last-seen date (a session's `last_used_at` already holds it). A player that
 has an account cannot be deleted before the account (`ON DELETE restrict`).
 
+**As built, step 4 (joining a device at sign-in; no migration).** `completeSignIn` in `site/src/server/sign-in.ts`
+runs once a code is proved: one transaction signs the browser out of any session it had, makes the account if there
+is none (a new player whose results and random puzzles come from the browser's anonymous player), or drops the
+anonymous player for an existing account, deletes that anonymous player either way, and starts the session. Cookies
+are set only after it commits. The anonymous player comes only from the request's signed cookie and only when it has
+no account. Two sign-ups of one address meet on the unique email, and the second takes the existing-account way.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.
