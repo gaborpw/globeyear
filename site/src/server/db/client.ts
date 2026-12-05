@@ -14,6 +14,9 @@ import * as schema from "./schema";
 /** A Drizzle client for these tables; the database tests hand functions one bound to a test database. */
 export type Db = PostgresJsDatabase<typeof schema> & { $client: postgres.Sql };
 
+/** The client inside a transaction (`db().transaction(async (tx) => ...)`), which runs the same queries. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 const store = globalThis as typeof globalThis & { globeyearDb?: Db };
 
 /** The process's Drizzle client, made on first use. Throws if DATABASE_URL is missing or is not a Postgres address. */
