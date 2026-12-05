@@ -159,8 +159,8 @@ async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
   await expect(card.getByText(/^Next puzzle in/)).toBeVisible();
   // under five players who finished today, the count only, as a plain note in the soft ink, not bold
-  await expect(card.getByText(/^You’re one of the first today\. Everyone’s scores show once a few more have played\.$|^You scored higher than/)).toBeVisible();
-  const few = card.getByText(/^You’re one of the first today/);
+  await expect(card.getByText(/^Everyone’s scores show once a few more have played\.$|^You scored higher than/)).toBeVisible();
+  const few = card.getByText(/^Everyone’s scores show once/);
   if ((await few.count()) > 0) {
     const look = await few.evaluate((el) => {
       const own = getComputedStyle(el), next = getComputedStyle(el.parentElement!.querySelector("p:not([class*='few'])")!);

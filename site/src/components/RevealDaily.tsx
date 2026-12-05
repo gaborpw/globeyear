@@ -44,9 +44,10 @@ function NextPuzzle({ day }: { day: string }) {
 
 /**
  * Under five counted players today. A plain note, in words for a player who is early, not a refusal (Peter's phone
- * test, 5 December 2026: "Not enough players yet today" in bold read like an error).
+ * test, 5 December 2026: "Not enough players yet today" in bold read like an error), and short, so it keeps to a line
+ * or two on a 320 px phone.
  */
-export const FEW_PLAYERS = "You’re one of the first today. Everyone’s scores show once a few more have played.";
+export const FEW_PLAYERS = "Everyone’s scores show once a few more have played.";
 
 /** "1 player", "2 players". */
 const players = (n: number) => `${n} ${n === 1 ? "player" : "players"}`;

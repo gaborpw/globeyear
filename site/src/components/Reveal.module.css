@@ -315,6 +315,57 @@
    lines and 44 px buttons, so Share stays in view at 320 by 568 with nothing scrolling, even with the day's spread
    shown and a wide system font (Linux's, which CI's browser uses). */
 @media (max-width: 360px) {
+  /* A map's reveal on that phone too, with the same smaller type and tighter lines, so Share stays in view at 320 by
+     568 after a one-map daily, its countdown, streak and spread included (it was cut off before). */
+  .score {
+    font-size: 30px;
+  }
+
+  .off {
+    font-size: 13px;
+    line-height: 1.15;
+  }
+
+  .span {
+    font-size: 15px;
+  }
+
+  .clues {
+    font-size: 13px;
+  }
+
+  .hint {
+    margin-top: 4px;
+  }
+
+  .next,
+  .keep,
+  .beaten,
+  .few {
+    font-size: 13px;
+  }
+
+  .next,
+  .beaten,
+  .few,
+  .everyone {
+    margin-top: 4px;
+  }
+
+  .everyone {
+    min-height: 30px;
+  }
+
+  .actions {
+    margin-top: 8px;
+  }
+
+  .primary,
+  .secondary {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
   .day .score {
     font-size: 30px;
   }
