@@ -72,6 +72,8 @@ export const CANT_REACH = "Can't reach Globeyear. Check your connection and try 
 const RETIRED = "This puzzle was retired.";
 const ENDED = "This daily has ended.";
 const NO_ERA = "This era is not here yet.";
+/** "Next map" while the next map is on its way (Peter's phone test, 5 December 2026: a quick tap met nothing). */
+export const LOADING_NEXT = "Loading the next map…";
 
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
@@ -572,14 +574,17 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           step={
             fiveDay !== null && round.mapNo !== null
               ? fiveDay.next !== null
-                ? { label: nextMapLabel(round.mapNo), onClick: () => void goNext(), busy: advancing }
+                ? // while the next map loads the button says so, where Guess will be, so a tap there is not met by nothing
+                  { label: advancing ? LOADING_NEXT : nextMapLabel(round.mapNo), onClick: () => void goNext(), busy: advancing }
                 : { label: inSet ? SEE_SET : "See your day", onClick: () => setDayShown(true), busy: false }
               : null
           }
         />
       ) : null}
 
-      <HowToPlay open={!seen || helpAsked} onClose={closeHelp} olderEras={picker} fiveMaps={fiveDay !== null} />
+      {/* On a first visit it opens once the round has loaded, not before: until the day (or the set) has answered, the
+          page cannot know it is five maps, and the sheet showed the one-map text (Peter's phone test, 5 December 2026). */}
+      <HowToPlay open={(!seen && status !== "loading") || helpAsked} onClose={closeHelp} olderEras={picker} fiveMaps={fiveDay !== null} />
       <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} range={round?.puzzle.range} fiveMaps={fiveDay !== null} />
       {picker ? <Eras open={erasOpen} onClose={closeEras} eras={eras} era={era} kind={kind} /> : null}
     </main>
