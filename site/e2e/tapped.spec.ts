@@ -121,6 +121,8 @@ async function zoomedTo(page: Page, round: Round, zoom: number): Promise<View> {
 for (const [name, device, touch] of [["a desktop, with a mouse", desktop, false], ["a phone, by touch", phone, true]] as const) {
   test.describe(`the tapped name on ${name}`, () => {
     test.use(device);
+    // each test works out which shape is under a few thousand points with the globe's own code, in Node
+    test.slow();
 
     test("turning the globe takes the name away once its country has left the tapped spot", async ({ page }) => {
       const round = await openRandom(page);
@@ -187,6 +189,7 @@ for (const [name, device, touch] of [["a desktop, with a mouse", desktop, false]
 
 test.describe("the tapped name with a mouse", () => {
   test.use(desktop);
+  test.slow();
 
   test("pointing elsewhere on the country keeps the name; pointing at the sea or another country takes it away", async ({ page }) => {
     const round = await openRandom(page);
@@ -226,6 +229,7 @@ test.describe("the tapped name with a mouse", () => {
 for (const [width, height, touch] of [[375, 667, true], [402, 874, true], [402, 740, true], [320, 568, true], [1920, 1080, false], [1280, 720, false]] as const) {
   test.describe(`on a ${width} by ${height} ${touch ? "phone" : "desktop window"}`, () => {
     test.use(touch ? { ...phone, viewport: { width, height } } : { ...desktop, viewport: { width, height } });
+    test.slow();
 
     test("the tapped name and the zoom buttons keep clear of the globe's disc", async ({ page }) => {
       const round = await openRandom(page);
