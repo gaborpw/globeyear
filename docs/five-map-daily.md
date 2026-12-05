@@ -20,9 +20,12 @@ The numbers in section 2 come from the v0.2.0 release index (SHA-256
   (`src/game/score.ts`), out of 100, one guess per map.
 - After each guess the reveal shows that map's score, how far off, the
   span and the clues, then "Next map (2 of 5)".
-- After the fifth: each of the five scores, and their average. The
-  average, rounded to a whole number, is the day's score: it is what the
-  stats, the streak, the spread and the share text use.
+- After the fifth: each of the five scores, their total out of 500, and
+  their average. The average, rounded to a whole number, is the day's
+  score: it is what the stats, the streak and the spread use. The total
+  is only shown, on the day card and in the share text (Peter,
+  5 December 2026: "5 guesses that then shows your total score and
+  average").
 - The day's number stays as it is ("Daily #12"), counted from
   `DAILY_EPOCH`, one number per day for all five maps.
 
@@ -208,7 +211,7 @@ Rules:
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 👑
   🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 33
   🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 92 🏆
-  Average 74/100
+  Total 370/500 · Average 74/100
   https://globeyear.com
   ```
 
@@ -217,14 +220,16 @@ Rules:
   stats reads "Played 30 days · average 74".
 - **Result card**: after maps 1 to 4, the reveal as now with "Next map
   (2 of 5)" as its main button, and no Share. After map 5, a day card:
-  the five scores in a row of five small columns (score over a mini bar),
-  the average large, then the countdown, the streak line, a milestone,
-  today's spread, Share (main button) and Play random. The era line reads
-  "Daily #12 · Map 3 of 5".
+  the total large ("370 / 500") with "Average 74 / 100" under it, the
+  five scores in a row of five small columns (score over a mini bar),
+  then the countdown, the streak line, a milestone, today's spread, Share
+  (main button) and Play random. The era line reads "Daily #12 · Map 3
+  of 5".
 - **Stats sheet**: "Played" counts days; the streak rule reads "Finish
   all five maps of each day's daily to keep your streak. A day you start
   before midnight can still be finished after it."; How to play
-  says "Five maps a day; your day's score is the average".
+  says "Five maps a day: you get your total out of 500, and your
+  average, which is your day's score".
 - **Phone**: the page still never scrolls. The day card is the bottom
   panel; five columns instead of five rows keep it about the height of
   today's reveal at 375 by 667. "Hide" still folds it to the score line.
@@ -270,7 +275,7 @@ Rules:
   Globeyear Modern, random set
   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
   (four more rows)
-  Average 74/100
+  Total 370/500 · Average 74/100
   https://globeyear.com/random
   ```
 
@@ -325,8 +330,8 @@ Database:
 Browser (Playwright, phone 375 by 667 and desktop 1280 by 800):
 
 - A whole five-map day: five guesses, each reveal, Next map, the day
-  card with five scores and the average, Share copies the text above,
-  nothing on the page scrolls, Share and Hide are on screen.
+  card with five scores, the total and the average, Share copies the
+  text above, nothing on the page scrolls, Share and Hide are on screen.
 - Reload after map 2 opens map 3; reload after map 5 opens the day card.
 - The stats sheet after the day: played 1, the average, the calendar day.
 - A one-map day stored before the switch shows in the calendar beside

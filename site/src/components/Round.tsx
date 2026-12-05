@@ -28,7 +28,7 @@
 // GET /api/day first. On a one-map day (the switch unset, or a day before it) it then asks GET /api/daily and plays
 // exactly as before. On a five-map day it plays the day's maps in order: the era line says "Daily #12 · Map 3 of 5",
 // each map has its reveal with "Next map (4 of 5)" as its one button, the fifth's says "See your day", and the day
-// card (DayCard.tsx) shows the five scores, their average and Share. The next map's id comes in the guess's answer,
+// card (DayCard.tsx) shows the five scores, their total and average, and Share. The next map's id comes in the guess's answer,
 // and its map is fetched while the reveal is read. A reload, or a visit later that day, opens on the next unplayed
 // map, or on the day card once all five are played. Every guess of the day carries the date it was started on, so a
 // day started before midnight can still be finished after it. Random rounds stay one map at a time.

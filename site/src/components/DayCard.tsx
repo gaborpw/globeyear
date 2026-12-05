@@ -1,14 +1,14 @@
 "use client";
 // The day card (docs/five-map-daily.md, section 5): after the fifth map of a five-map day, in the reveal's place, and
-// what a reload or a later visit opens on once the day is finished. The five scores in a row of five small columns
-// (score over a mini bar), the day's score large (their mean, rounded: daySummary), then what a daily's reveal adds
-// (RevealDaily.tsx: the countdown, the streak, a milestone, the day's spread), Share as its main button, and Play
-// random. It is the reveal's panel (Reveal.module.css): along the bottom on a phone, the card at the right on a wide
+// what a reload or a later visit opens on once the day is finished. The five's total large, out of 500, with the day's
+// score under it (their mean, rounded), both from daySummary; the five scores in a row of five small columns (score
+// over a mini bar), then what a daily's reveal adds (RevealDaily.tsx: the countdown, the streak, a milestone, the
+// day's spread), Share as its main button, and Play random. It is the reveal's panel (Reveal.module.css): along the bottom on a phone, the card at the right on a wide
 // screen, and "Hide" folds it to its score line, to give the globe back. The page still never scrolls.
 //
-// Share sends the day's text (dayShareText): a row per map and the average, never a year, a span or a clue.
+// Share sends the day's text (dayShareText): a row per map, the total and the average, never a year, a span or a clue.
 import { useEffect, useRef, useState } from "react";
-import { DAY_MAPS, daySummary } from "../game/day";
+import { daySummary } from "../game/day";
 import { dailyPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { dayShareText } from "../game/share";
@@ -37,22 +37,29 @@ type Props = {
 export function DayCard({ played, era, range, number, day, streak, onRandom, justFinished }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
-  const { scores, average } = daySummary(played.map((p) => p.result.score));
+  const summary = daySummary(played.map((p) => p.result.score));
+  const { scores, total, outOf, average } = summary;
 
   useEffect(() => {
     if (justFinished) scoreRef.current?.focus();
   }, [justFinished]);
 
   // an older era's share links to its own daily, the modern one to the site
-  const share = () => dayShareText({ number, scores, average, era, range }, window.location.origin + (era === "modern" ? "" : dailyPath(era)));
+  const share = () => dayShareText({ number, ...summary, era, range }, window.location.origin + (era === "modern" ? "" : dailyPath(era)));
 
   return (
     <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your day">
       <div className={styles.head}>
+        {/* focused when the day ends, so a screen reader reads the total and the average together, once */}
         <p ref={scoreRef} className={styles.score} tabIndex={-1}>
-          {average} / 100
+          <span aria-hidden="true">
+            {total} / {outOf}
+          </span>
+          <span className={styles.hidden}>{`Total ${total} of ${outOf}, average ${average}`}</span>
         </p>
-        <p className={styles.off}>Average of {DAY_MAPS} maps</p>
+        <p className={styles.off} aria-hidden="true">
+          Average {average} / 100
+        </p>
         <button type="button" className={styles.fold} aria-expanded={open} aria-controls="day-body" onClick={() => setOpen((o) => !o)}>
           {open ? "Hide" : "Show"}
         </button>
