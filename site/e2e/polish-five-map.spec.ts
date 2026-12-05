@@ -6,7 +6,8 @@
 // - How to play on a first visit: it opened before GET /api/day answered, so a new player read the one-map text ("A new
 //   daily map comes at midnight"), which changed under them once the day came. It now opens once the round has loaded.
 // - "Next map" while the next map is still on its way: the button gave no sign, and a quick tap where Guess would be
-//   met nothing. It now reads "Loading the next map…", looks busy, and the first tap on Guess once the map is in sends.
+//   met nothing. It now reads "Loading the next map…" and looks busy. Taps there never become a guess: Guess takes no
+//   tap for a moment after the next map shows (SETTLE_MS in Round.tsx), so a year the player did not aim is never sent.
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import { expect, test } from "./fixtures";
@@ -76,9 +77,23 @@ test.describe("How to play on a first visit", () => {
   }
 });
 
+test("How to play stays shut over a round that failed to load, and opens once Try again loads it", async ({ page }) => {
+  await page.route(/\/api\/day\?/, (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' }));
+  await page.goto("/");
+  const tryAgain = page.getByRole("button", { name: "Try again" });
+  await expect(tryAgain).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "How to play" });
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeHidden();
+  await page.unroute(/\/api\/day\?/);
+  await tryAgain.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(FIVE_MAP_LINES[0], { exact: true })).toBeVisible();
+});
+
 test.describe("Next map while the next map loads", () => {
   for (const [page_, path] of [["the daily", "/"], ["a random set", "/random"]] as const) {
-    test(`on ${page_}: the button says it is loading, a tap there sends nothing, and the first tap on Guess once the map is in sends`, async ({ page }) => {
+    test(`on ${page_}: the button says it is loading, taps there send nothing, even as the map comes in, and a tap on Guess once it shows does`, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
       // map 1 comes at once; map 2, fetched while map 1's reveal is read, is held back
       const maps = await holdMaps(page, 1);
@@ -115,10 +130,26 @@ test.describe("Next map while the next map loads", () => {
       await page.waitForTimeout(300);
       expect(guesses).toHaveLength(1);
 
-      // the map comes: map 2's bar, and one tap on Guess sends its guess
+      // A player who keeps tapping the loading button: the map comes, Guess appears under the finger, and the taps go on
+      // until Guess takes taps again. None of them sends a year: the player never aimed one at map 2.
       maps.release();
+      let onGuess = 0;
+      for (let i = 0; i < 200; i++) {
+        const shown = await guess.count();
+        if (shown > 0 && (await guess.isEnabled())) break;
+        if (shown > 0) onGuess += 1;
+        await page.touchscreen.tap(at.x, at.y);
+        await page.waitForTimeout(25);
+      }
+      // some of those taps met map 2's Guess while it was settling
+      expect(onGuess).toBeGreaterThan(0);
       await expect(reveal).toHaveCount(0);
       await expect(page.getByTestId("day-progress")).toHaveText("Map 2 of 5");
+      await page.waitForTimeout(300);
+      expect(guesses).toHaveLength(1);
+
+      // a tap once the map is on screen and Guess takes taps sends map 2's guess
+      await expect(guess).toBeEnabled();
       const second = page.waitForResponse(isGuess);
       await page.touchscreen.tap(at.x, at.y);
       expect((await second).status()).toBe(200);
