@@ -3,6 +3,8 @@
 // the database tests (test/db/api.db.test.ts) call these with their own database, catalogue, clock, cookie store and
 // rate limiter.
 //
+// A signed-in guess is stored inside whileSignedIn (src/server/session.ts), so a sign-out cannot let it land after.
+//
 // Each handler, in order: the checks that need nothing (a POST's content type and Origin), the per-address rate
 // limit, reading and checking the input, then the player (which may make a player row and sets the cookie), the
 // per-player rate limit, and the round itself. So a refused request makes no player and stores nothing. Every answer,
@@ -24,6 +26,7 @@ import { isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
 import type { Era } from "../game/eras";
 import { getPlayer } from "./identity";
+import type { RequestPlayer } from "./identity";
 import type { CookieJar } from "./player";
 import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
@@ -35,6 +38,7 @@ import type { RoundDeps } from "./rounds";
 import { getSpread } from "./spread";
 import { spreadKey } from "./spread-count";
 import { getStats } from "./stats";
+import { SignedOutError, whileSignedIn } from "./session";
 
 /** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
 export type ApiDeps = RoundDeps & { cookies?: CookieJar; secret?: string; limiter?: Pick<Limiter, "limit"> };
@@ -55,7 +59,7 @@ function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string)
  * if new, the cookie set either way), then counted against `bucket`. `isNew` is true when the browser sent no cookie
  * that reads back to a player.
  */
-async function player(deps: ApiDeps, bucket: Bucket): Promise<{ id: string; isNew: boolean }> {
+async function player(deps: ApiDeps, bucket: Bucket): Promise<RequestPlayer> {
   const found = await getPlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies, now: deps.now });
   count(deps, bucket, "player", found.id);
   return found;
@@ -230,7 +234,15 @@ export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<R
     const input = parseGuess(parseJson(await readBody(request)), deps);
     const me = await player(deps, "guess");
     const keyOf = me.isNew ? null : (subject: string) => spreadKey(subject, address, deps.secret ?? playerSecret());
-    return json(await guess(me.id, input.puzzleId, input.year, input.tookMs, input.localDate, deps, keyOf));
+    const play = (d: ApiDeps) => guess(me.id, input.puzzleId, input.year, input.tookMs, input.localDate, d, keyOf);
+    // A signed-in guess is stored while its session still holds (docs/sign-in-design.md, section 7): a sign-out that
+    // came first refuses it, and one that comes while it is stored waits for it.
+    if (me.sessionToken === null) return json(await play(deps));
+    try {
+      return json(await whileSignedIn(me.sessionToken, deps, (tx) => play({ ...deps, db: tx })));
+    } catch (e) {
+      throw e instanceof SignedOutError ? new ApiError("signed_out") : e;
+    }
   } catch (e) {
     return answerError(e, "POST /api/guess");
   }
