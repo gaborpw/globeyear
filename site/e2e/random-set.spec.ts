@@ -203,6 +203,28 @@ test.describe("a half-played set", () => {
   });
 });
 
+test.describe("a set replaced in another tab", () => {
+  test.use(phone);
+
+  test("a guess on the dropped set opens the new one on its first map, and nothing is stored", async ({ page, baseURL }) => {
+    await openNewSet(page);
+    await page.getByRole("textbox", { name: "Year" }).fill(YEARS[0]);
+    // another tab of the same browser starts a new set
+    const made = await page.request.post("/api/random/set", { headers: { Origin: new URL(baseURL!).origin }, data: {} });
+    expect(made.status()).toBe(200);
+    const fresh: SetView = await made.json();
+
+    const refused = page.waitForResponse(isGuess);
+    const resumed = page.waitForResponse(isSetGet);
+    await button(page, "Guess").click();
+    expect((await refused).status()).toBe(404);
+    expect(((await (await resumed).json()) as SetState).set?.next.puzzleId).toBe(fresh.next.puzzleId);
+    await expect(progress(page)).toHaveText("Map 1 of 5");
+    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
+  });
+});
+
 test.describe("the stats after a set", () => {
   test.use(desktop);
 

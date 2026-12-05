@@ -222,11 +222,34 @@ describe("getRandomSet", () => {
       expect((await getRandomSet(me, deps(db))).set).toEqual(fresh);
       await play(db, me, fresh, 5);
       expect(await getRandomSet(me, deps(db))).toEqual({ maps: 5, set: null });
-      // the replaced set's rounds stay playable from a tab that still holds them, and count once finished
+      expect((await getStats(me, TODAY, deps(db))).random.played).toBe(1);
+    });
+  });
+
+  test("a set a new one replaced is dropped: a tab still holding it cannot guess on it, so it can never be finished and count", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const old = await newRandomSet(me, deps(db));
+      await play(db, me, old, 2);
       const [{ setId }] = await db.select({ setId: puzzle.setId }).from(puzzle).where(eq(puzzle.id, old.next.puzzleId));
       const oldRounds = await db.select().from(puzzle).where(eq(puzzle.setId, setId!)).orderBy(puzzle.roundNo);
-      for (const r of oldRounds.slice(2)) await guess(me, r.id, 1950, 0, TODAY, deps(db));
-      expect((await getStats(me, TODAY, deps(db))).random.played).toBe(2);
+      await newRandomSet(me, deps(db));
+      // a round not yet guessed, and one already guessed: both not_found now, and nothing stored
+      expect(await codeOf(() => guess(me, oldRounds[2].id, 1950, 0, TODAY, deps(db)))).toBe("not_found");
+      expect(await codeOf(() => guess(me, oldRounds[0].id, 1950, 0, TODAY, deps(db)))).toBe("not_found");
+      expect(await db.select().from(result)).toHaveLength(2);
+      expect((await getStats(me, TODAY, deps(db))).random).toEqual({ played: 0, average: null });
+      // another era's new set does not drop it: each era keeps its own open set
+      const kept = await newRandomSet(me, deps(db));
+      await newRandomSet(me, deps(db), "medieval");
+      expect(await codeOf(() => guess(me, kept.next.puzzleId, 1950, 0, TODAY, deps(db)))).toBe("no error");
+      // a finished set a new one replaced still counts: it was finished while it was the open one
+      const [{ keptId }] = await db.select({ keptId: puzzle.setId }).from(puzzle).where(eq(puzzle.id, kept.next.puzzleId));
+      for (const r of (await db.select().from(puzzle).where(eq(puzzle.setId, keptId!)).orderBy(puzzle.roundNo)).slice(1)) {
+        await guess(me, r.id, 1950, 0, TODAY, deps(db));
+      }
+      await newRandomSet(me, deps(db));
+      expect((await getStats(me, TODAY, deps(db))).random.played).toBe(1);
     });
   });
 
@@ -339,6 +362,19 @@ describe("POST and GET /api/random/set", () => {
       const rows = await db.select().from(puzzle);
       expect(rows).toHaveLength(2);
       expect(rows.every((p) => p.setId === null && p.roundNo === null)).toBe(true);
+    });
+  });
+
+  test("a POST while sets are off is not_found and costs the address nothing", async () => {
+    await withDb(async (db) => {
+      const limiter = createLimiter();
+      const off = base(db, { fiveMapFrom: null, limiter });
+      for (let i = 0; i < 20; i++) expect((await randomSetPost(post("{}", "203.0.113.99"), off)).status).toBe(404);
+      // all 60 of the minute are still there: 20 refused sets charged 5 each would have taken 100
+      const statuses: number[] = [];
+      for (let i = 0; i < 61; i++) statuses.push((await randomSetGet(get("/api/random/set", "203.0.113.99"), off)).status);
+      expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
+      expect(statuses[60]).toBe(429);
     });
   });
 
