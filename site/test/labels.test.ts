@@ -4,7 +4,7 @@
 import { geoArea, geoContains } from "d3-geo";
 import { describe, expect, test } from "vitest";
 import { PALETTES } from "../src/game/palette";
-import { LABEL, REFERENCE_RADIUS, SHORT, drawLabels, labelsFor, scaledFont } from "../src/components/globe/labels";
+import { LABEL, REFERENCE_RADIUS, SHORT, drawLabels, floorOf, labelsFor, scaledFont } from "../src/components/globe/labels";
 import type { Label, Names, Place, Placed } from "../src/components/globe/labels";
 import type { View } from "../src/components/globe/view";
 import { MARGIN, projectionFor, radiusOf, unit as unitOf } from "../src/components/globe/view";
@@ -307,21 +307,21 @@ describe("drawLabels", () => {
   }
 
   test("a name that fits a place only under the floor is not taken as fitting there, though its size rounds up to it", () => {
-    // In the middle the name fits at 6.8 px, which rounds to the 7 px floor; 25 degrees out it fits at 8 px. Only the
+    // In the middle the name fits at 7.8 px, just under the 8 px floor; 25 degrees out it fits at 9 px. Only the
     // second holds it inside its land, so it wins, though the first is nearer the middle.
     const v = view(0, 0), r = radiusOf(v);
-    const l = handmade("Tiny", r, [{ lon: 0, px: 6.8, tallPx: 50 }, { lon: 25, px: 8, tallPx: 50 }]);
+    const l = handmade("Tiny", r, [{ lon: 0, px: 7.8, tallPx: 50 }, { lon: 25, px: 9, tallPx: 50 }]);
     const placed = frame([l], v).placed;
     expect(placed).toHaveLength(1);
     expect(placed[0].place).toBe(1);
-    expect(placed[0].font).toBe(8);
+    expect(placed[0].font).toBe(9);
   });
 
   test("near the rim, a full name too wide to show tries its short form before the place is given up", () => {
-    // "DEMOCRATIC LAND" fits its place at 7.5 px, "DEM. LAND" at 12.5 px; the height keeps both on one line.
+    // "DEMOCRATIC LAND" fits its place at 8.5 px, "DEM. LAND" at 14 px; the height keeps both on one line.
     const v = view(0, 0), r = radiusOf(v);
-    const at = (lon: number) => frame([handmade("Democratic Land", r, [{ lon, px: 7.5, tallPx: 12.5 }])], v).placed;
-    // 54 degrees out the full name reaches past the rim even at the 7 px floor; the short one, at 7 px, does not
+    const at = (lon: number) => frame([handmade("Democratic Land", r, [{ lon, px: 8.5, tallPx: 14 }])], v).placed;
+    // 54 degrees out the full name reaches past the rim even at the 8 px floor; the short one, at 8 px, does not
     const rim = at(54);
     expect(rim.map((p) => p.text)).toEqual(["DEM. LAND"]);
     expect(rim[0].font).toBe(LABEL.floor[0]);
@@ -403,13 +403,39 @@ describe("names follow the globe's size", () => {
     expect(largest(full)).toBeGreaterThan(9);
     expect(largest(half)).toBeLessThan(largest(full));
     for (const p of half.placed) {
-      // the prototype's own floor (7 px capitals, 7.5 px italic) is the least any name gets, as before
+      // the floor (8 px capitals, 8.5 px italic, on a globe this small) is the least any name gets, as before
       expect(p.font).toBeGreaterThanOrEqual(LABEL.floor[0]);
       // what the prototype would have set at this radius, and what the shrink made of it
       const unscaled = frame(fresh(), view(-10, 15, 1, sideFor(REFERENCE_RADIUS / 2)), null).placed.find((q) => q.index === p.index);
       if (unscaled && unscaled.font >= 9) expect(p.font).toBeGreaterThanOrEqual(9);
     }
     expect(half.placed.find((p) => p.index === BIG)!.font).toBeGreaterThanOrEqual(9);
+  });
+
+  // Peter's report, 5 December 2026: beside a 22 px China, Nepal, Bhutan and Laos were set at 7 px and hard to read,
+  // on a desktop's big globe most of all. No name is set under 8 px (8.5 px italic) on a phone's globe, nor under 9 px
+  // (9.5 px italic) on one bigger than the reference globe, at any zoom; a name with no room at that size gives way.
+  test.each([["phone", PHONE, 8, 8.5], ["desktop", 466, 9, 9.5]])("no name is set under the floor for its globe, at any zoom (%s, radius %f)", (_, radius, caps, italic) => {
+    expect(floorOf(false, radius)).toBe(caps);
+    expect(floorOf(true, radius)).toBe(italic);
+    let drawn = 0, atFloor = 0;
+    for (const [shapes, list] of [[features, names], [cluster, clusterNames]] as const) {
+      for (let lon = -100; lon <= 120; lon += 20) {
+        for (const lat of [-20, 0, 20, 40]) {
+          const labels = labelsFor(shapes, list, fixedMeasure);
+          for (const zoom of [1, Math.SQRT2, 2, 2 * Math.SQRT2, 4]) {
+            for (const p of frame(labels, view(lon, lat, zoom, sideFor(radius))).placed) {
+              const dependent = labels.find((l) => l.index === p.index)!.dependent;
+              expect(p.font, `${list[p.index].name} at ${lon}, ${lat}, ${zoom.toFixed(2)}x`).toBeGreaterThanOrEqual(dependent ? italic : caps);
+              drawn++;
+              if (p.font === (dependent ? italic : caps)) atFloor++;
+            }
+          }
+        }
+      }
+    }
+    expect(drawn).toBeGreaterThan(200);
+    expect(atFloor).toBeGreaterThan(0);   // small names were drawn, at the floor itself
   });
 });
 
