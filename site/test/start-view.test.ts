@@ -4,13 +4,16 @@
 // on held land. The view comes from the play file alone, which the browser is sent anyway, and is still only a
 // longitude and a latitude.
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { geoContains, geoDistance } from "d3-geo";
 import { feature } from "topojson-client";
 import { describe, expect, test } from "vitest";
 import { ERA_VIEW_OFFSET, heldCentre } from "../src/server/era-view";
 import { pickView } from "../src/server/schedule";
-import { landShapes, landView, landViewOf, onLand } from "../src/server/start-view";
+import { LAND_CACHE, landOf, landShapes, landView, landViewOf, onLand } from "../src/server/start-view";
 import { seeded } from "./seeded";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/data", import.meta.url));
@@ -156,5 +159,38 @@ describe("landViewOf", () => {
   test("keeps the planned view, or draws one as before, for a map with no play file", async () => {
     expect(await landViewOf("m000000000000", "modern", seeded(9), FIXTURE, { lon: 5, lat: 6 })).toEqual({ lon: 5, lat: 6 });
     expect(await landViewOf("m000000000000", "modern", seeded(9), FIXTURE)).toEqual(pickView(seeded(9)));
+  });
+});
+
+describe("landOf, the cache of a map's land", () => {
+  test("two requests at once for a map not read yet share one read, and a later one reuses it", async () => {
+    const [a, b] = await Promise.all([landOf("m6d2b8e4a1c3f", "modern", FIXTURE), landOf("m6d2b8e4a1c3f", "modern", FIXTURE)]);
+    expect(a).not.toBeNull();
+    expect(b).toBe(a);
+    expect(await landOf("m6d2b8e4a1c3f", "modern", FIXTURE)).toBe(a);
+    expect(await landOf("m000000000000", "modern", FIXTURE)).toBeNull();
+  });
+
+  test("a read that fails is not kept, and only the LAND_CACHE maps read most lately are kept", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "globeyear-start-view-"));
+    try {
+      await mkdir(join(dir, "maps"), { recursive: true });
+      const id = (i: number) => `m${String(i).padStart(12, "0")}`;
+      await writeFile(join(dir, "maps", `${id(0)}.play.json`), "not json");
+      await expect(landOf(id(0), "modern", dir)).rejects.toThrow(/not valid JSON/);
+      for (let i = 0; i <= LAND_CACHE; i++) await writeFile(join(dir, "maps", `${id(i)}.play.json`), JSON.stringify(playOf([[i, 0, 10, 1]])));
+      const kept = [];
+      for (let i = 0; i < LAND_CACHE; i++) kept.push(await landOf(id(i), "modern", dir));
+      expect(kept[0]!.shapes).toHaveLength(1);
+      // a map asked for again is the latest; the one asked for least lately goes first: here map 3
+      for (const i of [0, 1, 2]) expect(await landOf(id(i), "modern", dir)).toBe(kept[i]);
+      await landOf(id(LAND_CACHE), "modern", dir);
+      for (const i of [0, 1, 2, 4]) expect(await landOf(id(i), "modern", dir)).toBe(kept[i]);
+      const again = await landOf(id(3), "modern", dir);
+      expect(again).not.toBe(kept[3]);
+      expect(again).toEqual(kept[3]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

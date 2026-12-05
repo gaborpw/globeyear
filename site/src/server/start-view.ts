@@ -72,9 +72,17 @@ export function onLand(shapes: LandShape[], p: Point): boolean {
  * the first view drawn, as every view was before.
  */
 export function landView(play: unknown, era: Era, rng: () => number, planned?: Point): Point {
-  const shapes = landShapes(play, era);
+  return viewOn(landOfPlay(play, era), rng, planned);
+}
+
+/** A map's land as the views are drawn on: its land shapes and, on an older era's map, its largest polity's middle. */
+export type Land = { shapes: LandShape[]; centre: Point | null };
+
+const landOfPlay = (play: unknown, era: Era): Land => ({ shapes: landShapes(play, era), centre: era === "modern" ? null : heldCentre(play) });
+
+/** landView on a map's land, read already. */
+function viewOn({ shapes, centre }: Land, rng: () => number, planned?: Point): Point {
   if (planned && onLand(shapes, planned)) return planned;
-  const centre = era === "modern" ? null : heldCentre(play);
   const draw = () => (centre ? viewNear(centre, rng) : pickView(rng));
   const first = draw();
   if (shapes.length === 0) return planned ?? first;
@@ -86,8 +94,42 @@ export function landView(play: unknown, era: Era, rng: () => number, planned?: P
   return planned ?? first;
 }
 
-/** landView for a map by its id, its play file read from the era's folder under `dir`. */
+/**
+ * How many maps' land is kept. A modern map's shapes take a few megabytes once read, and the older eras hold hundreds
+ * of maps, so not every map is kept, as eraCentre keeps every centre: the maps asked for most lately are, which covers
+ * a random set's five and a day's rounds. A map read again costs about 25 ms.
+ */
+export const LAND_CACHE = 12;
+
+/** The land being read or read, by folder, era and map, the one asked for least lately first. */
+const lands = new Map<string, Promise<Land | null>>();
+
+/**
+ * A map's land (landShapes and heldCentre of its play file), or null when it has no play file. Requests at once for a
+ * map not read yet share one read; a read that fails is dropped, so a later request tries again.
+ */
+export function landOf(mapId: string, era: Era, dir: string): Promise<Land | null> {
+  const key = `${dir}\u0000${era}\u0000${mapId}`;
+  const known = lands.get(key);
+  if (known) {
+    // the latest again
+    lands.delete(key);
+    lands.set(key, known);
+    return known;
+  }
+  const read = (async () => {
+    const bytes = await playFile(mapId, dir, era);
+    return bytes === null ? null : landOfPlay(parseJson(bytes.toString("utf8"), `the play file of ${mapId}`), era);
+  })();
+  lands.set(key, read);
+  read.catch(() => {
+    if (lands.get(key) === read) lands.delete(key);
+  });
+  while (lands.size > LAND_CACHE) lands.delete(lands.keys().next().value!);
+  return read;
+}
+
+/** landView for a map by its id, its play file read from the era's folder under `dir` (landOf). */
 export async function landViewOf(mapId: string, era: Era, rng: () => number, dir: string, planned?: Point): Promise<Point> {
-  const bytes = await playFile(mapId, dir, era);
-  return landView(bytes === null ? null : parseJson(bytes.toString("utf8"), `the play file of ${mapId}`), era, rng, planned);
+  return viewOn((await landOf(mapId, era, dir)) ?? { shapes: [], centre: null }, rng, planned);
 }
