@@ -4,9 +4,14 @@ import { dayScore } from "../src/game/score";
 import { DAY_MAPS as SERVER_DAY_MAPS } from "../src/server/day-schedule";
 
 describe("daySummary", () => {
-  test("the plan's day: five scores and their average, rounded", () => {
+  test("the plan's day: five scores, their total out of 500 and their average, rounded", () => {
     // 84 + 61 + 100 + 33 + 92 = 370, over 5 is 74
-    expect(daySummary([84, 61, 100, 33, 92])).toEqual({ scores: [84, 61, 100, 33, 92], average: 74 });
+    expect(daySummary([84, 61, 100, 33, 92])).toEqual({ scores: [84, 61, 100, 33, 92], total: 370, outOf: 500, average: 74 });
+  });
+
+  test("the total is the plain sum of the stored scores, never rounded", () => {
+    expect(daySummary([70, 70, 75, 75, 73]).total).toBe(363);
+    expect(daySummary([1, 2, 3, 4, 5]).total).toBe(15);
   });
 
   test("the average is rounded to a whole number, as the server's day score is", () => {
@@ -18,13 +23,13 @@ describe("daySummary", () => {
     }
   });
 
-  test("all 100s average 100, all 0s average 0", () => {
-    expect(daySummary([100, 100, 100, 100, 100]).average).toBe(100);
-    expect(daySummary([0, 0, 0, 0, 0]).average).toBe(0);
+  test("all 100s make 500 and average 100, all 0s make 0", () => {
+    expect(daySummary([100, 100, 100, 100, 100])).toMatchObject({ total: 500, outOf: 500, average: 100 });
+    expect(daySummary([0, 0, 0, 0, 0])).toMatchObject({ total: 0, outOf: 500, average: 0 });
   });
 
-  test("a one-map day's average is its one score", () => {
-    expect(daySummary([86])).toEqual({ scores: [86], average: 86 });
+  test("a one-map day's total and average are its one score, out of 100", () => {
+    expect(daySummary([86])).toEqual({ scores: [86], total: 86, outOf: 100, average: 86 });
   });
 
   test("no scores is refused, as dayScore refuses it", () => {

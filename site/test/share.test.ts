@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { daySummary } from "../src/game/day";
 import { dayShareText, forShareSheet, scoreBand, shareText, statsShareText } from "../src/game/share";
 import { shareDataFor } from "../src/lib/share";
 
@@ -161,7 +162,7 @@ describe("dayShareText", () => {
   const plan = [84, 61, 100, 33, 92];
 
   test("the plan's example, exactly", () => {
-    expect(dayShareText({ number: 12, scores: plan, average: 74 }, url)).toBe(
+    expect(dayShareText({ number: 12, ...daySummary(plan) }, url)).toBe(
       [
         "Globeyear Modern #12",
         "🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯",
@@ -169,7 +170,7 @@ describe("dayShareText", () => {
         "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 👑",
         "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 33",
         "🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 92 🏆",
-        "Average 74/100",
+        "Total 370/500 · Average 74/100",
         "https://globeyear.example",
       ].join("\n"),
     );
@@ -177,15 +178,16 @@ describe("dayShareText", () => {
 
   test("an older era names its era and years, and its own address", () => {
     const eraUrl = "https://globeyear.example/era/medieval";
-    const text = dayShareText({ number: 3, scores: [0, 10, 20, 30, 40], average: 20, era: "medieval", range: { min: 500, max: 1491 } }, eraUrl);
+    const text = dayShareText({ number: 3, ...daySummary([0, 10, 20, 30, 40]), era: "medieval", range: { min: 500, max: 1491 } }, eraUrl);
     expect(text.split("\n")[0]).toBe("Globeyear Medieval (500–1491) #3");
     expect(text.split("\n")[1]).toBe("⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0");
+    expect(text.split("\n").at(-2)).toBe("Total 100/500 · Average 20/100");
     expect(text.split("\n").at(-1)).toBe(eraUrl);
   });
 
   test("no year, span, clue or how far off, for any scores", () => {
     for (const scores of [plan, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
-      const text = dayShareText({ number: 40, scores, average: Math.round(scores.reduce((a, b) => a + b) / 5) }, url);
+      const text = dayShareText({ number: 40, ...daySummary(scores) }, url);
       const body = forShareSheet(text).text;
       expect(body).not.toMatch(/[0-9]{4}/);
       expect(body).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
@@ -194,7 +196,7 @@ describe("dayShareText", () => {
   });
 
   test("the share sheet gets the address as its url off an iPhone, and the whole text on one", () => {
-    const text = dayShareText({ number: 12, scores: plan, average: 74 }, url);
+    const text = dayShareText({ number: 12, ...daySummary(plan) }, url);
     const mac = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", platform: "MacIntel", maxTouchPoints: 0 };
     const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5 };
     expect(shareDataFor(text, mac)).toEqual({ text: text.split("\n").slice(0, -1).join("\n"), url });
