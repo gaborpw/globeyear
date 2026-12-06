@@ -276,6 +276,16 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       "A1:DNK:DK-83~north-schleswig": [3700, 4150], // Prussian and German 1864 to 1920, south of the Konge-Aa line
       "A1:ROU:RO-SV~bukovina": [5600, 6200], // Austrian until 1918
       "A1:SRB:RS-16~sanjak": [2800, 3150], // Ottoman until 1912, beyond the old Serbian frontier
+      // 5d: Khiva and Bukhara, Russian protectorates 1873 to 1920 (the 1914 Atlas of Asiatic Russia), and the Pamirs.
+      "A1:UZB:UZ-QR~khiva": [8500, 10000], // Khiva's left bank of the delta
+      "A1:TKM:TM-D~khiva": [35500, 40500], // Khiva's oases; the desert to the south-west was Transcaspian
+      "A1:TKM:TM-L~khiva": [8800, 10400], // Khiva's tip down to Darganata
+      "A1:TKM:TM-L~bukhara": [22500, 26000], // Bukhara's Chardzhou and Kerki
+      "A1:UZB:UZ-NW~bukhara": [16000, 18500], // Bukhara's Kermine and Nurata
+      "A1:UZB:UZ-SA~bukhara": [5200, 6200], // Bukhara's Ziadin and the Nuratau
+      "A1:TJK:TJ-GB~west-pamir": [19500, 23500], // Darvaz, Rushan, Shughnan; the eastern Pamirs were Russian
+      // 5e: the Sudetenland (German from October 1938), with Hlucin and the Teschen area.
+      "A0:CZE~sudetenland": [28800, 31200],
     };
     for (const [id, [lo, hi]] of Object.entries(expected)) {
       expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
@@ -346,6 +356,36 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       ["Priboj", [19.525, 43.583], "A1:SRB:RS-16~sanjak"], // an Austro-Hungarian garrison in the Sanjak from 1879
       ["Prijepolje", [19.649, 43.390], "A1:SRB:RS-16~sanjak"], // the same
       ["Uzice", [19.849, 43.859], "A1:SRB:RS-16"],
+      ["Khiva", [60.356, 41.391], "A1:UZB:UZ-XO"], // Khorezm province is all Khivan, so it is not cut
+      ["Kungrad", [58.9, 43.07], "A1:UZB:UZ-QR~khiva"], // left bank, Khivan
+      ["Khojeyli", [59.452, 42.405], "A1:UZB:UZ-QR~khiva"],
+      ["Nukus", [59.615, 42.47], "A1:UZB:UZ-QR"], // right bank, Russian from 1873
+      ["Chimbay", [59.771, 42.931], "A1:UZB:UZ-QR"],
+      ["Dashoguz", [59.965, 41.84], "A1:TKM:TM-D~khiva"],
+      ["Kunya-Urgench", [59.167, 42.317], "A1:TKM:TM-D~khiva"],
+      ["Turkmenabat", [63.58, 39.11], "A1:TKM:TM-L~bukhara"], // Chardzhou, on Bukhara's left-bank strip
+      ["Kerki", [65.2, 37.825], "A1:TKM:TM-L~bukhara"],
+      ["Navoiy", [65.355, 40.11], "A1:UZB:UZ-NW~bukhara"], // by Kermine
+      ["Nurata", [65.69, 40.56], "A1:UZB:UZ-NW~bukhara"],
+      ["Zarafshon", [64.202, 41.582], "A1:UZB:UZ-NW"], // the Kyzylkum, Syr-Darya oblast
+      ["Samarkand", [66.945, 39.67], "A1:UZB:UZ-SA"], // Russian from 1868
+      ["Bukhara", [64.43, 39.78], "A1:UZB:UZ-BU"], // the province is Bukharan but for about 2,500 km2, so it is not cut
+      ["Khorugh", [71.548, 37.488], "A1:TJK:TJ-GB~west-pamir"], // Shughnan
+      ["Murghab", [73.97, 38.17], "A1:TJK:TJ-GB"], // the Russian Pamir post
+      ["Liberec", [15.057, 50.767], "A0:CZE~sudetenland"],
+      ["Karlovy Vary", [12.871, 50.231], "A0:CZE~sudetenland"],
+      ["Usti nad Labem", [14.035, 50.661], "A0:CZE~sudetenland"],
+      ["Opava", [17.904, 49.938], "A0:CZE~sudetenland"],
+      ["Znojmo", [16.049, 48.856], "A0:CZE~sudetenland"],
+      ["Sumperk", [16.971, 49.965], "A0:CZE~sudetenland"],
+      ["Karvina", [18.540, 49.856], "A0:CZE~sudetenland"], // the Teschen area: Polish 1938-39, German after
+      ["Prague", [14.423, 50.087], "A0:CZE"],
+      ["Plzen", [13.378, 49.747], "A0:CZE"], // left to the Czechs by the Munich line
+      ["Brno", [16.608, 49.195], "A0:CZE"],
+      ["Olomouc", [17.251, 49.594], "A0:CZE"],
+      ["Jihlava", [15.591, 49.396], "A0:CZE"],
+      ["Ceske Budejovice", [14.474, 48.975], "A0:CZE"],
+      ["Frydek-Mistek", [18.355, 49.684], "A0:CZE"],
     ];
     // Even-odd ray casting on the plane, which does not depend on the rings' winding (d3's geoContains does).
     const inside = (g: Geometry, [x, y]: [number, number]): boolean => {

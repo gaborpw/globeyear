@@ -15,12 +15,13 @@ import "server-only";
  */
 export const NO_STORE = "private, no-store";
 
-export type ErrorCode = "bad_request" | "bad_date" | "signed_out" | "not_found" | "puzzle_retired" | "too_many" | "internal";
+export type ErrorCode = "bad_request" | "bad_date" | "wrong_code" | "signed_out" | "not_found" | "puzzle_retired" | "too_many" | "internal";
 
 /** The HTTP status of each code. */
 export const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
   bad_date: 400,
+  wrong_code: 400,
   signed_out: 401,
   not_found: 404,
   puzzle_retired: 410,
@@ -32,6 +33,7 @@ export const STATUS: Record<ErrorCode, number> = {
 export const MESSAGES: Record<ErrorCode, string> = {
   bad_request: "That request could not be understood.",
   bad_date: "That date has no puzzle here. Check the date on your device and try again.",
+  wrong_code: "That code is wrong or has expired. Ask for a new one if it keeps failing.",
   signed_out: "You are signed out. Sign in again to keep playing with your account.",
   not_found: "There is no such puzzle.",
   puzzle_retired: "This puzzle was retired.",
@@ -88,6 +90,15 @@ function describe(e: unknown): Record<string, string> {
  * (up to four), never a message.
  */
 export function internal(err: unknown, where: string): Response {
+  const requestId = report(err, where);
+  return answer("internal", STATUS.internal, MESSAGES.internal, requestId);
+}
+
+/**
+ * Logs a failure as internal does, without answering it, and returns the log line's request id: for a failure the
+ * request must not show, such as an email that could not be sent (src/server/auth-api.ts, codePost).
+ */
+export function report(err: unknown, where: string): string {
   const requestId = crypto.randomUUID();
   const chain: Record<string, string>[] = [];
   let current: unknown = err;
@@ -96,7 +107,7 @@ export function internal(err: unknown, where: string): Response {
     current = typeof current === "object" ? (current as { cause?: unknown }).cause : undefined;
   }
   log("error", { requestId, code: "internal", status: 500, where, errors: chain });
-  return answer("internal", STATUS.internal, MESSAGES.internal, requestId);
+  return requestId;
 }
 
 /** The answer to anything a handler throws: an ApiError's own code, and internal for anything else. */

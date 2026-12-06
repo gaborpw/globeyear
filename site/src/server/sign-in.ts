@@ -7,7 +7,7 @@
 // the request's body or any parameter, and only when P has no account (as in getOrCreatePlayer). So a second account
 // can never move or delete anyone else's games: a forged cookie names nobody, and another account's player is refused.
 //
-// - A new account gets a new player Q. P's results and random puzzles move to Q, and P is deleted, all in the one
+// - A new account gets a new player Q. P's results, random puzzles and random sets move to Q, and P is deleted, all in the one
 //   transaction that makes the account: signing up loses no game, and any old copy of P's cookie now names nobody.
 // - An existing account wins (Peter, section 13, Q3): P is deleted with its results, and the browser plays as the
 //   account's player. Others' results on P's random puzzles stay, with the puzzle's owner emptied (migration 0003).
@@ -25,7 +25,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { cookies as requestCookies } from "next/headers";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
-import { account, player, puzzle, result } from "./db/schema";
+import { account, player, puzzle, randomSet, result } from "./db/schema";
 import { checkSecret, playerSecret } from "./env";
 import { LEGACY_PLAYER_COOKIE, PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, readPlayer } from "./player";
 import type { CookieJar } from "./player";
@@ -108,6 +108,7 @@ export async function completeSignIn(email: string, deps: SignInDeps = {}): Prom
           const moved = await tx.update(result).set({ playerId: made.playerId }).where(eq(result.playerId, device)).returning({ id: result.id });
           joined = moved.length;
           await tx.update(puzzle).set({ playerId: made.playerId }).where(eq(puzzle.playerId, device));
+          await tx.update(randomSet).set({ playerId: made.playerId }).where(eq(randomSet.playerId, device));
         }
       } else {
         // Lost the race: the other sign-up's account stands, and this one's player is not needed.
