@@ -51,7 +51,7 @@ export function cluesFor(
 
   const candidates: Candidate[] = [];
   for (const polity of principal.keys()) {
-    const run = nameRun(polity, endDay, periods, principal);
+    const run = nameRun(polity, endDay, periods, principal, era.firstYear);
     if (!run || run.start > startDay) continue;
     if (run.fromFloor && run.end === null) continue;
     const visible = held.get(polity) ?? 0;

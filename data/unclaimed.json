@@ -61,6 +61,24 @@
       "start": "1880-01-01",
       "end": "1882-12-31",
       "why": "Roshan and Shignan had their own native rulers until the Afghan conquest of 1882 or 1883 (Britannica, 11th ed., vol. 24, p. 857, https://archive.org/details/encyclopaediabri24chisrich/page/n901; Curzon, Russia in Central Asia in 1889, p. 427); no page dates them as a state of 3,000 km2."
+    },
+    {
+      "atoms": ["A1:RUS:RU-ARK~franz-josef-land"],
+      "start": "1880-01-01",
+      "end": "1929-07-28",
+      "why": "No state held Franz Josef Land, which a Soviet decree of 15 April 1926 claimed only on paper, until Professor Schmidt raised the Soviet flag at Tikhaya Bay, Hooker Island, on 29 July 1929 and a year-round station was set up there (Gjertz and Morkved, Norwegian Arctic Expansionism, Arctic 51(4), 1998, pp. 331-332, https://journalhosting.ucalgary.ca/index.php/arctic/article/view/64131)."
+    },
+    {
+      "atoms": ["A1:RUS:RU-CHU~wrangel-island"],
+      "start": "1880-01-01",
+      "end": "1925-12-31",
+      "why": "No state held Wrangel Island: Stefansson's private party, which landed in September 1921 and raised the British flag, had no government backing (FRUS 1923, vol. I, p. 281, https://history.state.gov/historicaldocuments/frus1923v01/d168), and the Soviet Red October raised the Russian flag on 20 August 1924 but carried off the colony and left (Stefansson, The Adventure of Wrangel Island, 1925, pp. 274-275, https://archive.org/details/adventureofwrang00stef/page/n306); permanent Soviet occupation came with the colony of 1926 (New International Year Book 1926, p. 788, https://archive.org/details/newinternational0000herb/page/n858)."
+    },
+    {
+      "atoms": ["A1:RUS:RU-KYA~severnaya-zemlya"],
+      "start": "1880-01-01",
+      "end": "1929-12-31",
+      "why": "Severnaya Zemlya, discovered by the Russian hydrographic expedition of 1912 to 1915 (New International Year Book 1929, p. 614, https://archive.org/details/newinternational027441mbp/page/n659), had no one living on it and no state holding it until the Schmidt expedition left a party of four to winter there in 1930 (New International Year Book 1930, Polar Research, https://archive.org/details/in.ernet.dli.2015.75769/page/n688)."
     }
   ]
 }
