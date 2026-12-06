@@ -1,7 +1,7 @@
 // DAILY_EPOCH, the date of daily puzzle number 1, and FIVE_MAP_FROM, the date the five-map daily starts (src/server/env.ts),
 // and the start-up check that reads them with the cookie secret (src/instrumentation.ts). The secret's own tests are in
 // test/player.test.ts.
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { dailyEpoch, fiveMapDay, fiveMapFrom, resendApiKey, signInOn } from "../src/server/env";
 import { register } from "../src/instrumentation";
 
@@ -109,6 +109,12 @@ describe("resendApiKey", () => {
 });
 
 describe("the start-up check", () => {
+  // With a database the server also starts its hourly sweep (src/server/sweeper.ts); these tests check the settings
+  // only, and must never sweep whatever database DATABASE_URL names here.
+  beforeEach(() => {
+    vi.stubEnv("DATABASE_URL", "");
+  });
+
   test("passes with a good secret and a good epoch", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
