@@ -130,7 +130,7 @@ describe("the deletion code", () => {
     });
   });
 
-  test("counts against the address's code limit: past it, too_many and no email", async () => {
+  test("is counted under the account: past 3 in 15 minutes, too_many and no email", async () => {
     await withDb(async (db) => {
       const box = mailbox();
       const a = await newAccount(db, "a@example.com");
@@ -139,6 +139,44 @@ describe("the deletion code", () => {
       const answer = await askDeleteCode(deps);
       expect(answer.status).toBe(429);
       expect(box.sent).toHaveLength(SIGN_IN_LIMITS.addressShort.max);
+    });
+  });
+});
+
+describe("nobody else can block a deletion", () => {
+  test("sign-in codes asked for the address, up to its limit, neither stop a deletion code nor end one on its way", async () => {
+    await withDb(async (db) => {
+      const box = mailbox();
+      const a = await newAccount(db, "a@example.com");
+      const { deps } = browser(db, box, { [SESSION_COOKIE]: a.token });
+      expect((await askDeleteCode(deps)).status).toBe(200);
+      const deleteCode = box.codeFor("a@example.com");
+
+      // someone else, signed out, asks for every sign-in code the address may have today, from many client addresses
+      for (let i = 0; i < SIGN_IN_LIMITS.addressDay.max + 2; i++) {
+        const stranger = browser(db, box);
+        const answer = await codePost(post("/api/auth/code", { email: "a@example.com" }, SITE, `198.51.100.${i + 1}`), stranger.deps);
+        expect(answer.status).toBe(200);
+      }
+
+      // the deletion code sent before is still good: the sign-in codes did not end it
+      expect((await remove(deps, deleteCode)).status).toBe(200);
+      expect(await accountExists(db, a.accountId)).toBe(false);
+    });
+  });
+
+  test("an address flooded with sign-in code requests can still be sent a deletion code", async () => {
+    await withDb(async (db) => {
+      const box = mailbox();
+      const b = await newAccount(db, "b@example.com");
+      for (let i = 0; i < SIGN_IN_LIMITS.addressDay.max + 2; i++) {
+        await codePost(post("/api/auth/code", { email: "b@example.com" }, SITE, `198.51.100.${i + 1}`), browser(db, box).deps);
+      }
+      const before = box.sent.length;
+      const answer = await askDeleteCode(browser(db, box, { [SESSION_COOKIE]: b.token }).deps);
+      expect(answer.status).toBe(200);
+      expect(box.sent).toHaveLength(before + 1);
+      expect(box.sent.at(-1)!.subject).toMatch(/delete/i);
     });
   });
 });
@@ -171,6 +209,9 @@ describe("deleting an account", () => {
       expect(await db.select().from(loginCode).where(eq(loginCode.email, "a@example.com"))).toEqual([]);
       for (const kind of ["address-short", "address-day"]) {
         expect(await db.select().from(authLimit).where(eq(authLimit.key, limitKey(kind, "a@example.com", SECRET)))).toEqual([]);
+      }
+      for (const kind of ["delete-short", "delete-day"]) {
+        expect(await db.select().from(authLimit).where(eq(authLimit.key, limitKey(kind, a.accountId, SECRET)))).toEqual([]);
       }
       // the random puzzle stays, with no owner, and so does b's result on it; b is untouched
       const [kept] = await db.select({ playerId: puzzle.playerId }).from(puzzle).where(eq(puzzle.id, mine.puzzleId));
