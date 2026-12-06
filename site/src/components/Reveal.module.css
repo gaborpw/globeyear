@@ -69,6 +69,116 @@
   font: 17px/1.4 Georgia, "Iowan Old Style", "Times New Roman", serif;
 }
 
+/* The line under the span (SlideLine.tsx): the era's years from end to end, the span a band in the accent, the guess a
+   tick in the ink, and the accent dot that slides from it along an ink stroke until it touches the band. The years off
+   ride over the stroke's middle, held inside the line's ends; the era's first and last years sit under the ends. About
+   46 px tall, so the reveal keeps its buttons in view. Colours are the page's own (--ink follows the palette picked). */
+.slide {
+  position: relative;
+  margin: 6px 0 0;
+}
+
+.slideFigure {
+  position: relative;
+  display: block;
+  padding-top: 15px;
+}
+
+.slideCount {
+  position: absolute;
+  top: 0;
+  /* a fixed width, so the label can be held inside the line: "1499 years" fits. --at is the stroke's middle as a share
+     of the track, which is inset 6 px from each end. */
+  width: 7em;
+  left: clamp(0px, calc(6px + (100% - 12px) * var(--at, 0.5) - 3.5em), calc(100% - 7em));
+  color: var(--ink);
+  font: 600 12px/14px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.slideTrack {
+  position: relative;
+  display: block;
+  height: 16px;
+  /* the dot's half width at each end, so a dot at an era's end stays inside the card */
+  margin: 0 6px;
+}
+
+/* the era's years */
+.slideTrack::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--soft);
+  opacity: 0.4;
+}
+
+/* the span: SlideLine.tsx sets it 3 px wider than its years each side (BAND_PAD_PX), so a one-year span shows */
+.slideBand {
+  position: absolute;
+  top: 1px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.45;
+}
+
+.slideGap {
+  position: absolute;
+  top: 7px;
+  height: 2px;
+  background: var(--ink);
+}
+
+.slideGuess {
+  position: absolute;
+  top: 2px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+/* 12 px wide: SlideLine.tsx's DOT_R_PX is half of it */
+.slideDot {
+  position: absolute;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+/* spot on: a ring on the band, the band showing through it */
+.slideDotOn {
+  position: absolute;
+  top: 1px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 2.5px solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.slideEnds {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1px;
+  color: var(--soft);
+  font: 11px/14px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
 .clues {
   list-style: none;
   margin: 6px 0 0;

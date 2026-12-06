@@ -10,6 +10,9 @@
 // On a five-map day (docs/five-map-daily.md, section 5) each map's reveal is this one with a single main button
 // (`step`): "Next map (2 of 5)" after maps 1 to 4, "See your day" after the fifth. No Share and no countdown, streak
 // or spread there: those come once, on the day card (DayCard.tsx).
+//
+// Under the span, on every map's reveal, a line across the era's years shows how far off the guess was: the span a
+// band, a dot sliding from the guess to it (SlideLine.tsx, Peter's "Animated slide", 5 December 2026).
 import { useEffect, useRef, useState } from "react";
 import { dailyPath, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
@@ -18,6 +21,7 @@ import { spanText, yearText } from "../game/years";
 import type { RoundResult } from "../lib/api";
 import { RevealDaily } from "./RevealDaily";
 import { ShareButton } from "./ShareButton";
+import { SlideLine } from "./SlideLine";
 import styles from "./Reveal.module.css";
 
 type Props = {
@@ -74,6 +78,7 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
         <p className={styles.span}>
           It was {spanText(result.span.startYear, result.span.endYear, bc)}. You guessed {yearText(result.guess, bc)}.
         </p>
+        <SlideLine key={puzzleId} guess={result.guess} span={result.span} distance={result.distance} range={range} bc={bc} />
         {result.clues.length > 0 ? (
           <ul className={styles.clues}>
             {result.clues.map((clue) => (
