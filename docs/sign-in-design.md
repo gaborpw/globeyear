@@ -394,6 +394,24 @@ per address. Sign-out answers the same whether or not there was a session; sign 
 the guess (`signed_out`), and one that comes while it is stored waits for it. To pass that transaction on, `Db` in
 `site/src/server/db/client.ts` is now the base type a client and a transaction share.
 
+**As built, step 3b (the emailed code; migration 0007).** `POST /api/auth/code` and `POST /api/auth/verify`
+(`site/src/server/auth-api.ts`, with `site/src/server/login-code.ts`). Table `login_code` keeps one code per address
+(a new one replaces the old) as an HMAC of the address and the code; one `UPDATE` counts the try, checks it and spends
+it, so 5 tries is 5 even when they race, and a right code sent twice at once signs in once. Table `auth_limit` keeps
+section 5's counters in Postgres under HMAC keys (no address stored), counted in one upsert each. Past an address's or
+the site's limit, or when Resend fails, the answer is the same `{ sent: true }` and no email goes; only a client
+address's limits answer `too_many`. The 500th code of a UTC day emails one alert to `privacy@globeyear.com`. The server
+sweeps codes over 24 hours old, ended limit windows and ended sessions when it starts and every hour. The
+code is in the email's text, not its subject.
+
+After the feature's security review (6 December 2026): `login_code` keeps one code per address *and purpose*
+(sign-in or deletion), so asking for a sign-in code never ends a deletion code on its way; a code's purpose is also in
+its HMAC. One client network may ask for 20 codes a day (an IPv6 client counted by its /48), so a few addresses cannot
+use up the site's 500 a day. The sweep runs on the server's clock (`site/src/server/sweeper.ts`), not in the code
+request, so codes and counters go on time on a quiet day or with sign-in off, and a failed clean-up never stops a
+code request (CodeRabbit on PR 58). Addresses that reach one mailbox (`a+1@`, dotted
+Gmail) are counted apart; the per-network and site caps bound them.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.

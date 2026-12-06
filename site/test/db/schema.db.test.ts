@@ -67,7 +67,7 @@ const CHECK = "23514";
 const FOREIGN_KEY = "23503";
 
 describe("tables", () => {
-  test("have the planned columns, types and nullability: only the six optional puzzle columns and a result's spread key may be null", async () => {
+  test("have the planned columns, types and nullability: only the six optional puzzle columns, a result's spread key and a code's use may be null", async () => {
     const columns = await withDb(async (db) => {
       const rows = await db.execute<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(
         sql`select table_name, column_name, data_type, is_nullable from information_schema.columns
@@ -80,6 +80,10 @@ describe("tables", () => {
       "account.player_id uuid",
       "account.email text",
       "account.created_at timestamp with time zone",
+      "auth_limit.key text",
+      "auth_limit.window_start timestamp with time zone",
+      "auth_limit.expires_at timestamp with time zone",
+      "auth_limit.count integer",
       "daily.number integer",
       "daily.map_id text",
       "daily.year integer",
@@ -98,6 +102,13 @@ describe("tables", () => {
       "era_daily.year integer",
       "era_daily.view_lon real",
       "era_daily.view_lat real",
+      "login_code.email text",
+      "login_code.purpose text",
+      "login_code.code_hash text",
+      "login_code.created_at timestamp with time zone",
+      "login_code.expires_at timestamp with time zone",
+      "login_code.attempts integer",
+      "login_code.used_at timestamp with time zone null",
       "player.id uuid",
       "player.created_at timestamp with time zone",
       "puzzle.id uuid",
@@ -154,7 +165,7 @@ describe("tables", () => {
   test("are made in the test's own database, and the database in DATABASE_URL is left as it was", async () => {
     const main = postgres(testTarget().url, { max: 1, onnotice: () => {} });
     const ours = () => main`select table_schema, table_name from information_schema.tables
-      where table_name in ('account', 'player', 'daily', 'puzzle', 'result', 'session', '__drizzle_migrations') order by 1, 2`;
+      where table_name in ('account', 'auth_limit', 'login_code', 'player', 'daily', 'puzzle', 'result', 'session', '__drizzle_migrations') order by 1, 2`;
     try {
       const before = await ours();
       // CI starts from an empty database, so there `public` must hold none of the tables, before or after.
@@ -165,7 +176,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["account", "daily", "day_round", "era_daily", "player", "puzzle", "random_set", "result", "session"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["account", "auth_limit", "daily", "day_round", "era_daily", "login_code", "player", "puzzle", "random_set", "result", "session"]);
         await newPlayer(db);
         return name;
       });

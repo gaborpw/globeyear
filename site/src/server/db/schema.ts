@@ -306,3 +306,63 @@ export const session = pgTable(
     index("session_expires_at_idx").on(t.expiresAt),
   ],
 );
+
+/**
+ * An emailed sign-in code (docs/sign-in-design.md, section 3.1): at most one per address, the newest, so a new code
+ * ends the old one. `code_hash` is an HMAC of the address and the code under the server's secret, never the code, and
+ * binds the code to the address it was sent to. It is good for 10 minutes and 5 tries, both counted and spent in the
+ * one UPDATE that checks it (src/server/login-code.ts). Removed 24 hours after it was made.
+ */
+export const loginCode = pgTable(
+  "login_code",
+  {
+    email: text("email").notNull(),
+    // what the code is for (CodePurpose in src/server/login-code.ts): one code per address and purpose, so asking for
+    // a sign-in code never ends a deletion code on its way, or the other way round
+    purpose: text("purpose", { enum: ["sign-in", "delete"] }).notNull(),
+    codeHash: text("code_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ name: "login_code_pkey", columns: [t.email, t.purpose] }),
+    check("login_code_purpose_check", sql`${t.purpose} in ('sign-in', 'delete')`),
+    // as the account's email: lower-cased, one @, no white space, 254 at most
+    check(
+      "login_code_email_check",
+      sql`${t.email} = lower(${t.email}) and length(${t.email}) <= 254 and ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+$'`,
+    ),
+    // an HMAC-SHA256 in base64url, so a code can never be stored in its place
+    check("login_code_hash_check", sql`${t.codeHash} ~ '^[A-Za-z0-9_-]{43}$'`),
+    check("login_code_attempts_check", sql`${t.attempts} between 0 and 5`),
+    check("login_code_expires_check", sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '10 minutes'`),
+    // Finds the codes to remove, for the clean-up.
+    index("login_code_created_at_idx").on(t.createdAt),
+  ],
+);
+
+/**
+ * The sign-in rate limits' counters (docs/sign-in-design.md, section 5), kept in Postgres so a restart or two requests
+ * at once cannot get past them: one row per limit and window. `key` is an HMAC of the limit and what it counts (an
+ * address, a client's network, the whole site) under the server's secret, never the address itself. Removed once its
+ * window has ended.
+ */
+export const authLimit = pgTable(
+  "auth_limit",
+  {
+    key: text("key").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.key, t.windowStart] }),
+    check("auth_limit_key_check", sql`${t.key} ~ '^[A-Za-z0-9_-]{43}$'`),
+    check("auth_limit_count_check", sql`${t.count} >= 1`),
+    check("auth_limit_window_check", sql`${t.expiresAt} > ${t.windowStart}`),
+    // Finds the counters whose window has ended, for the clean-up.
+    index("auth_limit_expires_at_idx").on(t.expiresAt),
+  ],
+);

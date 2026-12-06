@@ -6,7 +6,8 @@
 // It checks the settings in src/server/env.ts: PLAYER_COOKIE_SECRET is set and at least 32 characters long,
 // DAILY_EPOCH is set to a real date as YYYY-MM-DD, and FIVE_MAP_FROM, when set, is `off` or a real date no earlier than it.
 // Then sign-in's settings: RESEND_API_KEY, when set, is shaped like a Resend key, and SIGN_IN is `on` only with one.
-// Once all pass it logs one line naming whether sign-in is on and whether the key is set, never the key.
+// Once all pass it logs one line naming whether sign-in is on and whether the key is set, never the key, and starts the
+// hourly clean-up of sign-in's codes, limits and ended sessions (src/server/sweeper.ts).
 //
 // `next build` does not call register(): Next.js returns early when NEXT_PHASE is phase-production-build (in
 // registerInstrumentation, next/dist/server/lib/router-utils/instrumentation-globals.external.js), so the build needs
@@ -23,5 +24,10 @@ export async function register(): Promise<void> {
     // key can be confirmed without anyone reading it.
     const state = { level: "info", event: "start", signIn: signInOn() ? "on" : "off", resendApiKey: resendApiKey() === null ? "unset" : "set" };
     console.info(JSON.stringify(state));
+    // Sign-in's short-lived rows are cleared on a clock too (src/server/sweeper.ts), whenever there is a database.
+    if (process.env.DATABASE_URL) {
+      const { startSweeping } = await import("./server/sweeper");
+      startSweeping();
+    }
   }
 }
