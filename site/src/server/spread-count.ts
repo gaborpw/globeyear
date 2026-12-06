@@ -7,8 +7,9 @@
 //   request. A cookieless guess is still stored and scored for its player as before; it is only left out of the count.
 //   Such a browser could never ask for the spread itself, since its next request is another new player.
 // - it is one of the first SPREAD_PER_ADDRESS counted results from its client address (clientIp in http.ts, the rate
-//   limiter's key: an IPv4 address, or an IPv6 /64) on that daily. On a five-map day the cap is per day: counted at
-//   round 1, and rounds 2 to 5 carry round 1's key (guess in rounds.ts).
+//   limiter's key: an IPv4 address, or an IPv6 /64) on that daily. On a five-map day the cap is per day, over players:
+//   counted at each player's first round of the day (whichever of the day's rounds their own order starts with), and
+//   their other rounds carry that round's key (guess in rounds.ts).
 //
 // The address itself is never stored. A counted result keeps spreadKey(): an HMAC-SHA256, under the cookie secret, of
 // the daily's subject (spreadSubject in rounds.ts: a one-map daily's puzzle id, a five-map day's era and day) and the

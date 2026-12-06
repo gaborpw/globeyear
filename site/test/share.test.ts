@@ -176,6 +176,27 @@ describe("dayShareText", () => {
     );
   });
 
+  // Each player plays the day's five maps in an order of their own ("Order per player"): the rows go in the day's
+  // common order, so row 3 is the same map in every friend's text; the total and the average do not change.
+  test("rows in the day's common order, from the player's own: the same text for two orders of the same day", () => {
+    // the day's maps in common order scored 84, 61, 100, 33, 92; one player met them in the order 3, 1, 5, 2, 4 of the
+    // day, another in the order 2, 5, 4, 1, 3
+    const one = { scores: [100, 84, 92, 61, 33], common: [2, 4, 1, 5, 3] };
+    const two = { scores: [61, 92, 33, 84, 100], common: [4, 1, 5, 3, 2] };
+    const expected = dayShareText({ number: 12, ...daySummary(plan) }, url);
+    expect(dayShareText({ number: 12, ...daySummary(one.scores), common: one.common }, url)).toBe(expected);
+    expect(dayShareText({ number: 12, ...daySummary(two.scores), common: two.common }, url)).toBe(expected);
+    // played in the common order, the order is the identity
+    expect(dayShareText({ number: 12, ...daySummary(plan), common: [1, 2, 3, 4, 5] }, url)).toBe(expected);
+  });
+
+  test("without an order of the maps, the rows stay in the player's order", () => {
+    const own = dayShareText({ number: 12, ...daySummary(plan) }, url);
+    for (const common of [null, undefined, [1, 2, 3], [1, 1, 2, 3, 4], [0, 1, 2, 3, 4], [2, 3, 4, 5, 6]]) {
+      expect(dayShareText({ number: 12, ...daySummary(plan), common }, url), JSON.stringify(common)).toBe(own);
+    }
+  });
+
   test("an older era names its era and years, and its own address", () => {
     const eraUrl = "https://globeyear.example/era/medieval";
     const text = dayShareText({ number: 3, ...daySummary([0, 10, 20, 30, 40]), era: "medieval", range: { min: 500, max: 1491 } }, eraUrl);

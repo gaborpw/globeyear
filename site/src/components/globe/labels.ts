@@ -5,6 +5,8 @@
 // After Peter's report of 4 December 2026 (names vanishing on zooming in, and changing size and moving a lot between
 // zooms) names are calmer: they grow with the square root of the zoom, in a few set sizes, keep their place, turn and
 // size until a change is clearly worth it, and a name already shown keeps its room against a slightly bigger neighbour.
+// After his report of 5 December 2026 (small countries' names too small to read beside a big China) the smallest type
+// is bigger, 8 px, and 9 px on a desktop's big globe (floorOf); a small name with no room at that size gives way.
 //
 // labelsFor works out everything costly once per map: each name's texts and their widths, and up to three places
 // inside its land with how much room each has. drawLabels runs every frame and only projects, multiplies and compares:
@@ -20,7 +22,10 @@ import type { View } from "./view";
 /** How names are set on the globe, in screen pixels unless it says otherwise. The prototype's LABEL, value for value. */
 export const LABEL = {
   family: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
-  floor: [7, 7.5], // the smallest type, capitals and italic (italic needs a little more to read); every country may have it
+  floor: [8, 8.5], // the smallest type, capitals and italic (italic needs a little more to read); every country may have it.
+  // It was 7 and 7.5 until Peter's report of 5 December 2026: small countries' names (Nepal, Bhutan, Laos) were hard
+  // to read beside a 22 px China, most of all on a desktop's big globe, where most names sat at the floor
+  large: [9, 9.5], // the smallest type on a globe bigger than REFERENCE_RADIUS at 1x (a desktop's), with room for it: floorOf
   max: 22, // the biggest type, for the biggest countries
   perArea: 0.25, // type size as a share of the country's size on screen (the square root of its area): big countries get big names
   overflow: 4, // a name that can't fit inside its land may run past the coast or a border, in the smallest type, up to
@@ -39,7 +44,7 @@ export const LABEL = {
   long: 2.5, // and is turned only where the land is at least 2.5 times longer than wide: Chile, not the Congo
   turns: [22.5, 45, 67.5, 90, 112.5, 135, 157.5], // directions tried for a turned name, degrees anticlockwise from east
   // Calmer names on zooming (Peter, 4 December 2026):
-  sizes: [7, 7.5, 8, 9, 10.5, 12, 14, 16, 19, 22], // the only sizes a name is set at, each about 15% above the last
+  sizes: [8, 8.5, 9, 9.5, 10.5, 12, 14, 16, 19, 22], // the only sizes a name is set at, each 5% to 20% above the last
   grow: 0.5, // what a name's area asks for grows with the zoom to this power: twice as big at 4x, not four times
   hold: 1.08, // a name moves up to the next size only once it could be 8% bigger than that size, so it can't flicker
   stay: 1.25, // a name keeps its place and its turn unless another lets it be 25% bigger
@@ -74,6 +79,16 @@ export const SHRINK_FLOOR = 9;
 export function scaledFont(font: number, r: number, reference: number = REFERENCE_RADIUS): number {
   if (font <= SHRINK_FLOOR || r >= reference) return font;
   return Math.max(SHRINK_FLOOR, (font * r) / reference);
+}
+
+/**
+ * The smallest type a name is set at on a globe whose radius at 1x is `disc`: LABEL.floor, or LABEL.large on a globe
+ * bigger than `reference` (a desktop's), where there is room for it (Peter, 5 December 2026). Capitals, or italic for a
+ * dependency's name. With `reference` null, the prototype's sizes at any radius, it is always LABEL.floor.
+ */
+export function floorOf(dependent: boolean, disc: number, reference: number | null = REFERENCE_RADIUS): number {
+  const [caps, italic] = reference !== null && disc > reference ? LABEL.large : LABEL.floor;
+  return dependent ? italic : caps;
 }
 
 /**
@@ -557,7 +572,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
   for (const { l } of order) {
     const was = l.shown ? l.step : 0, wasTurned = l.turned;
     l.shown = false;
-    const floor = l.dependent ? LABEL.floor[1] : LABEL.floor[0];
+    const floor = floorOf(l.dependent, disc, reference);
     if (LABEL.overflow * l.biggest * r < floor) continue;   // too small on screen for any name at this zoom
     const want = Math.min(LABEL.max, Math.max(floor, LABEL.perArea * l.size * grown));   // what its area asks for, never under the floor
     // one way of setting the name at place i, at its own size or the one given: where it lands on screen, its turn,

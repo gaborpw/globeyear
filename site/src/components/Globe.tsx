@@ -1,6 +1,8 @@
 "use client";
 // The globe: a map drawn on a canvas, turned by dragging, zoomed by the wheel, a pinch, its + and − buttons or the
-// + and − keys, and a tap names a country.
+// + and − keys, and a tap names a country. The name stays only while that country is under the spot tapped (pick.ts,
+// keep): turning or zooming the globe until another country or the sea is there takes it away, and so does a mouse
+// moved off the country (Peter, 5 December 2026).
 // It fills the box its page gives it, however big (Peter, 2 December 2026): the page decides the globe's size.
 // The prototype's globe (~/Globeyear/prototype/index.html) as a React component. Drawing, picking and the names live
 // in ./globe/; this file only wires the canvas to the page.
@@ -22,8 +24,9 @@ import { draw, prepare } from "./globe/draw";
 import type { GlobeMap, PlayFile } from "./globe/draw";
 import { labelsFor } from "./globe/labels";
 import type { Label, Names } from "./globe/labels";
-import { pick } from "./globe/pick";
-import { ZOOM_EXTENT, startTurn, turnTo } from "./globe/view";
+import { holdAt, keep, resized } from "./globe/pick";
+import type { Hold } from "./globe/pick";
+import { ZOOM_EXTENT, canvasSide, startTurn, turnTo } from "./globe/view";
 import type { Turn, View } from "./globe/view";
 import { stepZoom, zoomKey, zoomRoom } from "./globe/zoom";
 import styles from "./Globe.module.css";
@@ -42,7 +45,11 @@ type Props = {
   /** The view a round starts from. A new view (a new round) also zooms back out. */
   view: StartView;
   palette: PaletteName;
-  /** Called with the index of the shape tapped (in the play file's order), or null for the sea or off the globe. */
+  /**
+   * Called with the index of the shape tapped (in the play file's order), or null for the sea or off the globe, and
+   * with null once that shape is no longer under the spot it was tapped at: the globe turned or zoomed, or a mouse
+   * moved off it.
+   */
   onPick?: (index: number | null) => void;
   /** Called after each frame is drawn, for the development page and the browser tests. */
   onFrame?: (frame: Frame) => void;
@@ -55,9 +62,6 @@ type Props = {
 
 /** A tap is a press that moves less than this many pixels in all (the prototype's). */
 const TAP = 5;
-
-/** The smallest the canvas is drawn, in CSS pixels (the prototype's). */
-const MIN_SIZE = 240;
 
 /** How long one zoom button's step takes, in milliseconds. */
 const STEP_MS = 200;
@@ -76,6 +80,10 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
     palette: PaletteName;
     onPick?: Props["onPick"];
     onFrame?: Props["onFrame"];
+    /** The shape whose name is showing and the spot it was tapped or pointed at, or null. */
+    hold: Hold | null;
+    /** Lets go of the hold, if there is one, and tells the page the name is gone. */
+    letGo: () => void;
     redraw: () => void;
     resetZoom: () => void;
     zoomBy: (direction: 1 | -1) => void;
@@ -94,16 +102,40 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       palette: "ink-and-wash" as PaletteName,
       onPick: undefined as Props["onPick"],
       onFrame: undefined as Props["onFrame"],
+      hold: null as Hold | null,
+      letGo: () => {},
       redraw: () => {},
       resetZoom: () => {},
       zoomBy: (() => {}) as (direction: 1 | -1) => void,
     };
     live.current = state;
 
+    // The view the hold was last checked at. Every change of view (a drag, a pinch, the wheel, a zoom button's or key's
+    // step) makes a new view object and asks for a frame; the frame looks at the tapped spot again before drawing, so
+    // the name goes in the same frame as the country leaves the spot.
+    let heldView: View | null = null;
+    state.letGo = () => {
+      if (!state.hold) return;
+      state.hold = null;
+      heldView = null;
+      state.onPick?.(null);
+    };
+    const recheck = () => {
+      if (!state.hold || !state.map || state.view === heldView) return;
+      heldView = state.view;
+      const next = keep(state.map, state.view, state.hold);
+      if (next) state.hold = next;
+      else state.letGo();
+    };
+
     const paint = () => {
       if (!state.map || !state.view.size) return;
+      recheck();
       const start = performance.now();
       const names = draw(ctx, state.map, state.view, PALETTES[state.palette], state.labels);
+      // where the globe is turned, as data-zoom gives its zoom, for the browser tests
+      canvas.dataset.lon = String(state.view.lon);
+      canvas.dataset.lat = String(state.view.lat);
       state.onFrame?.({ ms: performance.now() - start, names });
     };
     // one redraw per animation frame, however many changes asked for it
@@ -111,14 +143,19 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       if (!frameId) frameId = requestAnimationFrame(() => { frameId = 0; paint(); });
     };
 
-    // The canvas is the largest square that fits the box (the globe inside it keeps a margin, view.ts), never under
-    // 240 px, and its pixels follow the screen's pixel ratio. It is drawn at once after a resize: resizing a canvas
-    // clears it.
+    // The canvas is the largest square that fits the box (the globe inside it keeps a margin, view.ts), below the line
+    // the page may set with --globe-top (Globe.module.css), and never clipped (canvasSide), and its pixels follow the
+    // screen's pixel ratio. It is drawn at once after a resize: resizing a canvas clears it.
     const resize = () => {
       const rect = box.getBoundingClientRect();
-      const size = Math.max(MIN_SIZE, Math.floor(Math.min(rect.width, rect.height)));
+      const top = parseFloat(getComputedStyle(canvas).top) || 0;
+      const size = canvasSide(rect.width, rect.height, top);
       const pixels = Math.round(size * (window.devicePixelRatio || 1));
       if (size === state.view.size && canvas.width === pixels) return;
+      // the globe grows or shrinks about the canvas's middle, so the land under a tapped spot moves with the spot; the
+      // frame drawn below looks at the moved spot again, as the view is new: zoomed in, the disc's rim is not in
+      // proportion (2 px inside the canvas), so a spot at the rim can fall off it (CodeRabbit, pull request 53)
+      if (state.hold && state.view.size) state.hold = resized(state.hold, state.view.size, size);
       state.view = { ...state.view, size };
       canvas.style.width = canvas.style.height = size + "px";
       canvas.width = canvas.height = pixels;
@@ -231,10 +268,25 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       })
       .on("end", (event: D3DragEvent<HTMLCanvasElement, unknown, unknown>) => {
         canvas.classList.remove(styles.dragging);
-        if (turn && moved < TAP && state.map && state.onPick) state.onPick(pick(state.map, state.view, event.x, event.y));
+        if (turn && moved < TAP && state.map) {
+          state.hold = holdAt(state.map, state.view, event.x, event.y);
+          heldView = state.view;
+          state.onPick?.(state.hold?.index ?? null);
+        }
         turn = null;
       });
     selection.call(dragger);
+
+    // A mouse that moves with no button down points at the globe: the spot follows it while it stays on the tapped
+    // country, and the name goes once it is over another one or the sea. A finger never hovers, so only a mouse does.
+    const hover = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.buttons !== 0 || !state.hold || !state.map) return;
+      const [x, y] = pointer(event, canvas);
+      const next = keep(state.map, state.view, state.hold, x, y);
+      if (next) state.hold = next;
+      else state.letGo();
+    };
+    canvas.addEventListener("pointermove", hover);
 
     resize();
     return () => {
@@ -243,6 +295,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       observer.disconnect();
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("wheel", stopWheel);
+      canvas.removeEventListener("pointermove", hover);
       for (const type of takeOverOn) canvas.removeEventListener(type, takeOver, { capture: true });
       // a step on its way stops; then the behaviours' DOM listeners, then their own, so a wheel timer that ends after
       // unmount calls nothing
@@ -252,6 +305,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       dragger.on("start drag end", null);
       state.redraw = () => {};
       state.zoomBy = () => {};
+      state.letGo = () => {};
       live.current = null;
     };
   }, []);
@@ -288,6 +342,8 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
   useEffect(() => {
     const state = live.current;
     if (!state) return;
+    // a name tapped on another map means nothing on this one
+    state.letGo();
     state.map = prepare(map);
     state.labels = labelsFor(state.map.features, names);
     state.redraw();

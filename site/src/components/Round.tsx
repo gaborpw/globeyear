@@ -72,6 +72,10 @@ export const CANT_REACH = "Can't reach Globeyear. Check your connection and try 
 const RETIRED = "This puzzle was retired.";
 const ENDED = "This daily has ended.";
 const NO_ERA = "This era is not here yet.";
+/** "Next map" while the next map is on its way (Peter's phone test, 5 December 2026: a quick tap met nothing). */
+export const LOADING_NEXT = "Loading the next map…";
+/** How long Guess takes no tap after "Next map" has put the next map on screen. */
+export const SETTLE_MS = 400;
 
 /** The longest a round may take, as the API takes it (MAX_TOOK_MS in src/server/rounds.ts): one day. */
 const MAX_TOOK_MS = 86_400_000;
@@ -84,9 +88,9 @@ const MAX_TOOK_MS = 86_400_000;
 type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null; mapNo: number | null };
 /**
  * A five-map day, or a random set, as far as this player has played it: the maps guessed, with results, and the next
- * one, if any.
+ * one, if any. `common` (a finished day's, DayView's) orders the day's share text; null otherwise.
  */
-type FiveDay = { played: PlayedRound[]; next: DayRound | null };
+type FiveDay = { played: PlayedRound[]; next: DayRound | null; common?: number[] | null };
 /** "busy": the API refused the puzzle as too many requests (too_many), and the page says so in the API's words. */
 type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "busy" | "failed";
 
@@ -174,6 +178,9 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const [fiveDay, setFiveDay] = useState<FiveDay | null>(null);
   const [dayShown, setDayShown] = useState(false);
   const [advancing, setAdvancing] = useState(false);
+  // true for SETTLE_MS after "Next map" has put the next map on screen: Guess takes no tap yet, so taps meant for the
+  // loading button under the same spot, or made before the map showed, never send a year the player did not aim
+  const [settling, setSettling] = useState(false);
   // the next map of the day and its names, asked for as soon as the guess's answer names it
   const nextMap = useRef<{ puzzleId: string; files: Promise<{ map: PlayFile; names: Names }> } | null>(null);
   const inFlight = useRef(false);
@@ -215,7 +222,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           const shown: DayRound | null = fives.next ?? last;
           if (shown === null) throw new ApiFailure(null);
           puzzle = puzzleOf({ ...fives, kind: "daily" }, shown, fives.next === null ? (last?.result ?? null) : null);
-          five = { played: fives.played, next: fives.next };
+          five = { played: fives.played, next: fives.next, common: fives.common };
           mapNo = shown.round;
         } else if (day !== null) puzzle = await getDaily(day, era);
         else {
@@ -273,6 +280,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     setPicked(null);
     setFiveDay(null);
     setDayShown(false);
+    setSettling(false);
     nextMap.current = null;
     setAttempt((n) => n + 1);
   }, []);
@@ -308,7 +316,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   const onGuess = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // the ref stops a second tap that lands before the button is disabled; the server keeps only one guess anyway
-    if (!round || result || inFlight.current) return;
+    if (!round || result || inFlight.current || settling) return;
     const parsed = parseYear(text, round.puzzle.range);
     if (!parsed.ok) {
       setMessage(parsed.message);
@@ -328,7 +336,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       const next = scored.next ?? null;
       if (fiveDay !== null && round.mapNo !== null) {
         const played: PlayedRound = { round: round.mapNo, puzzleId: round.puzzle.puzzleId, view: round.puzzle.view, result: stored };
-        setFiveDay({ played: [...fiveDay.played, played], next });
+        setFiveDay({ played: [...fiveDay.played, played], next, common: scored.common ?? null });
         if (next !== null) {
           // fetched while the reveal is read, so "Next map" shows it at once; a failure is met when it is pressed
           const files = getPuzzleMap(next.puzzleId);
@@ -364,6 +372,15 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     }
   };
 
+  // Guess takes taps again SETTLE_MS after the next map is in. The new globe's effects (which make its map ready to
+  // draw, the costly part) run before this one, so the time starts once the page can answer a tap again: a tap made
+  // while it could not, and delivered late, still meets a Guess that takes none.
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
+
   /** "Next map": the day's next map in place of this one, its year to guess. */
   const goNext = async () => {
     const next = fiveDay?.next;
@@ -379,6 +396,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       startedAt.current = performance.now();
       current.current = next.puzzleId;
       setRound({ puzzle: puzzleOf(round.puzzle, next, null), map, names, day: round.day, mapNo: next.round });
+      setSettling(true);
       setResult(null);
       setJustGuessed(false);
       setPicked(null);
@@ -423,6 +441,13 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           <div className={styles.globe}>
             {/* keyed by the puzzle, so the next map of a day starts a globe of its own */}
             <Globe key={round.puzzle.puzzleId} map={round.map} names={round.names} view={round.puzzle.view} palette={palette} onPick={onPick} />
+            {/* in the globe's box, so on a wide screen, where the header has a band of its own, it sits just under it */}
+            {tapped ? (
+              <p className={styles.tapped} role="status" data-testid="tapped">
+                <b>{tapped.name ?? unnamed}</b>
+                {tapped.ruler ? <span> {tapped.occupied ? "occupied by" : "ruled by"} {tapped.ruler}</span> : null}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -471,28 +496,22 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               <p data-testid="era-line">
                 {/* on a narrow phone the line breaks after the era's name, never inside "Daily #8" */}
                 {/* the years give way on the narrowest phones (Round.module.css); the era picker still names them */}
+                {/* "Map 1 of 5" is set apart, in ink and bolder, on a line of its own on a phone (Round.module.css) */}
                 {picker || era !== "modern" ? (
                   <>
                     {ERA_NAMES[era]}
                     {eraYears ? <span className={styles.years}> ({eraYears})</span> : null} · <span className={styles.keep}>{label}</span>
-                    {progress ? <> · <span className={styles.keep} data-testid="day-progress">{progress}</span></> : null}
+                    {progress ? <><span className={styles.sep}> · </span><span className={styles.progress} data-testid="day-progress">{progress}</span></> : null}
                   </>
                 ) : progress ? (
                   <>
-                    <span className={styles.keep}>{label}</span> · <span className={styles.keep} data-testid="day-progress">{progress}</span>
+                    <span className={styles.keep}>{label}</span><span className={styles.sep}> · </span><span className={styles.progress} data-testid="day-progress">{progress}</span>
                   </>
                 ) : label}
               </p>
             ) : null}
           </div>
         </header>
-
-        {tapped ? (
-          <p className={styles.tapped} role="status" data-testid="tapped">
-            <b>{tapped.name ?? unnamed}</b>
-            {tapped.ruler ? <span> {tapped.occupied ? "occupied by" : "ruled by"} {tapped.ruler}</span> : null}
-          </p>
-        ) : null}
 
         {status === "loading" ? <p className={styles.note} role="status">Loading the map.</p> : null}
         {status === "failed" ? (
@@ -536,7 +555,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               </p>
             ) : null}
             <YearPicker range={round.puzzle.range} text={text} year={year} onText={onText} onYear={onYear} messageId={message ? "year-message" : undefined} />
-            <button type="submit" className={styles.guess} disabled={sending} aria-busy={sending}>
+            <button type="submit" className={styles.guess} disabled={sending || settling} aria-busy={sending}>
               Guess
             </button>
           </form>
@@ -549,6 +568,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       ) : status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
         <DayCard
           played={fiveDay.played}
+          common={fiveDay.common ?? null}
           era={era}
           range={round.puzzle.range}
           number={round.puzzle.number}
@@ -572,14 +592,18 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           step={
             fiveDay !== null && round.mapNo !== null
               ? fiveDay.next !== null
-                ? { label: nextMapLabel(round.mapNo), onClick: () => void goNext(), busy: advancing }
+                ? // while the next map loads the button says so, where Guess will be, so a tap there is not met by nothing
+                  { label: advancing ? LOADING_NEXT : nextMapLabel(round.mapNo), onClick: () => void goNext(), busy: advancing }
                 : { label: inSet ? SEE_SET : "See your day", onClick: () => setDayShown(true), busy: false }
               : null
           }
         />
       ) : null}
 
-      <HowToPlay open={!seen || helpAsked} onClose={closeHelp} olderEras={picker} fiveMaps={fiveDay !== null} />
+      {/* On a first visit it opens once the round has loaded, not before: until the day (or the set) has answered, the
+          page cannot know it is five maps, and the sheet showed the one-map text (Peter's phone test, 5 December 2026).
+          Nor over a round that failed to load: "Try again" would close it, and it would give the one-map text. */}
+      <HowToPlay open={(!seen && status === "ready") || helpAsked} onClose={closeHelp} olderEras={picker} fiveMaps={fiveDay !== null} />
       <Stats open={statsOpen} onClose={closeStats} stats={stats} failed={statsFailed} onRetry={loadStats} era={era} range={round?.puzzle.range} fiveMaps={fiveDay !== null} />
       {picker ? <Eras open={erasOpen} onClose={closeEras} eras={eras} era={era} kind={kind} /> : null}
     </main>
