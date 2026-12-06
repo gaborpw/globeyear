@@ -2,7 +2,7 @@
 // for the Origin check, the content type of a POST, and the body read with its 2 KB cap. No database here.
 import { describe, expect, test } from "vitest";
 import { ApiError } from "../src/server/errors";
-import { MAX_BODY_BYTES, NO_STORE, TRUSTED_PROXY_HOPS, checkPost, clientIp, json, parseJson, readBody, siteHost } from "../src/server/http";
+import { MAX_BODY_BYTES, NO_STORE, TRUSTED_PROXY_HOPS, checkPost, checkSignInPost, clientIp, json, parseJson, readBody, siteHost } from "../src/server/http";
 import { RAILWAY_EDGE, viaRailway } from "./forwarded-for";
 
 const encoder = new TextEncoder();
@@ -155,6 +155,51 @@ describe("checkPost", () => {
     expect(
       await codeOf(() => checkPost(post({ ...ok, host: "10.0.0.7:8080", "x-forwarded-host": "globeyear.example", origin: "http://10.0.0.7:8080" }))),
     ).toBe("bad_request");
+  });
+});
+
+describe("checkSignInPost", () => {
+  // Behind Railway: the server is reached at a container address, and X-Forwarded-Host names the site.
+  const site = { host: "10.0.0.7:8080", "x-forwarded-host": "globeyear.example", "content-type": "application/json" };
+  const local = { host: "localhost:3000", "content-type": "application/json" };
+
+  test("takes JSON from the site's own https origin, same-origin by Sec-Fetch-Site, or with neither header", async () => {
+    expect(await codeOf(() => checkSignInPost(post({ ...site, origin: "https://globeyear.example", "sec-fetch-site": "same-origin" })))).toBe("no error");
+    expect(await codeOf(() => checkSignInPost(post({ ...site, origin: "https://globeyear.example" })))).toBe("no error");
+    expect(await codeOf(() => checkSignInPost(post({ ...site, "sec-fetch-site": "same-origin" })))).toBe("no error");
+    expect(await codeOf(() => checkSignInPost(post(site)))).toBe("no error");
+  });
+
+  test("refuses the site's host over http: the scheme is compared, unlike checkPost", async () => {
+    expect(await codeOf(() => checkPost(post({ ...site, origin: "http://globeyear.example" })))).toBe("no error");
+    expect(await codeOf(() => checkSignInPost(post({ ...site, origin: "http://globeyear.example" })))).toBe("bad_request");
+  });
+
+  test("takes http only when the site itself is this machine (next dev, the browser tests)", async () => {
+    expect(await codeOf(() => checkSignInPost(post({ ...local, origin: "http://localhost:3000" })))).toBe("no error");
+    expect(await codeOf(() => checkSignInPost(post({ host: "127.0.0.1:3000", "content-type": "application/json", origin: "http://127.0.0.1:3000" })))).toBe("no error");
+    expect(await codeOf(() => checkSignInPost(post({ host: "[::1]:3000", "content-type": "application/json", origin: "http://[::1]:3000" })))).toBe("no error");
+    // a name that only starts like localhost is a real site
+    expect(
+      await codeOf(() => checkSignInPost(post({ host: "localhost.example:3000", "content-type": "application/json", origin: "http://localhost.example:3000" }))),
+    ).toBe("bad_request");
+  });
+
+  test("refuses any Sec-Fetch-Site but same-origin", async () => {
+    for (const value of ["same-site", "cross-site", "none", "", "Same-Origin"]) {
+      expect(await codeOf(() => checkSignInPost(post({ ...site, origin: "https://globeyear.example", "sec-fetch-site": value }))), value).toBe(
+        "bad_request",
+      );
+    }
+  });
+
+  test("refuses what checkPost refuses: another site's origin, an unreadable origin, a body that is not JSON", async () => {
+    for (const origin of ["https://evil.example", "https://globeyear.example.evil.example", "https://globeyear.example:8443", "null", "not a url"]) {
+      expect(await codeOf(() => checkSignInPost(post({ ...site, origin }))), origin).toBe("bad_request");
+    }
+    for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"]) {
+      expect(await codeOf(() => checkSignInPost(post({ ...site, "content-type": type, origin: "https://globeyear.example" }))), type).toBe("bad_request");
+    }
   });
 });
 

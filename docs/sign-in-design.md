@@ -370,6 +370,15 @@ left out until something needs them: `account_identity` (only the emailed code w
 `email` is its identity) and an account's last-seen date (a session's `last_used_at` already holds it). A player that
 has an account cannot be deleted before the account (`ON DELETE restrict`).
 
+**As built, step 3a (the switch, the origin check and the sender; no migration).** Sign-in is dark until `SIGN_IN` is
+`on` (`signInOn` in `site/src/server/env.ts`); `on` without `RESEND_API_KEY`, or a value other than `on` or `off`,
+stops the server at start. Section 8.2's
+checks are `checkSignInPost` in `site/src/server/http.ts`: an `https` Origin (http only for a site on this machine) and
+`Sec-Fetch-Site: same-origin` when present. `site/src/server/mail.ts` sends one plain-text email through Resend's
+HTTPS API from `sign-in@mail.globeyear.com`, with an idempotency key, and fails closed: no key, a bad address, an
+answer that is not 2xx and a timeout are all errors that hold no address, key or text. No new secret: the code and
+limit hashes of the next step are HMACs under `PLAYER_COOKIE_SECRET` with labels of their own, as `spreadKey` is.
+
 **As built, step 4 (joining a device at sign-in; no migration).** `completeSignIn` in `site/src/server/sign-in.ts`
 runs once a code is proved: one transaction signs the browser out of any session it had, makes the account if there
 is none (a new player whose results and random puzzles come from the browser's anonymous player), or drops the
