@@ -12,7 +12,7 @@ import { topology } from "topojson-server";
 import { aliasesFor } from "./aliases.ts";
 import type { Atom } from "./atoms.ts";
 import { cluesFor } from "./clues.ts";
-import { PALETTE_SIZE, assignColours, colourOf, ownerPairs } from "./colours.ts";
+import { PALETTE_SIZE, assignColours, colourOf, ownerPairs, rowsFrom } from "./colours.ts";
 import { encode, repaired, simplified, simplifiedTo } from "./lattice.ts";
 import { labelOf, principalAtoms } from "./names.ts";
 import type { Label } from "./names.ts";
@@ -121,7 +121,7 @@ export async function prepare(
   tuning: Tuning = { intervalM: SIMPLIFY_INTERVAL_M },
   noState: NoState[] = [],
 ): Promise<Layer> {
-  const colours = assignColours(periods, ownerPairs(periods, atomNeighbours(geo), from, to));
+  const colours = assignColours(rowsFrom(periods, from), ownerPairs(periods, atomNeighbours(geo), from, to));
   const onLattice = await repaired(geo, "", "modern atoms");
   const flat = await repaired(await ("percent" in tuning ? simplified(onLattice, tuning.percent) : simplifiedTo(onLattice, tuning.intervalM)), "", "modern atoms, simplified");
   // No quantization: the points are already lattice points, and `encode` writes the integers at the end.
