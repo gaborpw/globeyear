@@ -24,7 +24,7 @@ import { z } from "zod";
 import { isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
 import type { Era } from "../game/eras";
-import { getPlayer } from "./identity";
+import { findPlayer, getPlayer } from "./identity";
 import type { CookieJar } from "./player";
 import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
@@ -237,11 +237,21 @@ export async function randomSetGet(request: Request, deps: ApiDeps = {}): Promis
   }
 }
 
-/** GET /api/puzzle/{id}/map: the puzzle's play file, exactly as built. */
+/**
+ * The request's existing player for the map and names routes, asked only for a round of a five-map day (mayView in
+ * rounds.ts). It never makes a player: a request whose cookie names none has no player, and gets not_found there.
+ */
+const viewerOf = (deps: ApiDeps) => () => findPlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies, now: deps.now });
+
+/**
+ * GET /api/puzzle/{id}/map: the puzzle's play file, exactly as built. A round of a five-map day answers only the
+ * player whose next or played round it is; anyone else gets not_found. Private, no-store, as every answer: a cache
+ * between must never hand one player's round to another.
+ */
 export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
     count(deps, "map", "ip", clientIp(request.headers));
-    const bytes = await getMap(puzzleId, deps);
+    const bytes = await getMap(puzzleId, deps, viewerOf(deps));
     // The file's own bytes, not a copy. A Buffer from readFile is backed by a plain ArrayBuffer, never a shared one,
     // which is what TypeScript's Response wants to be told.
     return new Response(new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength), {
@@ -252,11 +262,11 @@ export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps =
   }
 }
 
-/** GET /api/puzzle/{id}/names: `{ names }`, one per shape of the play file, in its order. */
+/** GET /api/puzzle/{id}/names: `{ names }`, one per shape of the play file, in its order. Same rules as the map. */
 export async function namesGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
     count(deps, "names", "ip", clientIp(request.headers));
-    return json(await getNames(puzzleId, deps));
+    return json(await getNames(puzzleId, deps, viewerOf(deps)));
   } catch (e) {
     return answerError(e, "GET /api/puzzle/[id]/names");
   }

@@ -109,9 +109,10 @@ export function draw(ctx: CanvasRenderingContext2D, map: GlobeMap, view: View, p
   };
   ctx.clearRect(0, 0, s, s);
   ctx.save();
-  // everything inside the disc, or inside the canvas less 2 px once zoomed past it
+  // everything inside the disc, or inside the canvas less 2 px once zoomed past it; never a negative radius, which a
+  // canvas refuses, for a globe laid out a few pixels across before the page settles
   ctx.beginPath();
-  ctx.arc(half, half, Math.min(r, half - 2), 0, 2 * Math.PI);
+  ctx.arc(half, half, Math.max(0, Math.min(r, half - 2)), 0, 2 * Math.PI);
   ctx.clip();
   ctx.fillStyle = palette.sea;
   ctx.fillRect(0, 0, s, s);

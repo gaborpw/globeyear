@@ -10,8 +10,9 @@
 // - Each era is played on its own: the modern one from data/index.json, an older one from data/eras/<era>/ when the
 //   data has it (not_found when it does not). An older era's daily has its own schedule (ensureEraSchedule), its days
 //   numbered as the modern ones, and its score its own pace (src/game/score.ts).
-// - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it. The
-//   guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
+// - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it, except
+//   a round of a five-map day, whose map and names only a player for whom it is their next round, or a played one,
+//   gets (mayView; not_found for anyone else, a request with no player included). The guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
 //   second guess, or twenty at once, all answer the first stored result.
 // - A daily takes a guess only on its own day: the guess's local date must be the date it is the daily of. The id of
 //   a daily is the same for everyone and never changes, so without this a player could store a result on an old day
@@ -22,11 +23,15 @@
 //   the open set, so a tab still holding it can never finish it and have it count). Its rounds are played in order as a five-map day's are: a guess on round k is bad_request
 //   until rounds 1 to k - 1 have this player's results, and the next round's id leaves the server only in the answer to
 //   the guess before it (or in GET /api/random/set).
-// - From FIVE_MAP_FROM's day on (docs/five-map-daily.md), a day of an era's daily is five maps, played in order: each
-//   round is a puzzle of kind day_round, shared by everyone as a daily is and bound to its day's date the same way.
-//   The next round's id leaves the server only once this player's guess on the round before is stored (in that guess's
-//   answer, or GET /api/day), and a guess on round k is refused (bad_request) until rounds 1 to k - 1 have this
-//   player's results. With FIVE_MAP_FROM unset, or for a day before it, every day is one map, exactly as before.
+// - From FIVE_MAP_FROM's day on (docs/five-map-daily.md), a day of an era's daily is five maps: each round is a puzzle
+//   of kind day_round, shared by everyone as a daily is and bound to its day's date the same way. Each player plays the
+//   five in an order of their own (dayOrder in day-order.ts, "Order per player" in the doc): the rounds they have played
+//   first, as they played them, then the rest in their permutation. The page only ever sees a round's place in that
+//   order (1 to 5, "Map k of 5"), never the day's common round number, until the day is finished. The next round's id
+//   leaves the server only once this player's guess on the round before it in their order is stored (in that guess's
+//   answer, or GET /api/day), and a guess on a round is refused (bad_request) until every round before it in their
+//   order has this player's result. With FIVE_MAP_FROM unset, or for a day before it, every day is one map, exactly as
+//   before.
 // - A puzzle whose map a later data release renamed (its holders changed, so its id did) is played on the map drawn at
 //   its year now: spanFor follows the release's aliases, and its files are read under the entry's id. The stored row
 //   keeps the id it was written with.
@@ -34,7 +39,7 @@
 //   (`puzzle_retired`), never a server error.
 // - A refusal the request caused is an ApiError with its code; anything else thrown is a fault of the server.
 import "server-only";
-import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { acceptsLocalDate, dailyNumber, isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
@@ -46,7 +51,8 @@ import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
 import { daily, dayRound, eraDaily, puzzle, randomSet, result } from "./db/schema";
 import { DAY_MAPS } from "./day-schedule";
-import { dailyEpoch, fiveMapDay } from "./env";
+import { dayOrder } from "./day-order";
+import { dailyEpoch, fiveMapDay, playerSecret } from "./env";
 import { ApiError } from "./errors";
 import { ensureDaySchedule } from "./five-map-schedule";
 import { ensureEraSchedule, ensureSchedule, pickYear, secureRandom } from "./schedule";
@@ -81,7 +87,10 @@ export type PuzzleView = {
   result: RoundResult | null;
 };
 
-/** A round of a day before its guess: its number (1 to 5), its puzzle's id and its starting view, nothing more. */
+/**
+ * A round of a day before its guess: its number (1 to 5), its puzzle's id and its starting view, nothing more. On a
+ * five-map day the number is the round's place in this player's own order, never the day's common round number.
+ */
 export type DayRound = { round: number; puzzleId: string; view: { lon: number; lat: number } };
 
 /** A round of a day this player has guessed, with the stored result. */
@@ -90,8 +99,10 @@ export type PlayedRound = DayRound & { result: RoundResult };
 /**
  * What GET /api/day answers: this player's day of an era's daily. `maps` is 5 on a five-map day and 1 on a one-map day
  * (before FIVE_MAP_FROM, or with it unset), whose one round is the day's daily puzzle. `played` holds the rounds this
- * player has guessed, in order, with their results; `next` is the round to play now, or null once all are played, and
- * `score` the day's score (the mean of its rounds' scores, rounded: dayScore) once they are, else null.
+ * player has guessed, in their own order, with their results; `next` is the round to play now, or null once all are
+ * played, and `score` the day's score (the mean of its rounds' scores, rounded: dayScore) once they are, else null.
+ * `common` is null until a five-map day is finished; then it lists this player's map numbers in the day's common order
+ * (the day's rounds 1 to 5, the same maps for everyone), so the share text's rows are the same map for everyone.
  */
 export type DayView = {
   era: Era;
@@ -102,10 +113,14 @@ export type DayView = {
   played: PlayedRound[];
   next: DayRound | null;
   score: number | null;
+  common: number[] | null;
 };
 
-/** The answer to a guess: the stored result and, on a round of a five-map day, the next round (null after the last). */
-export type GuessResult = RoundResult & { next?: DayRound | null };
+/**
+ * The answer to a guess: the stored result and, on a round of a five-map day or a random set, the next round (null
+ * after the last). On a five-map day this guess finished, also `common` (as DayView's).
+ */
+export type GuessResult = RoundResult & { next?: DayRound | null; common?: number[] };
 
 /** The guess as the API takes it, checked by parseGuess. */
 export type GuessInput = { puzzleId: string; year: number; tookMs: number; localDate: string };
@@ -125,6 +140,8 @@ export type RoundDeps = {
   epoch?: string;
   /** The first five-map day's number (FIVE_MAP_FROM's), or null when every day is one map; fiveMapDay() when left out. */
   fiveMapFrom?: number | null;
+  /** PLAYER_COOKIE_SECRET, which each player's order of a five-map day is keyed with; playerSecret() when left out. */
+  secret?: string;
 };
 
 /** A puzzle id: a uuid as Postgres writes it, lower-case hex in groups of 8, 4, 4, 4 and 12. */
@@ -383,29 +400,64 @@ function roundOf(row: PuzzleRow): number {
   return row.roundNo;
 }
 
-/** A round as the page gets it before its guess: field by field, never the row. */
-export const dayRoundOf = (row: PuzzleRow): DayRound => ({ round: roundOf(row), puzzleId: row.id, view: { lon: row.viewLon, lat: row.viewLat } });
+/**
+ * A round as the page gets it before its guess: field by field, never the row. `round` is its number in its set, or on
+ * a five-map day the place given: its place in this player's order.
+ */
+export const dayRoundOf = (row: PuzzleRow, round = roundOf(row)): DayRound => ({ round, puzzleId: row.id, view: { lon: row.viewLon, lat: row.viewLat } });
+
+/** This player's rounds of a five-map day with their results, as they played them, and their order of the day. */
+type DayOrder = { played: { puzzle: PuzzleRow; result: ResultRow }[]; order: number[] };
 
 /**
- * This player's progress through five-map day `n` of `era`: the rounds they have guessed, in order, with their
- * results; the next round (its puzzle made if it is not yet), checked to be still playable, or null once all five are
- * guessed; and the day's score once they are.
+ * This player's order of five-map day `n` of `era`, as the day's common round numbers (1 to 5): the rounds they have a
+ * result on first, in the order they were played (by when, then by their permutation), then the rest in their
+ * permutation (dayOrder). A player who plays the day here has played a start of their permutation, so this is the
+ * permutation itself. One who was part-way through the day when the order per player came in (or whose order changed
+ * with the secret, or whose results moved to an account) keeps the rounds they played where they are, and plays the
+ * rest in their permutation: the next round is always the first unplayed one of the permutation.
  */
-async function progressOf(playerId: string, era: Era, n: number, deps: RoundDeps): Promise<Pick<DayView, "played" | "next" | "score">> {
+async function orderOfDay(playerId: string, era: Era, n: number, deps: RoundDeps): Promise<DayOrder> {
   const rows = await databaseOf(deps)
     .select({ puzzle, result })
     .from(result)
     .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
-    .where(and(eq(result.playerId, playerId), eq(puzzle.kind, "day_round"), eq(puzzle.era, era), eq(puzzle.roundDay, n)))
-    .orderBy(asc(puzzle.roundNo));
-  const played: PlayedRound[] = [];
-  for (const { puzzle: row, result: stored } of rows) played.push({ ...dayRoundOf(row), result: resultOf(stored, await liveEntry(row, deps)) });
-  const done = new Set(played.map((p) => p.round));
-  const k = Array.from({ length: DAY_MAPS }, (_, i) => i + 1).find((r) => !done.has(r));
-  if (k === undefined) return { played, next: null, score: dayScore(played.map((p) => p.result.score)) };
-  const row = await roundPuzzle(era, n, k, deps);
+    .where(and(eq(result.playerId, playerId), eq(puzzle.kind, "day_round"), eq(puzzle.era, era), eq(puzzle.roundDay, n)));
+  const shuffled = dayOrder(era, n, playerId, deps.secret ?? playerSecret());
+  const at = (r: { puzzle: PuzzleRow }) => shuffled.indexOf(roundOf(r.puzzle));
+  const played = rows.sort((a, b) => a.result.createdAt.getTime() - b.result.createdAt.getTime() || at(a) - at(b));
+  const done = new Set(played.map((r) => roundOf(r.puzzle)));
+  return { played, order: [...played.map((r) => roundOf(r.puzzle)), ...shuffled.filter((k) => !done.has(k))] };
+}
+
+/** The player's map numbers (places in their order, 1 to 5) in the day's common order: DayView's `common`. */
+const commonOf = (order: number[]): number[] => Array.from({ length: DAY_MAPS }, (_, i) => order.indexOf(i + 1) + 1);
+
+/**
+ * The round to play next in this player's order, with its place in it: its puzzle made if it is not yet, and checked
+ * to be still playable (puzzle_retired when its map is gone). Null once all five are played.
+ */
+async function nextOfDay(era: Era, n: number, { played, order }: DayOrder, deps: RoundDeps): Promise<DayRound | null> {
+  if (played.length >= DAY_MAPS) return null;
+  const row = await roundPuzzle(era, n, order[played.length], deps);
   await liveEntry(row, deps);
-  return { played, next: dayRoundOf(row), score: null };
+  return dayRoundOf(row, played.length + 1);
+}
+
+/**
+ * This player's progress through five-map day `n` of `era`, in their own order (orderOfDay): the rounds they have
+ * guessed with their results, numbered by their place in it; the next round, or null once all five are guessed; and,
+ * once they are, the day's score and `common`.
+ */
+async function progressOf(playerId: string, era: Era, n: number, deps: RoundDeps): Promise<Pick<DayView, "played" | "next" | "score" | "common">> {
+  const day = await orderOfDay(playerId, era, n, deps);
+  const played: PlayedRound[] = [];
+  for (const [i, { puzzle: row, result: stored }] of day.played.entries()) {
+    played.push({ ...dayRoundOf(row, i + 1), result: resultOf(stored, await liveEntry(row, deps)) });
+  }
+  const next = await nextOfDay(era, n, day, deps);
+  if (next !== null) return { played, next, score: null, common: null };
+  return { played, next: null, score: dayScore(played.map((p) => p.result.score)), common: commonOf(day.order) };
 }
 
 /**
@@ -423,9 +475,9 @@ export async function getDay(playerId: string, localDate: string, deps: RoundDep
   const { row, entry } = await oneMapDaily(n, c, deps, era);
   const stored = await storedResult(playerId, row.id, deps);
   const round: DayRound = { round: 1, puzzleId: row.id, view: { lon: row.viewLon, lat: row.viewLat } };
-  if (!stored) return { ...base, maps: 1, played: [], next: round, score: null };
+  if (!stored) return { ...base, maps: 1, played: [], next: round, score: null, common: null };
   const played = { ...round, result: resultOf(stored, entry) };
-  return { ...base, maps: 1, played: [played], next: null, score: played.result.score };
+  return { ...base, maps: 1, played: [played], next: null, score: played.result.score, common: null };
 }
 
 /**
@@ -452,9 +504,36 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era
   return viewOf({ ...row, kind: "random" }, deps, null);
 }
 
-/** The puzzle's play file, exactly as built. Anyone holding the id may have it; no player is needed. */
-export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Buffer> {
+/**
+ * Who asks for a puzzle's map or names: the request's existing player, or null when it has none (findPlayer in
+ * identity.ts, which makes no player). Asked only for a round of a five-map day.
+ */
+export type Viewer = () => Promise<string | null>;
+
+/**
+ * Throws not_found, as for an unknown id, unless the viewer may see this puzzle's map and names. A one-map daily, a
+ * random round and a round of a random set: anyone holding the id, as before. A round of a five-map day: only a player
+ * who already exists and for whom it is their next round or one they have played (orderOfDay). Each player's first map
+ * is a different one of the day's five, so without this, new players (or ids passed around) would give every map of
+ * the day before a guess, to be sorted in time by their borders (docs/five-map-daily.md, "Order per player").
+ */
+async function mayView(row: PuzzleRow, deps: RoundDeps, viewer: Viewer | null): Promise<void> {
+  if (row.kind !== "day_round") return;
+  const me = viewer ? await viewer() : null;
+  if (me === null) throw new ApiError("not_found");
+  const { played, order } = await orderOfDay(me, row.era, row.roundDay ?? 0, deps);
+  if (played.some((p) => p.puzzle.id === row.id)) return;
+  if (played.length < DAY_MAPS && order[played.length] === roundOf(row)) return;
+  throw new ApiError("not_found");
+}
+
+/**
+ * The puzzle's play file, exactly as built. Anyone holding the id may have it, with no player, except a round of a
+ * five-map day, which only its player may (mayView): `viewer` names them, and without one it is not_found.
+ */
+export async function getMap(puzzleId: string, deps: RoundDeps = {}, viewer: Viewer | null = null): Promise<Buffer> {
   const row = await findPuzzle(puzzleId, deps);
+  await mayView(row, deps, viewer);
   const entry = await liveEntry(row, deps);
   const bytes = await playFile(entry.id, dirOf(deps), row.era);
   if (bytes === null) throw new ApiError("puzzle_retired");
@@ -462,8 +541,9 @@ export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Bu
 }
 
 /** The puzzle's names, one per shape of the play file and in its order. Same rules as getMap. */
-export async function getNames(puzzleId: string, deps: RoundDeps = {}): Promise<Reveal> {
+export async function getNames(puzzleId: string, deps: RoundDeps = {}, viewer: Viewer | null = null): Promise<Reveal> {
   const row = await findPuzzle(puzzleId, deps);
+  await mayView(row, deps, viewer);
   const entry = await liveEntry(row, deps);
   const file = await reveal(entry.id, dirOf(deps), row.era);
   if (file === null) throw new ApiError("puzzle_retired");
@@ -515,17 +595,19 @@ export function spreadSubject(row: Pick<PuzzleRow, "id" | "kind" | "era" | "roun
  * counts for its own date.
  *
  * On a round of a five-map day, the guess is refused (bad_request), storing nothing, until this player has a result on
- * every round before it; the answer then also holds the next round (`next`, null after the fifth), whose id is sent
- * only now. A round of a random set is the same, and not_found for anyone but the set's player, and for them too once
- * a newer set of its era has replaced the set (latestSet).
+ * every round before it in their own order (orderOfDay); the answer then also holds the next round in that order
+ * (`next`, null after the fifth), whose id is sent only now, and after the fifth `common`. A round of a random set is
+ * refused the same way until the set's rounds before it are played, and is not_found for anyone but the set's player,
+ * and for them too once a newer set of its era has replaced the set (latestSet).
  *
  * `spreadKeyOf` (spreadKey() in spread-count.ts, for this guess's address) is given when the guess may count in
- * today's spread: its browser sent its cookie back. On a one-map daily, or round 1 of a five-map day, the result then
- * takes the key of its spreadSubject if fewer than SPREAD_PER_ADDRESS results of the puzzle already hold it, and is
- * stored without it otherwise; it is scored and answered the same either way. The count and the insert run under a
- * lock for that puzzle and key, so guesses from one address that arrive together still keep to the cap. Rounds 2 to 5
- * take round 1's key as this player stored it, so a change of address during the day changes nothing. Without a key,
- * or on a random puzzle, the result is stored without one.
+ * today's spread: its browser sent its cookie back. On a one-map daily, or the player's first round of a five-map day
+ * (whichever of the day's rounds their order starts with), the result then takes the key of its spreadSubject if fewer
+ * than SPREAD_PER_ADDRESS results of the puzzle (on a five-map day, players of the day) already hold it, and is stored
+ * without it otherwise; it is scored and answered the same either way. The count and the insert run under a lock for
+ * that subject and key, so guesses from one address that arrive together still keep to the cap. The player's other
+ * rounds of the day take the key their first round was stored with, so a change of address during the day changes
+ * nothing. Without a key, or on a random puzzle, the result is stored without one.
  */
 export async function guess(
   playerId: string,
@@ -551,17 +633,17 @@ export async function guess(
   const values = { playerId, puzzleId, guessYear: year, distance, score, localDate, tookMs };
   const database = databaseOf(deps);
 
-  // A round of a five-map day: the order rule, and round 1's spread key for the rounds after it.
+  // A round of a five-map day: the order rule in this player's order, and the key of their first round of the day for
+  // the rounds after it. A round they have played already is let through, to answer what is stored.
   const k = row.kind === "day_round" ? roundOf(row) : 0;
+  const day = row.roundDay ?? 0;
+  let firstOfDay = false;
   let copiedKey: string | null = null;
   if (k > 0) {
-    const before = await database
-      .select({ round: puzzle.roundNo, spreadKey: result.spreadKey })
-      .from(result)
-      .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
-      .where(and(eq(result.playerId, playerId), eq(puzzle.kind, "day_round"), eq(puzzle.era, row.era), eq(puzzle.roundDay, row.roundDay ?? 0), lt(puzzle.roundNo, k)));
-    if (before.length < k - 1) throw new ApiError("bad_request");
-    copiedKey = before.find((b) => b.round === 1)?.spreadKey ?? null;
+    const { played, order } = await orderOfDay(playerId, row.era, day, deps);
+    if (!played.some((p) => p.puzzle.id === row.id) && order.indexOf(k) !== played.length) throw new ApiError("bad_request");
+    firstOfDay = played.length === 0;
+    copiedKey = played[0]?.result.spreadKey ?? null;
   }
   // A round of a random set: the same order rule, over the set's rounds before it.
   const s = inSet ? roundOf(row) : 0;
@@ -574,18 +656,29 @@ export async function guess(
     if (done < s - 1) throw new ApiError("bad_request");
   }
 
-  if (k > 1) {
+  if (k > 0 && !firstOfDay) {
     await database.insert(result).values({ ...values, spreadKey: copiedKey }).onConflictDoNothing({ target: [result.playerId, result.puzzleId] });
   } else if (spreadKeyOf !== null && row.kind !== "random") {
-    const spreadKey = spreadKeyOf(spreadSubject(row));
+    const subject = spreadSubject(row);
+    const spreadKey = spreadKeyOf(subject);
     await database.transaction(
       async (tx) => {
-        // Held until this transaction ends. A lock per puzzle and key: other addresses and other days do not wait.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`spread:${puzzleId}:${spreadKey}`}, 0))`);
-        const [{ taken }] = await tx
-          .select({ taken: sql<number>`count(*)`.mapWith(Number) })
-          .from(result)
-          .where(and(eq(result.puzzleId, puzzleId), eq(result.spreadKey, spreadKey)));
+        // Held until this transaction ends. A lock per subject (a one-map daily's puzzle, a five-map day) and key:
+        // other addresses and other days do not wait.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`spread:${subject}:${spreadKey}`}, 0))`);
+        // A one-map daily: its results that hold the key. A five-map day: the players whose results of the day hold it
+        // (each carries one key on all their rounds, set on whichever round they played first).
+        const [{ taken }] =
+          k > 0
+            ? await tx
+                .select({ taken: sql<number>`count(distinct ${result.playerId})`.mapWith(Number) })
+                .from(result)
+                .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
+                .where(and(eq(puzzle.kind, "day_round"), eq(puzzle.era, row.era), eq(puzzle.roundDay, day), eq(result.spreadKey, spreadKey)))
+            : await tx
+                .select({ taken: sql<number>`count(*)`.mapWith(Number) })
+                .from(result)
+                .where(and(eq(result.puzzleId, puzzleId), eq(result.spreadKey, spreadKey)));
         await tx
           .insert(result)
           .values({ ...values, spreadKey: taken < SPREAD_PER_ADDRESS ? spreadKey : null })
@@ -602,12 +695,11 @@ export async function guess(
   const answer = resultOf(stored, entry);
   if (s > 0) return { ...answer, next: await nextInSet(row, s, deps) };
   if (k === 0) return answer;
-  if (k === DAY_MAPS) return { ...answer, next: null };
-  // the next round's id, sent only now that this round's result is stored, and checked to be still playable as
-  // GET /api/day checks it (puzzle_retired when its map is gone)
-  const nextRow = await roundPuzzle(row.era, row.roundDay ?? 0, k + 1, deps);
-  await liveEntry(nextRow, deps);
-  return { ...answer, next: dayRoundOf(nextRow) };
+  // the next round in this player's order, its id sent only now that this round's result is stored, and checked to be
+  // still playable as GET /api/day checks it (puzzle_retired when its map is gone)
+  const after = await orderOfDay(playerId, row.era, day, deps);
+  const next = await nextOfDay(row.era, day, after, deps);
+  return next !== null ? { ...answer, next } : { ...answer, next: null, common: commonOf(after.order) };
 }
 
 /**
