@@ -11,7 +11,7 @@
 //
 // Only ever drawn from a stored result (the reveal exists only after the guess), so the span is never on the page
 // before. Pure, with no DOM, so the unit tests can import it.
-import { toSlider, yearText, spanText } from "./years";
+import { toSlider, yearText } from "./years";
 import type { Range } from "./years";
 
 /** How long the slide takes, in milliseconds: short, so the score is not kept waiting. */
@@ -80,10 +80,11 @@ export function endLabels(range: Range): [string, string] {
 }
 
 /**
- * The line in words, for a screen reader (the line itself is hidden from one): "Your guess 1961, answer 1968 to 1969,
- * 7 years off", or "..., spot on". `bc` is true in an era with BC years, where an AD year is written "AD 14".
+ * What the line adds in words, for a screen reader (the drawing is hidden from one): only the era's years it runs
+ * across, "On a line of the era's years, 1945 to 2025". The guess, the span and the years off are said once, by the
+ * reveal's own lines just before it ("Off by 7 years", "It was 1968 to 1969. You guessed 1961."), not again here.
  */
-export function slideText(guess: number, span: { startYear: number; endYear: number }, distance: number, bc: boolean): string {
-  const off = distance === 0 ? "spot on" : `${yearsLabel(distance)} off`;
-  return `Your guess ${yearText(guess, bc)}, answer ${spanText(span.startYear, span.endYear, bc)}, ${off}`;
+export function lineText(range: Range): string {
+  const [first, last] = endLabels(range);
+  return `On a line of the era's years, ${first} to ${last}`;
 }

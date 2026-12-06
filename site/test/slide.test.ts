@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { distance } from "../src/game/score";
-import { SLIDE_MS, SPOT_ON, countAt, easeOut, endLabels, slideAt, slideGeometry, slideText, yearsLabel } from "../src/game/slide";
+import { SLIDE_MS, SPOT_ON, countAt, easeOut, endLabels, lineText, slideAt, slideGeometry, yearsLabel } from "../src/game/slide";
 
 // The reveal's line (Peter, 5 December 2026, "Animated slide"): the era's years from end to end, the answer span as a
 // band on it, and a dot that slides from the guess to the band's nearest edge. Each year is a point on the line, so the
@@ -133,12 +133,8 @@ describe("the words", () => {
     expect(endLabels({ min: 500, max: 1491 })).toEqual(["500", "1491"]);
   });
 
-  test("the text alternative says the guess, the answer and how far off", () => {
-    expect(slideText(1961, span(1968, 1969), 7, false)).toBe("Your guess 1961, answer 1968 to 1969, 7 years off");
-    expect(slideText(1967, span(1968, 1969), 1, false)).toBe("Your guess 1967, answer 1968 to 1969, 1 year off");
-    expect(slideText(1990, span(1985, 1995), 0, false)).toBe("Your guess 1990, answer 1985 to 1995, spot on");
-    expect(slideText(1990, span(1990, 1990), 0, false)).toBe("Your guess 1990, answer 1990, spot on");
-    expect(slideText(-20, span(-5, 3), 15, true)).toBe("Your guess 20 BC, answer 5 BC to AD 3, 15 years off");
-    expect(slideText(14, span(23, 29), 9, true)).toBe("Your guess AD 14, answer AD 23 to AD 29, 9 years off");
+  test("the words for a screen reader add only the era's years: the reveal already says the guess, span and years off", () => {
+    expect(lineText(MODERN)).toBe("On a line of the era's years, 1945 to 2025");
+    expect(lineText(ANCIENT)).toBe("On a line of the era's years, 1000 BC to AD 499");
   });
 });

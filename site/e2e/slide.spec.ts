@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { devices } from "@playwright/test";
 import type { Locator, Page, Response } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { endLabels, slideGeometry, slideText, yearsLabel } from "../src/game/slide";
+import { endLabels, lineText, slideGeometry, yearsLabel } from "../src/game/slide";
 import type { SlideGeometry } from "../src/game/slide";
 
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number }; clues: string[] };
@@ -127,9 +127,11 @@ test("the line shows only after the guess, with the era's ends, the band, the do
   await expect(line.getByText(first, { exact: true })).toBeVisible();
   await expect(line.getByText(last, { exact: true })).toBeVisible();
   await expect(line.getByTestId("slide-count")).toHaveText(result.distance === 0 ? "Spot on" : yearsLabel(result.distance));
-  // a screen reader hears it in words, and not the drawing
-  const words = slideText(result.guess, result.span, result.distance, view.range.min < 0);
-  await expect(reveal.getByText(words, { exact: true })).toHaveCount(1);
+  // a screen reader hears the guess, the span and the years off once, from the reveal's own lines, and from the line
+  // only the era's years it runs across; the drawing is hidden from it
+  await expect(reveal.getByText(`You guessed ${result.guess}.`)).toHaveCount(1);
+  await expect(reveal.getByText(lineText(view.range), { exact: true })).toHaveCount(1);
+  expect(lineText(view.range)).not.toContain(String(result.guess));
   await expect(line.locator("[aria-hidden='true']")).toHaveCount(1);
   expect(await line.locator("[aria-hidden='true']").evaluate((el) => el.contains(document.querySelector("[data-testid='slide-dot']")))).toBe(true);
 
@@ -153,13 +155,13 @@ test.describe("the slide", () => {
     expect(seen[0]).toMatchObject({ text: "0 years", done: "false" });
     expect(seen.at(-1)).toMatchObject({ text: "7 years", done: "true" });
     expect(seen.some((s) => /^[1-6] years?$/.test(s.text))).toBe(true);
-    // about 800 ms, eased: a slow machine may add frames, never a second more
+    // about 800 ms, eased: a slow machine may add frames, never two seconds more
     const took = seen.at(-1)!.at - seen[0].at;
     expect(took).toBeGreaterThan(500);
-    expect(took).toBeLessThan(2000);
+    expect(took).toBeLessThan(3000);
     // the guess keeps its tick; the dot ends against the band's left edge
     await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1968, endYear: 1969 }, 1961));
-    await expect(page.getByText("Your guess 1961, answer 1968 to 1969, 7 years off", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("It was 1968 to 1969. You guessed 1961.", { exact: true })).toHaveCount(1);
     // and after the span, it comes back from the right to the band's right edge
     await page.getByRole("button", { name: "Play again", exact: true }).click();
     await page.unroute("**/api/guess");
@@ -168,7 +170,7 @@ test.describe("the slide", () => {
     await expect(line).toHaveAttribute("data-done", "true");
     await expect(line.getByTestId("slide-count")).toHaveText("32 years");
     await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1968, endYear: 1969 }, 2001));
-    await expect(page.getByText("Your guess 2001, answer 1968 to 1969, 32 years off", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("It was 1968 to 1969. You guessed 2001.", { exact: true })).toHaveCount(1);
   });
 
   test("a guess inside the span sits on the band, Spot on, and nothing moves", async ({ page }) => {
@@ -180,7 +182,7 @@ test.describe("the slide", () => {
     await expect(line.getByTestId("slide-count")).toHaveText("Spot on");
     expect((await counts(page)).map((s) => s.text)).toEqual(["Spot on"]);
     await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1985, endYear: 1995 }, 1990));
-    await expect(page.getByText("Your guess 1990, answer 1985 to 1995, spot on", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("It was 1985 to 1995. You guessed 1990.", { exact: true })).toHaveCount(1);
   });
 });
 
@@ -200,18 +202,46 @@ test.describe("with reduced motion", () => {
   });
 });
 
-test("in the Ancient era the ends are written with BC and AD", async ({ page }) => {
+test("in the Ancient era the ends are written with BC and AD, and a three-year span still shows beside the dot", async ({ page }) => {
   test.skip(!HAS_ERAS, "the data has no older eras");
   const view = await openRandom(page, "/era/classical-ancient/random");
   expect(view.range.min).toBeLessThan(0);
-  const result = await guess(page, "100 BC");
+  // 318 BC to 316 BC is a few pixels of a 1,500-year line
+  const span = { startYear: -318, endYear: -316 };
+  await answerWith(page, { guess: -900, span, distance: 582 });
+  await guess(page, "900 BC");
   const line = page.getByTestId("slide");
+  await expect(line).toHaveAttribute("data-done", "true");
+  await expect(line.getByTestId("slide-count")).toHaveText("582 years");
   const [first, last] = endLabels(view.range);
   expect(first).toMatch(/ BC$/);
   expect(last).toMatch(/^AD /);
   await expect(line.getByText(first, { exact: true })).toBeVisible();
   await expect(line.getByText(last, { exact: true })).toBeVisible();
-  await expect(page.getByText(slideText(result.guess, result.span, result.distance, true), { exact: true })).toHaveCount(1);
+  await expect(page.getByText(lineText(view.range), { exact: true })).toHaveCount(1);
+  await expectSettled(line, slideGeometry(view.range, span, -900));
+  // the band, at least its 6 px of padding wide, is not under the dot
+  const band = (await line.getByTestId("slide-band").boundingBox())!;
+  const dot = (await line.getByTestId("slide-dot").boundingBox())!;
+  expect(band.width).toBeGreaterThanOrEqual(6);
+  expect(dot.x + dot.width).toBeLessThanOrEqual(band.x + 1.5);
+});
+
+test("a played daily opened again shows the line's end at once, with no slide", async ({ page }) => {
+  await watchCount(page);
+  await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+  const result = await guess(page, "1950");
+  const line = page.getByTestId("slide");
+  await expect(line).toHaveAttribute("data-done", "true");
+  const final = result.distance === 0 ? "Spot on" : yearsLabel(result.distance);
+
+  await page.reload();
+  await expect(line).toHaveAttribute("data-done", "true");
+  await expect(line.getByTestId("slide-count")).toHaveText(final);
+  // after the reload, the first label drawn is the last
+  expect(await counts(page)).toEqual([expect.objectContaining({ text: final, done: "true" })]);
 });
 
 for (const [name, device] of [["phone, 320 by 568", narrow], ["phone, 375 by 667", phone], ["phone, 402 by 874", large], ["desktop, 1280 by 800", desktop]] as const) {

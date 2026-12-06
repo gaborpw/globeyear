@@ -6,7 +6,7 @@
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { SPOT_ON, endLabels, slideText, yearsLabel } from "../src/game/slide";
+import { SPOT_ON, endLabels, lineText, yearsLabel } from "../src/game/slide";
 
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number } };
 
@@ -37,7 +37,7 @@ async function playFive(page: Page, last: string): Promise<void> {
     await expect(line).toHaveAttribute("data-done", "true");
     await expect(line.getByTestId("slide-count")).toHaveText(result.distance === 0 ? SPOT_ON : yearsLabel(result.distance));
     for (const end of endLabels(MODERN)) await expect(line.getByText(end, { exact: true })).toBeVisible();
-    await expect(reveal.getByText(slideText(result.guess, result.span, result.distance, false), { exact: true })).toHaveCount(1);
+    await expect(reveal.getByText(lineText(MODERN), { exact: true })).toHaveCount(1);
 
     const name = k < 5 ? `Next map (${k + 1} of 5)` : last;
     const button = reveal.getByRole("button", { name, exact: true });
@@ -74,3 +74,39 @@ for (const [name, device] of [["phone, 320 by 568", narrow], ["desktop, 1280 by 
     });
   });
 }
+
+test.describe("Next map pressed while the dot still slides", () => {
+  test.use(narrow);
+
+  test("the next map loads, its own line slides after its guess, and nothing errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem("gy_seen_howto", "1");
+      // the slide at an eighth of its speed (about 6.4 s), so the tap surely comes while it moves
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => raf((ts) => cb(ts / 8));
+    });
+    await page.goto("/");
+    const reveal = page.getByRole("region", { name: "Your result" });
+    for (const [k, year] of [[1, "1945"], [2, "2025"]] as const) {
+      await expect(page.getByTestId("day-progress")).toHaveText(`Map ${k} of 5`);
+      await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+      await page.getByRole("textbox", { name: "Year" }).fill(year);
+      const answer = page.waitForResponse(isGuess);
+      await page.getByRole("button", { name: "Guess", exact: true }).click();
+      const result: RoundResult = await (await answer).json();
+      const line = reveal.getByTestId("slide");
+      await expect(line).toBeVisible();
+      if (result.distance > 0) await expect(line).toHaveAttribute("data-done", "false");
+      await reveal.getByRole("button", { name: `Next map (${k + 1} of 5)`, exact: true }).click();
+      await expect(reveal).toHaveCount(0);
+    }
+    await expect(page.getByTestId("day-progress")).toHaveText("Map 3 of 5");
+    await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+    expect(errors).toEqual([]);
+  });
+});

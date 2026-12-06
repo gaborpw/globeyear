@@ -78,7 +78,7 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
         <p className={styles.span}>
           It was {spanText(result.span.startYear, result.span.endYear, bc)}. You guessed {yearText(result.guess, bc)}.
         </p>
-        <SlideLine key={puzzleId} guess={result.guess} span={result.span} distance={result.distance} range={range} bc={bc} />
+        <SlideLine key={puzzleId} guess={result.guess} span={result.span} distance={result.distance} range={range} animate={focus} />
         {result.clues.length > 0 ? (
           <ul className={styles.clues}>
             {result.clues.map((clue) => (

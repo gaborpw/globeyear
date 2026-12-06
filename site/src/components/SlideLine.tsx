@@ -4,12 +4,13 @@
 // inside the span sits on the band, "Spot on", and nothing moves. Under prefers-reduced-motion it shows the end at
 // once: no slide and no count.
 //
-// The line is drawn for the eye only (aria-hidden); a screen reader reads the same in words. Its places are set
+// The line is drawn for the eye only (aria-hidden): the reveal already says the guess, the span and the years off in
+// words, so a screen reader hears only the era's years the line runs across (lineText). Its places are set
 // through the style object, which the Content Security Policy allows (src/server/security-headers.ts); it is only ever
 // drawn in the browser, after the guess is stored, so no inline style is written into the HTML.
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
-import { SLIDE_MS, SPOT_ON, countAt, easeOut, endLabels, slideAt, slideGeometry, slideText, yearsLabel } from "../game/slide";
+import { SLIDE_MS, SPOT_ON, countAt, easeOut, endLabels, lineText, slideAt, slideGeometry, yearsLabel } from "../game/slide";
 import type { Range } from "../game/years";
 import styles from "./Reveal.module.css";
 
@@ -20,8 +21,8 @@ type Props = {
   distance: number;
   /** The era's first and last years: the line's two ends. */
   range: Range;
-  /** True in an era with BC years, where an AD year is written "AD 14". */
-  bc: boolean;
+  /** Slide right after a guess; a reveal opened later (a played daily) shows the end at once. */
+  animate: boolean;
 };
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -40,10 +41,11 @@ const DOT_R_PX = 6;
 /** How far short of the span's year the dot stops: just touching the band. */
 const STOP_PX = BAND_PAD_PX + DOT_R_PX;
 
-export function SlideLine({ guess, span, distance, range, bc }: Props) {
+export function SlideLine({ guess, span, distance, range, animate }: Props) {
   const g = slideGeometry(range, span, guess);
-  // decided once, when the line first shows: a guess inside the span, or a device asking for less motion, starts at the end
-  const [moves] = useState(() => !g.inside && !lessMotion());
+  // decided once, when the line first shows: a reveal opened later, a guess inside the span, or a device asking for
+  // less motion starts at the end
+  const [moves] = useState(() => animate && !g.inside && !lessMotion());
   const [t, setT] = useState(moves ? 0 : 1);
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export function SlideLine({ guess, span, distance, range, bc }: Props) {
 
   return (
     <div className={styles.slide} data-testid="slide" data-done={t >= 1 ? "true" : "false"}>
-      <span className={styles.hidden}>{slideText(guess, span, distance, bc)}</span>
+      <span className={styles.hidden}>{lineText(range)}</span>
       <div className={styles.slideFigure} aria-hidden="true">
         <span className={styles.slideCount} data-testid="slide-count" style={{ "--at": String((g.from + dot) / 2) } as CSSProperties}>
           {g.inside ? SPOT_ON : yearsLabel(years)}
