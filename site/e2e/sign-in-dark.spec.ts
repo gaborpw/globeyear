@@ -4,8 +4,9 @@
 import { expect, test } from "./fixtures";
 
 test("the account page answers 404 while sign-in is dark", async ({ request }) => {
+  // /account/ is first redirected to /account by Next.js, which then answers 404
   for (const path of ["/account", "/account/"]) {
-    expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
+    expect((await request.get(path)).status(), path).toBe(404);
   }
 });
 

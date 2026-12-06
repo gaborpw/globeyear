@@ -13,3 +13,10 @@ export function devPagesOn(env: Record<string, string | undefined> = process.env
 export function isDevPage(pathname: string): boolean {
   return pathname === "/dev" || pathname.startsWith("/dev/");
 }
+
+/**
+ * The Resend key the browser tests give the sign-in server (playwright.config.ts): with it, and only while the
+ * development pages are on, an email is kept in the server's memory for /dev/outbox instead of being sent
+ * (src/server/dev-outbox.ts). Shaped like a key, so the start-up check takes it; Resend would refuse it.
+ */
+export const DEV_OUTBOX_KEY = "re_dev_outbox_for_the_browser_tests";

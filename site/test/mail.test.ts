@@ -1,6 +1,8 @@
 // The sign-in email sender (src/server/mail.ts) against a stand-in for Resend's API: what it sends, and that it fails
 // closed, with errors that hold no address, key, subject or text (docs/sign-in-design.md, sections 3.4 and 4).
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { devOutboxFor } from "../src/server/dev-outbox";
+import { DEV_OUTBOX_KEY } from "../src/server/devflag";
 import { MAIL_FROM, MailError, RESEND_EMAILS_URL, sendMail } from "../src/server/mail";
 
 const KEY = "re_TestKeyForTheTests_0123456789";
@@ -143,5 +145,35 @@ describe("sendMail", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.name).toBe("MailError");
     expect(error.message).toBe("the email sender refused the email");
+  });
+});
+
+describe("the development mailbox (src/server/dev-outbox.ts)", () => {
+  test("with its key and the development pages on, the email is kept, not sent", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("GLOBEYEAR_DEV_PAGES", "1");
+    const { fetch, calls } = fakeFetch();
+    const to = "outbox-kept@example.com";
+    await sendMail({ ...MAIL, to }, { apiKey: DEV_OUTBOX_KEY, fetch });
+    expect(calls).toEqual([]);
+    expect(devOutboxFor(to)).toEqual([{ ...MAIL, to }]);
+  });
+
+  test("with the development pages off, as on a deployed site, the same key goes to Resend and nothing is kept", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("GLOBEYEAR_DEV_PAGES", "");
+    const { fetch, calls } = fakeFetch(401);
+    const to = "outbox-sent@example.com";
+    expect((await mailErrorOf(() => sendMail({ ...MAIL, to }, { apiKey: DEV_OUTBOX_KEY, fetch }))).code).toBe("rejected");
+    expect(calls.map((c) => c.url)).toEqual([RESEND_EMAILS_URL]);
+    expect(devOutboxFor(to)).toEqual([]);
+  });
+
+  test("any other key is sent to Resend even with the development pages on", async () => {
+    vi.stubEnv("GLOBEYEAR_DEV_PAGES", "1");
+    const { fetch, calls } = fakeFetch();
+    await sendMail({ ...MAIL, to: "outbox-other@example.com" }, { apiKey: KEY, fetch });
+    expect(calls).toHaveLength(1);
+    expect(devOutboxFor("outbox-other@example.com")).toEqual([]);
   });
 });
