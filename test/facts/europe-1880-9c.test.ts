@@ -109,8 +109,8 @@ describe.skipIf(!hasSources())("europe-ussr 1880 to 1944, slice 9c", () => {
     expect(holder(1937, "A0:IRL")?.name).toBe("Ireland");
     expect(holder(1924, SVALBARD)).toBeUndefined();
     expect(of(1925, SVALBARD)).toEqual(own("norway"));
-    expect(holder(1927, BOUVET)).toBeUndefined();
-    expect(of(1928, BOUVET)).toEqual(own("norway"));
+    expect(holder(1926, BOUVET)).toBeUndefined();
+    expect(of(1927, BOUVET)).toEqual(own("norway"));
     expect(of(1928, "A0:VAT")).toEqual(own("italy"));
     expect(of(1929, "A0:VAT")).toEqual(own("vatican-city"));
   });
