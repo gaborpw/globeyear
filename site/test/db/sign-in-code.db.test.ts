@@ -9,7 +9,7 @@ import { codePost, verifyPost } from "../../src/server/auth-api";
 import type { AuthDeps } from "../../src/server/auth-api";
 import type { Db } from "../../src/server/db/client";
 import { account, authLimit, loginCode, session } from "../../src/server/db/schema";
-import { CODE_TTL_MS, SIGN_IN_LIMITS, codeHash, newCode, sweep } from "../../src/server/login-code";
+import { CODE_TTL_MS, SIGN_IN_LIMITS, checkCode, codeHash, ipNetwork, issueCode, newCode, sweep } from "../../src/server/login-code";
 import type { Mail } from "../../src/server/mail";
 import { MailError } from "../../src/server/mail";
 import { createLimiter } from "../../src/server/ratelimit";
@@ -130,6 +130,20 @@ describe("POST /api/auth/code", () => {
     });
   });
 
+  test("codes for sign-in and for deletion are kept apart: a new one of one kind leaves the other good", async () => {
+    await withDb(async (db) => {
+      const deps = { db, secret: SECRET, now: () => T0 };
+      const forDelete = await issueCode("ann@example.com", deps, "delete");
+      const forSignIn = await issueCode("ann@example.com", deps, "sign-in");
+      // each checks only as its own kind
+      if (forDelete !== forSignIn) expect(await checkCode("ann@example.com", forDelete, deps, "sign-in")).toBe(false);
+      expect(await checkCode("ann@example.com", forDelete, deps, "delete")).toBe(true);
+      expect(await checkCode("ann@example.com", forSignIn, deps, "sign-in")).toBe(true);
+      const rows = await db.select({ purpose: loginCode.purpose }).from(loginCode).where(eq(loginCode.email, "ann@example.com"));
+      expect(rows.map((r) => r.purpose).sort()).toEqual(["delete", "sign-in"]);
+    });
+  });
+
   test("an address gets 3 codes per 15 minutes; past that the answer is the same and nothing is sent", async () => {
     await withDb(async (db) => {
       const { box, browser } = setup(db);
@@ -164,6 +178,35 @@ describe("POST /api/auth/code", () => {
       expect((await askCode(db, browser().deps, "other@example.com", "198.51.100.8")).status).toBe(200);
       expect(box.sent).toHaveLength(11);
     });
+  });
+
+  test("one client network may ask for 20 codes a day, across hours; an IPv6 client counts by its /48", async () => {
+    await withDb(async (db) => {
+      let now = T0;
+      const { box, browser } = setup(db, mailbox(), () => now);
+      for (let i = 0; i < 20; i++) {
+        now = minutes(Math.floor(i / 10) * 61);
+        expect((await askCode(db, browser().deps, `v4-${i}@example.com`, "198.51.100.7")).status, String(i)).toBe(200);
+      }
+      now = minutes(130);
+      expect((await askCode(db, browser().deps, "v4-20@example.com", "198.51.100.7")).status).toBe(429);
+
+      // twenty /64s of one /48, each under its own hourly limit, share the /48's daily cap
+      for (let i = 0; i < 20; i++) {
+        expect((await askCode(db, browser().deps, `v6-${i}@example.com`, `2001:db8:1:${(i + 1).toString(16)}::5`)).status, String(i)).toBe(200);
+      }
+      expect((await askCode(db, browser().deps, "v6-20@example.com", "2001:db8:1:ff::5")).status).toBe(429);
+      expect((await askCode(db, browser().deps, "v6-21@example.com", "2001:db8:2:1::5")).status).toBe(200);
+      expect(box.sent).toHaveLength(41);
+    });
+  });
+
+  test("ipNetwork counts IPv4 as it is and an IPv6 /64 by its /48", () => {
+    expect(ipNetwork("198.51.100.7")).toBe("198.51.100.7");
+    expect(ipNetwork("2001:db8:1:2::/64")).toBe("2001:db8:1::/48");
+    expect(ipNetwork("2001:db8::/64")).toBe("2001:db8:0::/48");
+    expect(ipNetwork("::/64")).toBe("0:0:0::/48");
+    expect(ipNetwork("unknown")).toBe("unknown");
   });
 
   test("the whole site sends at most its daily cap, alerts the contact address once at the cap, then sends nothing", async () => {

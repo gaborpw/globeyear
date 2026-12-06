@@ -3,7 +3,7 @@
 // A code is 6 digits from crypto.randomInt. The database keeps only codeHash: an HMAC-SHA256, under the server's
 // secret, of the address and the code together, so a code proves only the address it was sent to (a lesson from
 // Peter's other app, where a code kept against the account confirmed an address it was never sent to). One code per
-// address: a new one replaces the old. It is good for CODE_TTL_MS and MAX_ATTEMPTS tries, and checkCode counts the try
+// address and purpose (sign-in or deletion): a new one replaces the old. It is good for CODE_TTL_MS and MAX_ATTEMPTS tries, and checkCode counts the try
 // and spends the code in the one UPDATE that compares it, so racing tries can never get more than five between them.
 //
 // The limits are counted in Postgres, in the statement that counts them (countHit), so a restart or two requests at
@@ -45,6 +45,11 @@ export const SIGN_IN_LIMITS = {
   addressDay: { max: 10, windowMs: DAY },
   /** Codes asked for from one client address: 10 an hour. */
   ipCodes: { max: 10, windowMs: HOUR },
+  /**
+   * Codes asked for from one client network a day: 20, so a few addresses cannot use up the site's cap. Counted by
+   * network (an IPv6 client by its /48, ipNetwork), so rotating through one network's addresses does not help.
+   */
+  ipCodesDay: { max: 20, windowMs: DAY },
   /** Codes checked from one client address, across all codes: 30 an hour. */
   ipChecks: { max: 30, windowMs: HOUR },
   /** Codes sent by the whole site: 500 a day, then an alert to the contact address. */
@@ -56,15 +61,41 @@ export type SignInLimits = typeof SIGN_IN_LIMITS;
 /** What the codes and limits work with; each defaults to the real one. */
 export type CodeDeps = { db?: Db; secret?: string; now?: () => Date };
 
+/**
+ * What a code is for: signing in, or deleting the account it was sent to (section 9). The purpose is in the code's HMAC,
+ * so a code proves only the one thing it was sent for: a sign-in code cannot delete an account, and a deletion code
+ * cannot sign in.
+ */
+export type CodePurpose = "sign-in" | "delete";
+
+/** The HMAC label of each purpose. The sign-in label is the one codes were first stored under. */
+const CODE_LABEL: Record<CodePurpose, string> = { "sign-in": "globeyear login code", delete: "globeyear delete code" };
+
+/**
+ * The network a client address is counted by for the daily cap: an IPv4 address as it is, and an IPv6 client (which
+ * clientIp in src/server/http.ts already gives as its /64, written like `2001:db8:1::/64`) by its /48, the block one
+ * site is usually given. Anything else (`unknown`) as it is.
+ */
+export function ipNetwork(client: string): string {
+  const match = /^([0-9a-f:]*)::\/64$/.exec(client);
+  if (match === null) return client;
+  const groups = match[1] === "" ? [] : match[1].split(":");
+  while (groups.length < 3) groups.push("0");
+  return `${groups.slice(0, 3).join(":")}::/48`;
+}
+
 /** A new code: 6 digits, each from a cryptographic source, leading zeros kept. */
 export function newCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, "0");
 }
 
-/** What is stored in place of `code` sent to `email`: an HMAC of both, so it matches only for that address. */
-export function codeHash(email: string, code: string, secret: string): string {
+/**
+ * What is stored in place of `code` sent to `email` for `purpose`: an HMAC of all three, so it matches only for that
+ * address and that purpose.
+ */
+export function codeHash(email: string, code: string, secret: string, purpose: CodePurpose = "sign-in"): string {
   checkSecret(secret);
-  return createHmac("sha256", secret).update(`globeyear login code\n${email}\n${code}`, "utf8").digest("base64url");
+  return createHmac("sha256", secret).update(`${CODE_LABEL[purpose]}\n${email}\n${code}`, "utf8").digest("base64url");
 }
 
 /** The stored key of limit `kind` for `subject` (an address, a client's network, "site"): an HMAC, never the subject. */
@@ -89,16 +120,19 @@ export async function countHit(kind: string, subject: string, limit: SignInLimit
   return row.count;
 }
 
-/** Makes a new code for `email`, replacing any it had, and returns it, to be emailed. Only its HMAC is stored. */
-export async function issueCode(email: string, deps: CodeDeps & { secret: string }): Promise<string> {
+/**
+ * Makes a new code for `email` and `purpose`, replacing any code it had for that purpose (a code for the other purpose
+ * stays), and returns it, to be emailed. Only its HMAC is stored.
+ */
+export async function issueCode(email: string, deps: CodeDeps & { secret: string }, purpose: CodePurpose = "sign-in"): Promise<string> {
   const now = (deps.now ?? (() => new Date()))();
   const database = deps.db ?? defaultDb();
   const code = newCode();
-  const values = { codeHash: codeHash(email, code, deps.secret), createdAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, usedAt: null };
+  const values = { codeHash: codeHash(email, code, deps.secret, purpose), createdAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, usedAt: null };
   await database
     .insert(loginCode)
-    .values({ email, ...values })
-    .onConflictDoUpdate({ target: loginCode.email, set: values });
+    .values({ email, purpose, ...values })
+    .onConflictDoUpdate({ target: [loginCode.email, loginCode.purpose], set: values });
   return code;
 }
 
@@ -106,20 +140,22 @@ export async function issueCode(email: string, deps: CodeDeps & { secret: string
  * Whether `code` is the good code of `email`, spending it if so. One UPDATE counts the try and compares it: it touches
  * the row only while the code is unused, unexpired and under MAX_ATTEMPTS tries, adds one try, and marks the code used
  * when the HMAC matches. So no read-then-write: two tries at once are counted twice, and a right code sent twice at
- * once signs in once. A code not in the form of 6 digits is false without a try counted.
+ * once signs in once. A code is checked only against the code for its own purpose, and a code for the other purpose
+ * is a wrong try. A code not in the form of 6 digits is false
+ * without a try counted.
  */
-export async function checkCode(email: string, code: string, deps: CodeDeps & { secret: string }): Promise<boolean> {
+export async function checkCode(email: string, code: string, deps: CodeDeps & { secret: string }, purpose: CodePurpose = "sign-in"): Promise<boolean> {
   if (!/^\d{6}$/.test(code)) return false;
   const now = (deps.now ?? (() => new Date()))();
   const database = deps.db ?? defaultDb();
-  const hash = codeHash(email, code, deps.secret);
+  const hash = codeHash(email, code, deps.secret, purpose);
   const [row] = await database
     .update(loginCode)
     .set({
       attempts: sql`${loginCode.attempts} + 1`,
       usedAt: sql`case when ${loginCode.codeHash} = ${hash} then ${now.toISOString()}::timestamptz else null end`,
     })
-    .where(and(eq(loginCode.email, email), isNull(loginCode.usedAt), gt(loginCode.expiresAt, now), lt(loginCode.attempts, MAX_ATTEMPTS)))
+    .where(and(eq(loginCode.email, email), eq(loginCode.purpose, purpose), isNull(loginCode.usedAt), gt(loginCode.expiresAt, now), lt(loginCode.attempts, MAX_ATTEMPTS)))
     .returning({ usedAt: loginCode.usedAt });
   return row !== undefined && row.usedAt !== null;
 }

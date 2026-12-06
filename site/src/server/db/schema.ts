@@ -316,7 +316,10 @@ export const session = pgTable(
 export const loginCode = pgTable(
   "login_code",
   {
-    email: text("email").primaryKey(),
+    email: text("email").notNull(),
+    // what the code is for (CodePurpose in src/server/login-code.ts): one code per address and purpose, so asking for
+    // a sign-in code never ends a deletion code on its way, or the other way round
+    purpose: text("purpose", { enum: ["sign-in", "delete"] }).notNull(),
     codeHash: text("code_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -324,6 +327,8 @@ export const loginCode = pgTable(
     usedAt: timestamp("used_at", { withTimezone: true }),
   },
   (t) => [
+    primaryKey({ name: "login_code_pkey", columns: [t.email, t.purpose] }),
+    check("login_code_purpose_check", sql`${t.purpose} in ('sign-in', 'delete')`),
     // as the account's email: lower-cased, one @, no white space, 254 at most
     check(
       "login_code_email_check",

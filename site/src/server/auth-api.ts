@@ -9,8 +9,9 @@
 //
 // Rate limits: 30 requests a minute per client address over these routes together (in memory, src/server/ratelimit.ts),
 // and for the code routes section 5's limits, kept in Postgres (src/server/login-code.ts): codes asked for and codes
-// checked per client address (429 past them), codes per address and for the whole site (past them, the same answer
-// and no email, so no answer says which addresses play or are limited). The site's cap alerts the contact address once.
+// checked per client address, and codes asked for per client network a day (429 past them); codes per address and
+// for the whole site (past them, the same answer and no email, so no answer says which addresses play or are
+// limited). The site's cap alerts the contact address once.
 import "server-only";
 import { cookies as requestCookies } from "next/headers";
 import { db as defaultDb } from "./db/client";
@@ -19,7 +20,7 @@ import { signInOn } from "./env";
 import { z } from "zod";
 import { ApiError, NO_STORE, answerError, report } from "./errors";
 import { checkSignInPost, clientIp, json, parseJson, readBody } from "./http";
-import { SIGN_IN_LIMITS, checkCode, countHit, issueCode, sweep } from "./login-code";
+import { SIGN_IN_LIMITS, checkCode, countHit, ipNetwork, issueCode, sweep } from "./login-code";
 import type { SignInLimits } from "./login-code";
 import { sendMail } from "./mail";
 import type { Mail } from "./mail";
@@ -143,7 +144,9 @@ export async function codePost(request: Request, deps: AuthDeps = {}): Promise<R
     const limits = deps.limits ?? SIGN_IN_LIMITS;
     const code = { db: deps.db ?? defaultDb(), secret: deps.secret ?? playerSecret(), now: deps.now };
 
-    if ((await countHit("ip-codes", clientIp(request.headers), limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
+    const client = clientIp(request.headers);
+    if ((await countHit("ip-codes", client, limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
+    if ((await countHit("ip-codes-day", ipNetwork(client), limits.ipCodesDay, code)) > limits.ipCodesDay.max) throw new ApiError("too_many");
     await sweep(code);
     const short = await countHit("address-short", email, limits.addressShort, code);
     const day = await countHit("address-day", email, limits.addressDay, code);

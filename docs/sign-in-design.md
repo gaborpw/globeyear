@@ -404,6 +404,13 @@ address's limits answer `too_many`. The 500th code of a UTC day emails one alert
 request sweeps codes over 24 hours old, ended limit windows and ended sessions, so no scheduled job is needed. The
 code is in the email's text, not its subject.
 
+After the feature's security review (6 December 2026): `login_code` keeps one code per address *and purpose*
+(sign-in or deletion), so asking for a sign-in code never ends a deletion code on its way; a code's purpose is also in
+its HMAC. One client network may ask for 20 codes a day (an IPv6 client counted by its /48), so a few addresses cannot
+use up the site's 500 a day. The server also sweeps when it starts and every hour (`site/src/server/sweeper.ts`), so
+codes and counters go on time on a quiet day or with sign-in off. Addresses that reach one mailbox (`a+1@`, dotted
+Gmail) are counted apart; the per-network and site caps bound them.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.

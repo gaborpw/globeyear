@@ -10,12 +10,15 @@ CREATE TABLE "auth_limit" (
 );
 --> statement-breakpoint
 CREATE TABLE "login_code" (
-	"email" text PRIMARY KEY NOT NULL,
+	"email" text NOT NULL,
+	"purpose" text NOT NULL,
 	"code_hash" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"used_at" timestamp with time zone,
+	CONSTRAINT "login_code_pkey" PRIMARY KEY("email","purpose"),
+	CONSTRAINT "login_code_purpose_check" CHECK ("login_code"."purpose" in ('sign-in', 'delete')),
 	CONSTRAINT "login_code_email_check" CHECK ("login_code"."email" = lower("login_code"."email") and length("login_code"."email") <= 254 and "login_code"."email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
 	CONSTRAINT "login_code_hash_check" CHECK ("login_code"."code_hash" ~ '^[A-Za-z0-9_-]{43}$'),
 	CONSTRAINT "login_code_attempts_check" CHECK ("login_code"."attempts" between 0 and 5),
