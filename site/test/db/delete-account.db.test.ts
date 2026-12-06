@@ -281,7 +281,11 @@ describe("deleting an account", () => {
       const { deps } = browser(db, box, { [SESSION_COOKIE]: a.token });
       expect((await askDeleteCode(deps)).status).toBe(200);
       const code = box.codeFor("a@example.com");
-      for (const confirm of [undefined, "", "delete", "Delete", " DELETE", "DELETE ", true]) {
+      // no confirm at all (the helper's default would fill one in, so the body is written here)
+      const bare = await deleteAccountPost(post("/api/auth/delete", { code }), deps);
+      expect(bare.status).toBe(400);
+      expect((await bare.json()).code).toBe("bad_request");
+      for (const confirm of ["", "delete", "Delete", " DELETE", "DELETE ", true, null]) {
         const answer = await remove(deps, code, confirm);
         expect(answer.status, String(confirm)).toBe(400);
         expect((await answer.json()).code).toBe("bad_request");
