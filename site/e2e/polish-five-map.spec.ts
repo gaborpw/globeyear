@@ -95,6 +95,9 @@ test.describe("Next map while the next map loads", () => {
   for (const [page_, path] of [["the daily", "/"], ["a random set", "/random"]] as const) {
     test(`on ${page_}: the button says it is loading, taps there send nothing, even as the map comes in, and a tap on Guess once it shows does`, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+      // the page's clock, faked but running as usual until it is paused below, so the test, not a timer, says when
+      // Guess takes taps again
+      await page.clock.install();
       // map 1 comes at once; map 2, fetched while map 1's reveal is read, is held back
       const maps = await holdMaps(page, 1);
       const guesses: string[] = [];
@@ -124,31 +127,32 @@ test.describe("Next map while the next map loads", () => {
       await expect(loading).toHaveAttribute("aria-busy", "true");
       expect(Number(await loading.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
       expect(maps.held()).toBe(1);
-      // a quick tap where Guess sits meets the loading button, and sends nothing
+      // a quick tap where Guess sits meets the loading button, and sends nothing (checked at the end: a guess it sent
+      // would go before map 2's)
       expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent, at)).toBe(LOADING_NEXT);
       await page.touchscreen.tap(at.x, at.y);
-      await page.waitForTimeout(300);
-      expect(guesses).toHaveLength(1);
 
       // A player who keeps tapping the loading button: the map comes, Guess appears under the finger, and the taps go on
-      // until Guess takes taps again. None of them sends a year: the player never aimed one at map 2.
+      // while it settles. None of them sends a year: the player never aimed one at map 2. The clock stands still
+      // meanwhile, so Guess cannot begin to take taps between a look at it and the next tap (with a running clock it
+      // sometimes did, and that tap sent map 2's guess: about one run in twelve).
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
       maps.release();
       let onGuess = 0;
-      for (let i = 0; i < 200; i++) {
-        const shown = await guess.count();
-        if (shown > 0 && (await guess.isEnabled())) break;
-        if (shown > 0) onGuess += 1;
+      while (onGuess < 5) {
+        if ((await guess.count()) > 0) {
+          await expect(guess).toBeDisabled();
+          onGuess += 1;
+        }
         await page.touchscreen.tap(at.x, at.y);
-        await page.waitForTimeout(25);
       }
-      // some of those taps met map 2's Guess while it was settling
-      expect(onGuess).toBeGreaterThan(0);
       await expect(reveal).toHaveCount(0);
       await expect(page.getByTestId("day-progress")).toHaveText("Map 2 of 5");
-      await page.waitForTimeout(300);
-      expect(guesses).toHaveLength(1);
+      await expect(guess).toBeDisabled();
 
-      // a tap once the map is on screen and Guess takes taps sends map 2's guess
+      // time goes on, and a tap once Guess takes taps sends map 2's guess, the first since map 1's: none of the taps
+      // above sent one, or it would be in `guesses` before it
+      await page.clock.resume();
       await expect(guess).toBeEnabled();
       const second = page.waitForResponse(isGuess);
       await page.touchscreen.tap(at.x, at.y);

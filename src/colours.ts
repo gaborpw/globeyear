@@ -36,6 +36,18 @@ export function ownerPairs(periods: Period[], atomNeighbours: Array<[string, str
 }
 
 /**
+ * The rows that can be on a map built from `from` on: those that end on or after 1 January of `from` (or never), and every row of a polity
+ * that rules one of them. A polity that ended before the first year built is on no map, and colouring it would move the colours of the
+ * polities after it in assignColours's order, so the 1945 maps would change when rows before 1945 come in.
+ */
+export function rowsFrom(periods: Period[], from: number): Period[] {
+  const first = `${from}-01-01`;
+  const reaches = (p: Period) => p.end === null || p.end >= first;
+  const rulers = new Set(periods.filter(reaches).flatMap(p => (p.ruler === null ? [] : [p.ruler])));
+  return periods.filter(p => reaches(p) || rulers.has(p.polity));
+}
+
+/**
  * polity -> colour index 0..PALETTE_SIZE-1, so no two bordering owners share one. The most-bordered polity goes first (ties by slug),
  * and each takes the free index fewest polities use so far, which spreads the eight colours evenly. Nothing depends on input order.
  */
