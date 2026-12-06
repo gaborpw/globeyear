@@ -23,6 +23,20 @@ test("the principal atom is the earliest one held without a ruler, then the larg
   expect(principal.get("mal")).toBe("A0:BBB");
 });
 
+test("from a first year, rows that end before it do not choose the principal atom", () => {
+  // The Soviet Union's rows of 1939 to 1944 (work item 9b) start before its 1945 floor; a build that starts in 1945 keeps the 1945 choice.
+  const ps = [
+    P("sov", "1939-11-01", "1941-06-21", ["A1:EAST"], null, "Soviet Union"),
+    P("sov", "1944-07-28", "1944-12-31", ["A1:EAST"], null, "Soviet Union"),
+    P("sov", "1945-01-01", "1991-12-24", ["A1:BIG", "A1:EAST"], null, "Soviet Union", "floor;"),
+  ];
+  const atoms = [atom("A1:EAST", 30000), atom("A1:BIG", 3000000)];
+  expect(principalAtoms(ps, atoms).get("sov")).toBe("A1:EAST");
+  expect(principalAtoms(ps, atoms, 1945).get("sov")).toBe("A1:BIG");
+  expect(run(ps, atoms, "sov", "1950-12-31")).toMatchObject({ start: "1944-07-28", fromFloor: false });
+  expect(nameRun("sov", "1950-12-31", ps, principalAtoms(ps, atoms, 1945))).toMatchObject({ start: "1945-01-01", fromFloor: true });
+});
+
 test("equal start and equal area go to the smaller id", () => {
   const ps = [P("tie", "1950-01-01", null, ["A0:ZZZ", "A0:MMM"])];
   expect(principalAtoms(ps, [atom("A0:ZZZ", 10000), atom("A0:MMM", 10000)]).get("tie")).toBe("A0:MMM");
@@ -159,7 +173,10 @@ describe.skipIf(!hasSources())("the real names", () => {
     expect(principal.get("netherlands")).toBe("A0:NLD");
     expect(principal.get("france")).toBe("A1:FRA:FR-57");
     expect(principal.get("china")).toBe("A1:CHN:CN-XJ");
-    expect(principal.get("ussr")).toBe("A1:RUS:RU-SA");
+    // The Soviet Union's earliest rows are now those of 1939 in eastern Poland (work item 9b); the 1945 maps read their names from 1945 on,
+    // where Sakha still stands for it (compile.ts and clues.ts pass their first year).
+    expect(principal.get("ussr")).toBe("A1:BLR:BY-BR");
+    expect(principalAtoms(periods, atoms, 1945).get("ussr")).toBe("A1:RUS:RU-SA");
     expect(principal.get("egypt")).toBe("A0:EGY");
     expect(principal.get("uar")).toBe("A0:EGY");
     expect(principal.get("suriname")).toBe("A0:SUR");
