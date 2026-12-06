@@ -3,7 +3,7 @@
 // work: a stolen session alone, a sign-in code, another account's code, no DELETE, a sixth try, an expired code, another
 // site, sign-in dark. Each test has a database of its own (test/db/helpers.ts). Needs Postgres: `docker compose up -d
 // --wait` in site/.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { codePost, deleteAccountPost, deleteCodePost, verifyPost } from "../../src/server/auth-api";
 import type { AuthDeps } from "../../src/server/auth-api";
@@ -162,6 +162,24 @@ describe("nobody else can block a deletion", () => {
       // the deletion code sent before is still good: the sign-in codes did not end it
       expect((await remove(deps, deleteCode)).status).toBe(200);
       expect(await accountExists(db, a.accountId)).toBe(false);
+    });
+  });
+
+  test("wrong sign-in codes tried against the address use none of the deletion code's tries", async () => {
+    await withDb(async (db) => {
+      const box = mailbox();
+      const a = await newAccount(db, "a@example.com");
+      const { deps } = browser(db, box, { [SESSION_COOKIE]: a.token });
+      expect((await askDeleteCode(deps)).status).toBe(200);
+      const deleteCode = box.codeFor("a@example.com");
+      // a stranger asks for a sign-in code for the address, then guesses it wrong until it is used up
+      expect((await codePost(post("/api/auth/code", { email: "a@example.com" }, SITE, "198.51.100.1"), browser(db, box).deps)).status).toBe(200);
+      for (let i = 0; i < 6; i++) {
+        await verifyPost(post("/api/auth/verify", { email: "a@example.com", code: wrong(deleteCode) }, SITE, "198.51.100.2"), browser(db, box).deps);
+      }
+      const [row] = await db.select({ attempts: loginCode.attempts }).from(loginCode).where(and(eq(loginCode.email, "a@example.com"), eq(loginCode.purpose, "delete")));
+      expect(row.attempts).toBe(0);
+      expect((await remove(deps, deleteCode)).status).toBe(200);
     });
   });
 
