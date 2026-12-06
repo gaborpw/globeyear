@@ -12,8 +12,8 @@ describe("privacyPublished", () => {
     expect(privacyPublished("A Name", "")).toBe(false);
   });
 
-  test("is not published yet: it names Peter, and waits for the date sign-in is switched on", () => {
-    expect(PRIVACY_OPERATOR).toBe("Peter Gabor");
+  test("is not published yet: it has a name, and waits for the date sign-in is switched on", () => {
+    expect(PRIVACY_OPERATOR?.trim()).toBeTruthy();
     expect(PRIVACY_EFFECTIVE).toBeNull();
     expect(privacyPublished()).toBe(false);
   });

@@ -103,6 +103,7 @@ describe("tables", () => {
       "era_daily.view_lon real",
       "era_daily.view_lat real",
       "login_code.email text",
+      "login_code.purpose text",
       "login_code.code_hash text",
       "login_code.created_at timestamp with time zone",
       "login_code.expires_at timestamp with time zone",

@@ -9,8 +9,9 @@
 //
 // Rate limits: 30 requests a minute per client address over these routes together (in memory, src/server/ratelimit.ts),
 // and for the code routes section 5's limits, kept in Postgres (src/server/login-code.ts): codes asked for and codes
-// checked per client address (429 past them), codes per address and for the whole site (past them, the same answer
-// and no email, so no answer says which addresses play or are limited). The site's cap alerts the contact address once.
+// checked per client address, and codes asked for per client network a day (429 past them); codes per address and
+// for the whole site (past them, the same answer and no email, so no answer says which addresses play or are
+// limited). The site's cap alerts the contact address once.
 import "server-only";
 import { cookies as requestCookies } from "next/headers";
 import { db as defaultDb } from "./db/client";
@@ -19,7 +20,7 @@ import { signInOn } from "./env";
 import { z } from "zod";
 import { ApiError, NO_STORE, answerError, report } from "./errors";
 import { checkSignInPost, clientIp, json, parseJson, readBody } from "./http";
-import { SIGN_IN_LIMITS, checkCode, countHit, issueCode, sweep } from "./login-code";
+import { DELETE_COUNTED, SIGN_IN_COUNTED, SIGN_IN_LIMITS, checkCode, countHit, ipNetwork, issueCode, sweep } from "./login-code";
 import type { CodePurpose, SignInLimits } from "./login-code";
 import { sendMail } from "./mail";
 import type { Mail } from "./mail";
@@ -161,19 +162,28 @@ function deletedMail(to: string): Mail {
 }
 
 /**
- * Emails a new code for `purpose` to `email`, replacing any code it had, within section 5's limits. Too many codes
- * asked for from the client address is too_many (thrown). Returns false, sending nothing, when the address or the site
- * has reached its limit; true when the email was handed to Resend or failed (a failure is logged without the address).
- * Sweeps old codes, limits and sessions first. The 500th code of a day also sends the alert.
+ * What a code's own limits count: a sign-in code its address; a deletion code the account it deletes, so that nobody
+ * can block a deletion by asking for sign-in codes to the account's address (the feature's security review).
  */
-async function sendCode(request: Request, email: string, purpose: CodePurpose, deps: AuthDeps, where: string): Promise<boolean> {
+export type CodeCounted = { kinds: readonly [short: string, day: string]; subject: string };
+
+/**
+ * Emails a new code for `purpose` to `email`, replacing any code it had for that purpose, within section 5's limits.
+ * Too many codes asked for from the client address, or its network in a day, is too_many (thrown). Returns false,
+ * sending nothing, when the code's own subject (`counted`) or the site has reached its limit; true when the email was
+ * handed to Resend or failed (a failure is logged without the address). Sweeps old codes, limits and sessions first.
+ * The 500th code of a day also sends the alert.
+ */
+async function sendCode(request: Request, email: string, purpose: CodePurpose, counted: CodeCounted, deps: AuthDeps, where: string): Promise<boolean> {
   const limits = deps.limits ?? SIGN_IN_LIMITS;
   const code = { db: deps.db ?? defaultDb(), secret: deps.secret ?? playerSecret(), now: deps.now };
 
-  if ((await countHit("ip-codes", clientIp(request.headers), limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
+  const client = clientIp(request.headers);
+  if ((await countHit("ip-codes", client, limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
+  if ((await countHit("ip-codes-day", ipNetwork(client), limits.ipCodesDay, code)) > limits.ipCodesDay.max) throw new ApiError("too_many");
   await sweep(code);
-  const short = await countHit("address-short", email, limits.addressShort, code);
-  const day = await countHit("address-day", email, limits.addressDay, code);
+  const short = await countHit(counted.kinds[0], counted.subject, limits.addressShort, code);
+  const day = await countHit(counted.kinds[1], counted.subject, limits.addressDay, code);
   if (short > limits.addressShort.max || day > limits.addressDay.max) return false;
   const site = await countHit("site", "site", limits.siteDay, code);
   if (site > limits.siteDay.max) return false;
@@ -208,7 +218,8 @@ export async function codePost(request: Request, deps: AuthDeps = {}): Promise<R
     admit(request, deps);
     const body = CODE_BODY.safeParse(parseJson(await readBody(request)));
     if (!body.success) throw new ApiError("bad_request");
-    await sendCode(request, addressOf(body.data.email), "sign-in", deps, "POST /api/auth/code");
+    const email = addressOf(body.data.email);
+    await sendCode(request, email, "sign-in", { kinds: SIGN_IN_COUNTED, subject: email }, deps, "POST /api/auth/code");
     return json({ sent: true });
   } catch (e) {
     return answerError(e, "POST /api/auth/code");
@@ -255,16 +266,17 @@ async function signedInAccount(deps: AuthDeps): Promise<{ accountId: string; ema
 /**
  * POST /api/auth/delete-code: emails a deletion code to the address of the account signed in on this browser, the
  * first half of section 9's fresh proof. The address comes only from the session, never from the request, so a code
- * can go only to the account's own address. Needs a good session (else signed_out). The same limits as sign-in codes
- * count, under the same address; as the account's own address is no secret to the person signed in, reaching its
- * limit, or the site's, is too_many here.
+ * can go only to the account's own address. Needs a good session (else signed_out). Counted under the account, not
+ * the address (3 per 15 minutes, 10 a day), and against the client's and the site's caps as sign-in codes are; as the
+ * account's own address is no secret to the person signed in, reaching a limit is too_many here.
  */
 export async function deleteCodePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
     admit(request, deps);
-    const { email } = await signedInAccount(deps);
-    if (!(await sendCode(request, email, "delete", deps, "POST /api/auth/delete-code"))) throw new ApiError("too_many");
+    const { accountId, email } = await signedInAccount(deps);
+    const counted = { kinds: DELETE_COUNTED, subject: accountId };
+    if (!(await sendCode(request, email, "delete", counted, deps, "POST /api/auth/delete-code"))) throw new ApiError("too_many");
     return json({ sent: true });
   } catch (e) {
     return answerError(e, "POST /api/auth/delete-code");

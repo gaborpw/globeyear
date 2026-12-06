@@ -404,12 +404,21 @@ address's limits answer `too_many`. The 500th code of a UTC day emails one alert
 request sweeps codes over 24 hours old, ended limit windows and ended sessions, so no scheduled job is needed. The
 code is in the email's text, not its subject.
 
+After the feature's security review (6 December 2026): `login_code` keeps one code per address *and purpose*
+(sign-in or deletion), so asking for a sign-in code never ends a deletion code on its way; a code's purpose is also in
+its HMAC. One client network may ask for 20 codes a day (an IPv6 client counted by its /48), so a few addresses cannot
+use up the site's 500 a day. The server also sweeps when it starts and every hour (`site/src/server/sweeper.ts`), so
+codes and counters go on time on a quiet day or with sign-in off. Addresses that reach one mailbox (`a+1@`, dotted
+Gmail) are counted apart; the per-network and site caps bound them.
+
 **As built, step 5b (deleting an account; no migration).** `POST /api/auth/delete-code` emails a deletion code to the
 signed-in account's own address (taken from the session, never the request); `POST /api/auth/delete` takes
 `{ code, confirm: "DELETE" }` and deletes (`site/src/server/delete-account.ts`). A code's purpose is in its HMAC
 (`codeHash` in `site/src/server/login-code.ts`), so a sign-in code cannot delete and a deletion code cannot sign in;
-the sign-in label is unchanged, so codes already stored still check. Deletion codes count against the same address and
-client limits as sign-in codes; past them the answer is `too_many`, since the person is signed in and knows the address.
+the sign-in label is unchanged, so codes already stored still check. Deletion codes are counted under the account
+(3 per 15 minutes, 10 a day), not the address, so nobody can block a deletion by asking for sign-in codes to the
+address; the client and site caps count them as well. Past a limit the answer is `too_many`, since the person is
+signed in and knows the address.
 One transaction locks the account row, then deletes its sessions, any code for its address, its address's limit
 counters, the account and its player (results and random sets go by cascade; random puzzles stay with no owner). Then
 the browser's session cookie is expired and the last email confirms it; a failed email is logged without the address
