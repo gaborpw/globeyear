@@ -58,11 +58,16 @@ export function principalAtoms(periods: Period[], atoms: Atom[], from?: number):
  * "United Arab Republic"), but across an occupation only within one polity (Japan before, during and after its
  * occupation). Only rows whose own polity has this atom as its principal one are label rows, so a territory
  * held under the state's polity can never lend its name. Undefined when this polity has no principal atom or does not hold it on `date`.
+ * With `from` (a build's first year), rows that end before 1 January of it are left out, so a run never chains back into years that build
+ * does not draw: its first row is then the build's own floor row, as before the earlier rows were written.
  */
-export function nameRun(polity: string, date: string, periods: Period[], principal: Map<string, string>): NameRun | undefined {
+export function nameRun(polity: string, date: string, periods: Period[], principal: Map<string, string>, from?: number): NameRun | undefined {
   const atom = principal.get(polity);
   if (atom === undefined) return undefined;
-  const labels = periods.filter(p => ownLabel(p) && p.atoms.includes(atom) && principal.get(p.polity) === atom);
+  const fromDay = from === undefined ? undefined : `${from}-01-01`;
+  const labels = periods.filter(
+    p => ownLabel(p) && p.atoms.includes(atom) && principal.get(p.polity) === atom && (fromDay === undefined || p.end === null || p.end >= fromDay),
+  );
   const here = labels.find(p => p.polity === polity && covers(p, date));
   if (!here) return undefined;
   const rows = [here];
