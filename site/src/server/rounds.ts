@@ -10,8 +10,9 @@
 // - Each era is played on its own: the modern one from data/index.json, an older one from data/eras/<era>/ when the
 //   data has it (not_found when it does not). An older era's daily has its own schedule (ensureEraSchedule), its days
 //   numbered as the modern ones, and its score its own pace (src/game/score.ts).
-// - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it. The
-//   guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
+// - A puzzle id is the key to its round: whoever holds a valid id gets its map and names and may guess on it, except
+//   a round of a five-map day, whose map and names only a player for whom it is their next round, or a played one,
+//   gets (mayView; not_found for anyone else, a request with no player included). The guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
 //   second guess, or twenty at once, all answer the first stored result.
 // - A daily takes a guess only on its own day: the guess's local date must be the date it is the daily of. The id of
 //   a daily is the same for everyone and never changes, so without this a player could store a result on an old day
@@ -503,9 +504,36 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era
   return viewOf({ ...row, kind: "random" }, deps, null);
 }
 
-/** The puzzle's play file, exactly as built. Anyone holding the id may have it; no player is needed. */
-export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Buffer> {
+/**
+ * Who asks for a puzzle's map or names: the request's existing player, or null when it has none (findPlayer in
+ * identity.ts, which makes no player). Asked only for a round of a five-map day.
+ */
+export type Viewer = () => Promise<string | null>;
+
+/**
+ * Throws not_found, as for an unknown id, unless the viewer may see this puzzle's map and names. A one-map daily, a
+ * random round and a round of a random set: anyone holding the id, as before. A round of a five-map day: only a player
+ * who already exists and for whom it is their next round or one they have played (orderOfDay). Each player's first map
+ * is a different one of the day's five, so without this, new players (or ids passed around) would give every map of
+ * the day before a guess, to be sorted in time by their borders (docs/five-map-daily.md, "Order per player").
+ */
+async function mayView(row: PuzzleRow, deps: RoundDeps, viewer: Viewer | null): Promise<void> {
+  if (row.kind !== "day_round") return;
+  const me = viewer ? await viewer() : null;
+  if (me === null) throw new ApiError("not_found");
+  const { played, order } = await orderOfDay(me, row.era, row.roundDay ?? 0, deps);
+  if (played.some((p) => p.puzzle.id === row.id)) return;
+  if (played.length < DAY_MAPS && order[played.length] === roundOf(row)) return;
+  throw new ApiError("not_found");
+}
+
+/**
+ * The puzzle's play file, exactly as built. Anyone holding the id may have it, with no player, except a round of a
+ * five-map day, which only its player may (mayView): `viewer` names them, and without one it is not_found.
+ */
+export async function getMap(puzzleId: string, deps: RoundDeps = {}, viewer: Viewer | null = null): Promise<Buffer> {
   const row = await findPuzzle(puzzleId, deps);
+  await mayView(row, deps, viewer);
   const entry = await liveEntry(row, deps);
   const bytes = await playFile(entry.id, dirOf(deps), row.era);
   if (bytes === null) throw new ApiError("puzzle_retired");
@@ -513,8 +541,9 @@ export async function getMap(puzzleId: string, deps: RoundDeps = {}): Promise<Bu
 }
 
 /** The puzzle's names, one per shape of the play file and in its order. Same rules as getMap. */
-export async function getNames(puzzleId: string, deps: RoundDeps = {}): Promise<Reveal> {
+export async function getNames(puzzleId: string, deps: RoundDeps = {}, viewer: Viewer | null = null): Promise<Reveal> {
   const row = await findPuzzle(puzzleId, deps);
+  await mayView(row, deps, viewer);
   const entry = await liveEntry(row, deps);
   const file = await reveal(entry.id, dirOf(deps), row.era);
   if (file === null) throw new ApiError("puzzle_retired");

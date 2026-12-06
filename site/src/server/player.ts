@@ -133,6 +133,19 @@ export type PlayerDeps = { db?: Db; secret?: string; cookies?: CookieJar };
  * checked next, before any cookie is read or the database is touched.
  */
 export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: string; isNew: boolean }> {
+  return (await anonymousPlayer(deps, true))!;
+}
+
+/**
+ * The anonymous player the cookie names, as getOrCreatePlayer finds it (its cookie set again, the old name moved), or
+ * null when the cookie names none: no player is made. For the routes that must answer only a player who already exists
+ * (the map and names of a round of a five-map day, src/server/rounds.ts).
+ */
+export async function findAnonymousPlayer(deps: PlayerDeps = {}): Promise<string | null> {
+  return (await anonymousPlayer(deps, false))?.id ?? null;
+}
+
+async function anonymousPlayer(deps: PlayerDeps, create: boolean): Promise<{ id: string; isNew: boolean } | null> {
   const jar = deps.cookies ?? (await requestCookies());
   const secret = deps.secret ?? playerSecret();
   const database = deps.db ?? defaultDb();
@@ -162,6 +175,7 @@ export async function getOrCreatePlayer(deps: PlayerDeps = {}): Promise<{ id: st
     }
   }
 
+  if (!create) return null;
   const [created] = await database.insert(player).values({}).returning({ id: player.id });
   settle(created.id);
   return { id: created.id, isNew: true };

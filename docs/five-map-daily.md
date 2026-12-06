@@ -66,6 +66,20 @@ Peter chose "Shuffle per player", with its cost stated: two friends'
   of the day's rounds it is, as players of the day.
 - **Stats** and random sets: unchanged (stats are per day; a set is one
   player's already).
+- **A round's map and names are its player's only.** Each new player's
+  first map is a different one of the five, so the ids of new players
+  (or ids passed around) would give every map of the day before a guess.
+  So `GET /api/puzzle/{id}/map` and `/names` of a round of a five-map day
+  answer only the cookie's existing player, and only for their next round
+  or one they have played; anyone else, a request with no cookie
+  included, gets `not_found`, as for an unknown id (no player is made).
+  One-map dailies, random rounds and random sets keep their old rule.
+  Every answer stays `private, no-store`, so no cache serves one player's
+  round to another.
+- **What we accept:** someone with five throwaway cookies can still see
+  five first maps before playing. That costs about what playing through
+  on one throwaway cookie to peek always did, and no prize or ranking
+  rides on it.
 - **A browser that blocks cookies** is a new player on every request, so
   a new order each time: its first guess plays only when the new player's
   order starts on the round it holds (1 in 5). Before, it could play map 1
@@ -187,7 +201,11 @@ Rules:
   and a guess on a round is refused (`bad_request`) until every round
   before it in the player's own order ("Order per player") has a result.
   With all five ids at once a player could fetch the five maps first and
-  sort them in time by their borders.
+  sort them in time by their borders. With an order per player, a round's
+  map and names also answer only its own player ("Order per player").
+  Someone with five throwaway cookies can still see five first maps, at
+  about the cost of peeking by playing through on one, which was always
+  possible; no prize or ranking rides on it.
 - **The previous version during the deploy** (and after a rollback): it
   reads and writes only kinds `daily` and `random`, so it ignores
   `day_round` rows. Its stats, spread and schedule see nothing new.

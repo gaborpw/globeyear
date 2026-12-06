@@ -122,7 +122,9 @@ today's spread in `src/server/spread.ts`.
   when it is finished or there is none, and the page starts one. A guess on a round of a set is `not_found` for anyone
   but its player, and for them once a newer set of the era has replaced it, and `bad_request` until the rounds before it are guessed; its answer holds `next`, the next round
   (`null` after the fifth), whose id is sent only then.
-- `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes.
+- `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes. They need
+  no player, except for a round of a five-map day: only the cookie's existing player gets it, and only for their next
+  round or one they have played; anyone else (no cookie included, and no player is made) gets `not_found`.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
   it is the daily of (an older or newer daily is `bad_date`); the page sends the date it asked the daily for, so a

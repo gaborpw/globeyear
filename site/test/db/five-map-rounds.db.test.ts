@@ -12,7 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { dayScore } from "../../src/game/score";
 import type { Era } from "../../src/game/eras";
-import { dayGet, dailyGet, guessPost, spreadGet } from "../../src/server/api";
+import { dayGet, dailyGet, guessPost, mapGet, namesGet, spreadGet } from "../../src/server/api";
 import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
@@ -21,7 +21,7 @@ import { daily, dayRound, eraDaily, player, puzzle, result } from "../../src/ser
 import { dayOrder } from "../../src/server/day-order";
 import { ApiError } from "../../src/server/errors";
 import { ensureDaySchedule } from "../../src/server/five-map-schedule";
-import { PLAYER_COOKIE } from "../../src/server/player";
+import { PLAYER_COOKIE, signPlayer } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
 import { getDaily, getDay, getMap, getNames, guess } from "../../src/server/rounds";
 import type { DayView, GuessResult, RoundDeps } from "../../src/server/rounds";
@@ -478,8 +478,8 @@ describe("getDay and the rounds of a five-map day", () => {
         // day 10 scheduled before the release, every round on the old id
         await db.insert(dayRound).values([1, 2, 3, 4, 5].map((roundNo) => ({ era: "modern" as const, number: 10, roundNo, mapId: M1, year: 1947, viewLon: 0, viewLat: 0 })));
         const { next } = await getDay(me, TODAY, after(db));
-        expect(await getMap(next!.puzzleId, after(db))).toEqual(readFileSync(join(dir, "maps", `${NEW}.play.json`)));
-        expect(await codeOf(() => getNames(next!.puzzleId, after(db)))).toBe("no error");
+        expect(await getMap(next!.puzzleId, after(db), async () => me)).toEqual(readFileSync(join(dir, "maps", `${NEW}.play.json`)));
+        expect(await codeOf(() => getNames(next!.puzzleId, after(db), async () => me))).toBe("no error");
         const answer = await guess(me, next!.puzzleId, 1947, 0, TODAY, after(db));
         expect(answer).toMatchObject({ distance: 0, score: 100, span: { startYear: 1945, endYear: 1950 }, next: { round: 2 } });
         expect((await getDay(me, TODAY, after(db))).played).toHaveLength(1);
@@ -867,6 +867,102 @@ describe("the day's spread", () => {
       expect(statuses.slice(0, -1).every((s) => s === 400)).toBe(true);
       const stored = await db.select({ key: result.spreadKey }).from(result);
       expect(stored).toEqual([{ key: null }]);
+    });
+  });
+});
+
+// CodeRabbit on PR 55, and the fix chosen for it: with an order per player, each new player's first map is a different
+// one of the day's five, so ids from new players (or passed around) could give every map of the day before a guess.
+// A round of a five-map day's map and names answer only the player for whom it is the next round or a played one.
+describe("a five-map day's map and names, for their player only", () => {
+  const headers = { host: "localhost:3000", "x-forwarded-for": viaRailway("203.0.113.70") };
+  const get = (path: string) => new Request(`${SITE}${path}`, { headers });
+  /** API deps for a browser sending `who`'s signed cookie, or none. */
+  const as = (db: Db, who: string | null): ApiDeps => ({
+    ...deps(db),
+    limiter: createLimiter(),
+    cookies: cookieJar(who === null ? {} : { [PLAYER_COOKIE]: signPlayer(who, SECRET) }).jar,
+  });
+  const map = (db: Db, who: string | null, id: string) => mapGet(get(`/api/puzzle/${id}/map`), id, as(db, who));
+  const names = (db: Db, who: string | null, id: string) => namesGet(get(`/api/puzzle/${id}/names`), id, as(db, who));
+  /** The statuses of the map and the names of `id` for `who`. */
+  const both = async (db: Db, who: string | null, id: string) => [(await map(db, who, id)).status, (await names(db, who, id)).status];
+
+  test("its own next and played rounds only: not another's, not one later in its order, not without a cookie", async () => {
+    await withDb(async (db) => {
+      const [me, other] = await twoOrders(db);
+      // all five of the day's puzzles exist
+      const ahead = await newPlayer(db);
+      await play(db, ahead, TODAY, 5);
+      const ids = await roundIds(db, 10);
+      const mine = orderOf(me);
+
+      // my first map: mine, private and never stored by a cache between
+      const first = await map(db, me, ids.get(mine[0])!);
+      expect(first.status).toBe(200);
+      expect(first.headers.get("cache-control")).toBe("private, no-store");
+      expect((await names(db, me, ids.get(mine[0])!)).headers.get("cache-control")).toBe("private, no-store");
+      // every later map of my order, before I have played the first: not_found, as an unknown id
+      for (const k of mine.slice(1)) {
+        const answer = await map(db, me, ids.get(k)!);
+        expect(answer.status, `round ${k}`).toBe(404);
+        expect((await answer.json()).code).toBe("not_found");
+        expect((await names(db, me, ids.get(k)!)).status, `round ${k}`).toBe(404);
+      }
+      // another player's first map, when it is not mine
+      const theirs = orderOf(other)[0];
+      if (theirs !== mine[0]) expect(await both(db, me, ids.get(theirs)!)).toEqual([404, 404]);
+      // no cookie: no player, and none is made
+      const players = (await db.select().from(player)).length;
+      for (const k of mine) expect(await both(db, null, ids.get(k)!), `round ${k}`).toEqual([404, 404]);
+      expect(await db.select().from(player)).toHaveLength(players);
+      // a cookie that names no player is no player either
+      expect(await both(db, "3f2504e0-4f89-41d3-9a0c-0305e82c3301", ids.get(mine[0])!)).toEqual([404, 404]);
+
+      // once I guess my first map, my second opens, and my first stays open
+      await guess(me, ids.get(mine[0])!, 1950, 0, TODAY, deps(db));
+      expect(await both(db, me, ids.get(mine[1])!)).toEqual([200, 200]);
+      expect(await both(db, me, ids.get(mine[0])!)).toEqual([200, 200]);
+      expect(await both(db, me, ids.get(mine[2])!)).toEqual([404, 404]);
+    });
+  });
+
+  test("the guess flow through the API: each next map opens as it comes, all five are open once the day is played", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const post = (body: unknown) =>
+        new Request(`${SITE}/api/guess`, { method: "POST", headers: { ...headers, "content-type": "application/json", origin: SITE }, body: JSON.stringify(body) });
+      const day = (await (await dayGet(get(`/api/day?date=${TODAY}`), as(db, me))).json()) as DayView;
+      let next = day.next;
+      const seen: string[] = [];
+      while (next) {
+        expect(await both(db, me, next.puzzleId)).toEqual([200, 200]);
+        seen.push(next.puzzleId);
+        const answer = await guessPost(post({ puzzleId: next.puzzleId, year: 1950, tookMs: 0, localDate: TODAY }), as(db, me));
+        expect(answer.status).toBe(200);
+        next = ((await answer.json()) as GuessResult).next ?? null;
+      }
+      expect(seen).toHaveLength(5);
+      for (const id of seen) expect(await both(db, me, id)).toEqual([200, 200]);
+    });
+  });
+
+  test("an old tab's /api/daily: its current round's map and names open for its player", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      for (let k = 1; k <= 2; k++) {
+        const view = (await (await dailyGet(get(`/api/daily?date=${TODAY}`), as(db, me))).json()) as { puzzleId: string };
+        expect(await both(db, me, view.puzzleId)).toEqual([200, 200]);
+        await guess(me, view.puzzleId, 1950, 0, TODAY, deps(db));
+      }
+    });
+  });
+
+  test("a one-map daily's map and names still need no player", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const view = await getDaily(me, TODAY, deps(db, { fiveMapFrom: 11 }));
+      expect(await both(db, null, view.puzzleId)).toEqual([200, 200]);
     });
   });
 });

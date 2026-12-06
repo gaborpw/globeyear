@@ -615,8 +615,8 @@ describe("guess", () => {
       };
       const one = await roundPuzzle(first);
       const two = await roundPuzzle(second);
-      expect((await getMap(one.id, d)).length).toBeGreaterThan(0);
-      expect((await getNames(one.id, d)).names.length).toBeGreaterThan(0);
+      expect((await getMap(one.id, d, async () => me)).length).toBeGreaterThan(0);
+      expect((await getNames(one.id, d, async () => me)).names.length).toBeGreaterThan(0);
       // not before the player's first map, not on another day's date, then in their order
       expect(await codeOf(() => guess(me, two.id, 1947, 0, "2027-01-10", d))).toBe("bad_request");
       expect(await codeOf(() => guess(me, one.id, 1947, 0, "2027-01-09", d))).toBe("bad_date");
