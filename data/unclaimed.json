@@ -24,5 +24,19 @@
     "A0:CNM": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
     "A0:BRI": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
     "A1:CHN:PFA00": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign."
-  }
+  },
+  "noState": [
+    {
+      "atoms": ["A1:NOR:NO-21"],
+      "start": "1880-01-01",
+      "end": "1925-08-13",
+      "why": "Svalbard was terra nullius, nobody's land, with no single nation holding sovereignty, until the Svalbard Treaty entered into force on 14 August 1925 (https://www.stortinget.no/no/english/about-the-storting/historical-highlights/the-svalbard-treaty/)."
+    },
+    {
+      "atoms": ["A1:NOR:BVT00"],
+      "start": "1880-01-01",
+      "end": "1928-01-22",
+      "why": "No state held Bouvet Island until a Norwegian expedition occupied it on 1 December 1927 and a decree of 23 January 1928 placed it under Norway's sovereignty (https://history.state.gov/historicaldocuments/frus1929v03/d827)."
+    }
+  ]
 }

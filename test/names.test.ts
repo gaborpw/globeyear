@@ -167,11 +167,13 @@ describe.skipIf(!hasSources())("the real names", () => {
   test("principal atoms of states that hold territories", () => {
     expect(principal.size).toBeGreaterThan(0);
     // Denmark and France are split into provinces: Denmark's largest is Midtjylland, not Greenland (a later row of its own). France's earliest
-    // row is Alsace-Lorraine's, from the Armistice of 1918 (work item 9a), so its largest atom, Moselle, stands for France until France's own
-    // 1880 rows are written (9c); the 1945 maps read the same name either way.
+    // rows are now its 1880 floor (work item 9c), so its largest department then, the Gironde, stands for it (French Guiana was a colony to
+    // 1946); the 1945 maps read their names from 1945 on, where the 1945 floor row's largest atom, French Guiana, stands for it, as on main
+    // (compile.ts and clues.ts pass their first year).
     expect(principal.get("denmark")).toBe("A1:DNK:DK-82");
     expect(principal.get("netherlands")).toBe("A0:NLD");
-    expect(principal.get("france")).toBe("A1:FRA:FR-57");
+    expect(principal.get("france")).toBe("A1:FRA:FR-33");
+    expect(principalAtoms(periods, atoms, 1945).get("france")).toBe("A1:FRA:FR-GF");
     expect(principal.get("china")).toBe("A1:CHN:CN-XJ");
     // The Soviet Union's earliest rows are now those of 1939 in eastern Poland (work item 9b); the 1945 maps read their names from 1945 on,
     // where Sakha still stands for it (compile.ts and clues.ts pass their first year).
