@@ -20,7 +20,7 @@ import { signInOn } from "./env";
 import { z } from "zod";
 import { ApiError, NO_STORE, answerError, report } from "./errors";
 import { checkSignInPost, clientIp, json, parseJson, readBody } from "./http";
-import { SIGN_IN_LIMITS, checkCode, countHit, ipNetwork, issueCode, sweep } from "./login-code";
+import { SIGN_IN_LIMITS, checkCode, countHit, ipNetwork, issueCode } from "./login-code";
 import type { SignInLimits } from "./login-code";
 import { sendMail } from "./mail";
 import type { Mail } from "./mail";
@@ -132,7 +132,9 @@ function codeMail(to: string, code: string): Mail {
  * POST /api/auth/code `{ email }`: emails a new sign-in code to the address, replacing any it had. Answers
  * `{ sent: true }` whether the address has an account or not, and also when the address or the site has reached its
  * limit or the email could not be sent (then nothing is sent, and a failure is logged without the address). Only too
- * many requests from one client address are refused (too_many). Each request also sweeps old codes, limits and sessions.
+ * many requests from one client address, or its network in a day, are refused (too_many). A code that could not be
+ * stored is an error (internal), never `{ sent: true }`. Old codes, limits and sessions are cleared by the server's
+ * hourly sweep (src/server/sweeper.ts), not here, so a failed clean-up never stops a code request.
  */
 export async function codePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
@@ -147,16 +149,17 @@ export async function codePost(request: Request, deps: AuthDeps = {}): Promise<R
     const client = clientIp(request.headers);
     if ((await countHit("ip-codes", client, limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
     if ((await countHit("ip-codes-day", ipNetwork(client), limits.ipCodesDay, code)) > limits.ipCodesDay.max) throw new ApiError("too_many");
-    await sweep(code);
     const short = await countHit("address-short", email, limits.addressShort, code);
     const day = await countHit("address-day", email, limits.addressDay, code);
     if (short > limits.addressShort.max || day > limits.addressDay.max) return json({ sent: true });
     const site = await countHit("site", "site", limits.siteDay, code);
     if (site > limits.siteDay.max) return json({ sent: true });
 
+    // Stored first, outside the mail's catch: a code that could not be stored is an error, not a quiet success.
+    const issued = await issueCode(email, code);
     const send = deps.send ?? ((mail: Mail) => sendMail(mail));
     try {
-      await send(codeMail(email, await issueCode(email, code)));
+      await send(codeMail(email, issued));
     } catch (e) {
       report(e, "POST /api/auth/code");
     }
@@ -164,7 +167,7 @@ export async function codePost(request: Request, deps: AuthDeps = {}): Promise<R
       const alert = {
         to: CONTACT_ADDRESS,
         subject: "Globeyear sign-in: daily code limit reached",
-        text: `Globeyear has sent ${site} sign-in codes today (UTC). No more are sent until the next UTC day. Look at the logs if this was not expected.`,
+        text: `Globeyear has taken ${site} sign-in code requests today (UTC), its daily limit; some emails among them may have failed. No more codes are sent until the next UTC day. Look at the logs if this was not expected.`,
       };
       await send(alert).catch((e: unknown) => void report(e, "POST /api/auth/code alert"));
     }
