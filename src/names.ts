@@ -31,12 +31,16 @@ const chains = (a: Period, b: Period) => a.name === b.name && (a.polity === b.po
  * polity -> the atom that stands for the state itself: among its rows with no ruler or occupied, the atom of the earliest start,
  * then the larger area, then the smaller id (plain string order). Years as someone's colony never count, so a territory
  * that later becomes a state still gets its own atom. A polity that is never without a ruler, other than an occupier, has no entry.
+ * Given `from`, a build's first year, rows that end before 1 January of it do not count, so rows written for earlier years (1880 to 1944)
+ * do not move the atom, and so the names and clues, of the maps from that year on.
  */
-export function principalAtoms(periods: Period[], atoms: Atom[]): Map<string, string> {
+export function principalAtoms(periods: Period[], atoms: Atom[], from?: number): Map<string, string> {
   const area = new Map(atoms.map(a => [a.id, a.areaKm2]));
   const best = new Map<string, { start: string; km2: number; id: string }>();
+  const first = from === undefined ? undefined : `${from}-01-01`;
   for (const p of periods) {
     if (!ownLabel(p)) continue;
+    if (first !== undefined && p.end !== null && p.end < first) continue;
     for (const id of p.atoms) {
       const km2 = area.get(id);
       if (km2 === undefined) throw new Error(`atom ${id} is held but not in the atom list`);

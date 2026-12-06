@@ -44,7 +44,7 @@ export function cluesFor(
 ): string[] {
   const endDay = `${span.endYear}-12-31`;
   const startDay = `${span.startYear}-12-31`;
-  const principal = principalAtoms(periods, atoms);
+  const principal = principalAtoms(periods, atoms, era.firstYear);
   const area = new Map(atoms.map(a => [a.id, a.areaKm2]));
   const held = new Map<string, number>();
   for (const [id, holder] of worldAt(periods, endDay)) held.set(holder.polity, (held.get(holder.polity) ?? 0) + (area.get(id) ?? 0));
