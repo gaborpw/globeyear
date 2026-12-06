@@ -124,7 +124,7 @@ describe("the deletion code", () => {
         const { deps } = browser(db, box, cookies);
         const answer = await askDeleteCode(deps);
         expect(answer.status).toBe(401);
-        expect((await answer.json()).error.code).toBe("signed_out");
+        expect((await answer.json()).code).toBe("signed_out");
       }
       expect(box.sent).toEqual([]);
     });
@@ -201,14 +201,14 @@ describe("deleting an account", () => {
       const a = await newAccount(db, "a@example.com");
       const { deps } = browser(db, box, { [SESSION_COOKIE]: a.token });
 
-      expect((await (await remove(deps, "123456")).json()).error.code).toBe("wrong_code");
+      expect((await (await remove(deps, "123456")).json()).code).toBe("wrong_code");
 
       // a sign-in code for the same address, asked for in the open, cannot delete
       expect((await codePost(post("/api/auth/code", { email: "a@example.com" }), browser(db, box).deps)).status).toBe(200);
       const signInCode = box.codeFor("a@example.com");
       const answer = await remove(deps, signInCode);
       expect(answer.status).toBe(400);
-      expect((await answer.json()).error.code).toBe("wrong_code");
+      expect((await answer.json()).code).toBe("wrong_code");
 
       expect((await askDeleteCode(deps)).status).toBe(200);
       const deleteCode = box.codeFor("a@example.com");
@@ -228,7 +228,7 @@ describe("deleting an account", () => {
       const elsewhere = browser(db, box);
       const answer = await verifyPost(post("/api/auth/verify", { email: "a@example.com", code: box.codeFor("a@example.com") }), elsewhere.deps);
       expect(answer.status).toBe(400);
-      expect((await answer.json()).error.code).toBe("wrong_code");
+      expect((await answer.json()).code).toBe("wrong_code");
       expect(elsewhere.set).toEqual([]);
     });
   });
@@ -243,7 +243,7 @@ describe("deleting an account", () => {
       for (const confirm of [undefined, "", "delete", "Delete", " DELETE", "DELETE ", true]) {
         const answer = await remove(deps, code, confirm);
         expect(answer.status, String(confirm)).toBe(400);
-        expect((await answer.json()).error.code).toBe("bad_request");
+        expect((await answer.json()).code).toBe("bad_request");
       }
       expect(await accountExists(db, a.accountId)).toBe(true);
       const [row] = await db.select({ attempts: loginCode.attempts }).from(loginCode).where(eq(loginCode.email, "a@example.com"));
@@ -263,7 +263,7 @@ describe("deleting an account", () => {
 
       const answer = await remove(asB.deps, box.codeFor("a@example.com"));
       expect(answer.status).toBe(400);
-      expect((await answer.json()).error.code).toBe("wrong_code");
+      expect((await answer.json()).code).toBe("wrong_code");
       expect(await accountExists(db, a.accountId)).toBe(true);
       expect(await accountExists(db, b.accountId)).toBe(true);
       // and a's code still deletes only a
