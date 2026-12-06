@@ -99,11 +99,15 @@ today's spread in `src/server/spread.ts`.
   or the key twice, is bad_request). A puzzle names its `era`, the era's
   `range`, and in `eras` every era the data holds with its first and last years, for the era picker.
 - `GET /api/day?date=YYYY-MM-DD`: the player's day of the daily (the same `date` and `&era=` rules as the daily):
-  `{ era, number, maps, range, eras, played, next, score }`. `maps` is 5 on a five-map day (from `FIVE_MAP_FROM`'s
-  date) and 1 before it, when the day's one round is its daily puzzle. `played` is `[{ round, puzzleId, view, result }]`,
-  the rounds this player has guessed, in order, each `result` as the guess answered it; `next` is `{ round, puzzleId,
-  view }`, the round to play now, or `null` once every round is played; `score` is then the day's score (the mean of
-  its rounds' scores, rounded), else `null`. No later round's id is ever in it.
+  `{ era, number, maps, range, eras, played, next, score, common }`. `maps` is 5 on a five-map day (from
+  `FIVE_MAP_FROM`'s date) and 1 before it, when the day's one round is its daily puzzle. Everyone gets the same five
+  maps of a day, each player in an order of their own (`src/server/day-order.ts`; docs/five-map-daily.md, "Order per
+  player"), and `round` is always the round's place in this player's order ("Map 3 of 5"), never the day's own round
+  number. `played` is `[{ round, puzzleId, view, result }]`, the rounds this player has guessed, in their order, each
+  `result` as the guess answered it; `next` is `{ round, puzzleId, view }`, the round to play now, or `null` once every
+  round is played; `score` is then the day's score (the mean of its rounds' scores, rounded), else `null`; `common` is
+  then the player's map numbers in the day's common order (the share text's rows), else `null`. No later round's id is
+  ever in it.
 - `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
   the daily's `era`. It stays a single round once random play is in sets, for a tab of the previous version; the stats
   count it as a one-map set.
@@ -123,8 +127,9 @@ today's spread in `src/server/spread.ts`.
   stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
   it is the daily of (an older or newer daily is `bad_date`); the page sends the date it asked the daily for, so a
   round that runs past the player's midnight still counts. A round of a five-map day is bound to its day's date the
-  same way; a guess on it is `bad_request` until the player has guessed every round before it, and its answer also
-  holds `next`, the next round as `/api/day` gives it (`null` after the fifth).
+  same way; a guess on it is `bad_request` until the player has guessed every round before it in their own order, and
+  its answer also holds `next`, the next round as `/api/day` gives it (`null` after the fifth), and after the fifth
+  `common`, as `/api/day`'s.
 - `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats (of one era: the modern one, or the `&era=` named,
   as for the daily), with the date taken as the daily's is:
   `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `random`
@@ -143,7 +148,8 @@ today's spread in `src/server/spread.ts`.
   for a player who has finished it (`not_found` before).
   It counts only results whose guess came from a browser that sent its player cookie back, and at most three from
   one client address on one daily (`src/server/spread-count.ts`; on a five-map day, on one day of an era, counted at
-  round 1 and carried to its other rounds); a cookieless guess is still stored and scored. Under
+  the player's first round of the day, whichever of the day's rounds it is, and carried to their other rounds); a
+  cookieless guess is still stored and scored. Under
   five counted results only `players` is given (`average` and `beaten` are `null`, the buckets zero), so one address
   alone cannot supply the four results it would take to read another player's score back.
 - `GET /api/health`: `{ ok: true }` once the server has started and the map data in `data/` loads, for Railway's

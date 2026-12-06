@@ -15,7 +15,9 @@ The numbers in section 2 come from the v0.2.0 release index (SHA-256
 
 ## 1. Format
 
-- A day is five maps of one era, played in order: map 1, then 2, up to 5.
+- A day is five maps of one era, the same five for everyone, each player
+  playing them in an order of their own ("Order per player" below): their
+  map 1, then 2, up to 5.
 - Each guess is scored as today: the same curve and pace per era
   (`src/game/score.ts`), out of 100, one guess per map.
 - After each guess the reveal shows that map's score, how far off, the
@@ -28,6 +30,46 @@ The numbers in section 2 come from the v0.2.0 release index (SHA-256
   average").
 - The day's number stays as it is ("Daily #12"), counted from
   `DAILY_EPOCH`, one number per day for all five maps.
+
+### Order per player (Peter, 5 December 2026)
+
+Peter chose "Shuffle per player", with its cost stated: two friends'
+"map 3" are no longer the same map.
+
+- **Same maps, own order.** The day's five maps are the shared `day_round`
+  rows, rounds 1 to 5 (the day's common order), as before. Each player
+  plays them in an order of their own: a permutation of 1 to 5 from
+  HMAC-SHA256 of the era, the day number and the player's id, under a key
+  derived from `PLAYER_COOKIE_SECRET` with its own label ("globeyear
+  day-order key"), so it never equals a cookie signature or a spread key
+  (`src/server/day-order.ts`). The first 8 bytes modulo 120 pick one of
+  the 120 orders. It is the same all day, a reload never shuffles it, and
+  nothing new is stored.
+- **Order rule.** A guess on a round is refused (`bad_request`) until
+  every round before it in this player's order has their result. The
+  API's `round` is always the place in the player's order ("Map 3 of 5"),
+  never the day's round number; the next round's id still leaves the
+  server only with the answer to the guess before it.
+- **Players part-way through a day** when this shipped (they played the
+  day's rounds 1, 2, ... in that order), or whose order changes later (a
+  new secret, results moved to an account at sign-in): the rounds they
+  have played stay played and first, in the order they played them, and
+  the rest follow in their permutation, so `next` is the first unplayed
+  round of it.
+- **Share text**: its rows go in the day's common order, so row 3 is the
+  same map in everyone's text. `GET /api/day` and the fifth guess's
+  answer give `common` once the day is finished (the player's map numbers
+  in that order), never before.
+- **Day card**: the player's own order, Map 1 to 5 as they played them.
+- **Spread**: unchanged (day scores, the same five maps). The cap of 3 per
+  address is counted at each player's first round of the day, whichever
+  of the day's rounds it is, as players of the day.
+- **Stats** and random sets: unchanged (stats are per day; a set is one
+  player's already).
+- **A browser that blocks cookies** is a new player on every request, so
+  a new order each time: its first guess plays only when the new player's
+  order starts on the round it holds (1 in 5). Before, it could play map 1
+  of the day and no more.
 
 ## 2. Schedule per era
 
@@ -142,9 +184,10 @@ Rules:
   on the day's own date (finished late as above still counts). A day never
   finished is not played. Alternatives in section 8, A.
 - **The next round's id is sent only once the previous guess is stored**,
-  and a guess on round k is refused (`bad_request`) until rounds 1 to k-1
-  have results. With all five ids at once a player could fetch the five
-  maps first and sort them in time by their borders.
+  and a guess on a round is refused (`bad_request`) until every round
+  before it in the player's own order ("Order per player") has a result.
+  With all five ids at once a player could fetch the five maps first and
+  sort them in time by their borders.
 - **The previous version during the deploy** (and after a rollback): it
   reads and writes only kinds `daily` and `random`, so it ignores
   `day_round` rows. Its stats, spread and schedule see nothing new.
@@ -190,10 +233,11 @@ Rules:
   saves writing that twice.
 - **Spread**: per day, over players who **finished** the day. "Not enough
   players yet today" counts finished days, not rounds: under 5 counted,
-  only the count. A player's spread key is set at round 1 (as now: cookie
-  sent back, at most 3 per address on that daily, now keyed on the era and
-  day instead of the puzzle) and copied to rounds 2 to 5, so a change of
-  address mid-day does not drop them. `GET /api/puzzle/{id}/spread` on any
+  only the count. A player's spread key is set at their first round of
+  the day, whichever of the day's rounds their order starts with (as now:
+  cookie sent back, at most 3 players per address on that day, keyed on
+  the era and day instead of the puzzle) and copied to their other four,
+  so a change of address mid-day does not drop them. `GET /api/puzzle/{id}/spread` on any
   of the day's rounds answers the day's spread once the player has
   finished it, `not_found` before.
 - **Rate limits**: unchanged. A day is five guesses per era, at most 20 a
@@ -215,13 +259,19 @@ Rules:
   https://globeyear.com
   ```
 
+  The rows go in the day's common order (its rounds 1 to 5), not the
+  player's own, so row 3 is the same map for everyone ("Order per
+  player"). A player who met the day's rounds in the order 3, 1, 5, 2, 4
+  and scored 100, 84, 92, 61, 33 shares the same rows as above; the
+  total and the average do not change with the order.
   No year, span, clue or "off by" (five of those would give too much).
   Older eras keep their name with years and their own address. Share
   stats reads "Played 30 days · average 74".
 - **Result card**: after maps 1 to 4, the reveal as now with "Next map
   (2 of 5)" as its main button, and no Share. After map 5, a day card:
   the total large ("370 / 500") with "Average 74 / 100" under it, the
-  five scores in a row of five small columns (score over a mini bar),
+  five scores in a row of five small columns (score over a mini bar, in
+  the player's own order),
   then the countdown, the streak line, a milestone, today's spread, Share
   (main button) and Play random. The era line reads "Daily #12 · Map 3
   of 5".
@@ -316,14 +366,18 @@ Database:
   the day asked for less two, whichever is later; fills backwards; never
   writes a day before the switch; two requests at once write one
   schedule; `schedule_too_far`; a renamed map (alias) counts as shown.
-- Rounds: round 1 before any guess; round 2's id only after round 1;
-  a guess out of order refused; one result per round; resuming after a
+- Rounds: the player's first map before any guess; their second map's id
+  only after it; a guess out of the player's own order refused; two
+  players get the same five maps in their own orders; a day half-played
+  in the common order before the order per player goes on in the
+  player's own; one result per round; resuming after a
   reload; a day started before midnight and finished after it counts for
   its own date (stats and streak); a wrong date is `bad_date`; a day before the switch is one map;
   `GET /api/daily` after the switch gives the current round.
 - Stats: finished and unfinished days, one-map days before the switch,
   a streak across it, each era on its own.
-- Spread: finished days only; 3 per address per day, counted at round 1;
+- Spread: finished days only; 3 per address per day, counted at each
+  player's first round of the day, whichever round it is;
   under 5 only the count; `beaten` from day scores.
 - Random sets: their migration with the previous version's statements;
   all five rows written at once; ids one at a time; order rule; resume;
