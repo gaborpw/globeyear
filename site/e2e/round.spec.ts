@@ -384,10 +384,12 @@ test.describe("a round on a phone", () => {
       body: JSON.stringify({ error: "This puzzle was retired.", code: "puzzle_retired", requestId: "00000000-0000-4000-8000-000000000000" }),
     }));
     await page.goto("/");
-    await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
     await expect(page.getByText("This puzzle was retired.", { exact: true })).toBeVisible();
+    // How to play waits for a round that loads (Round.tsx), so it is not over the note
+    await expect(page.getByRole("dialog", { name: "How to play" })).toBeHidden();
     await page.getByRole("button", { name: "Play a random year" }).click();
     await expect(page).toHaveURL(/\/random$/);
+    await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
   });
 
@@ -412,11 +414,14 @@ test.describe("a round on a phone", () => {
   test("any other failure says the site can't be reached", async ({ page }) => {
     await page.route("**/api/daily?**", (route) => route.abort("internetdisconnected"));
     await page.goto("/");
-    await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
     await expect(page.getByText(CANT_REACH, { exact: true })).toBeVisible();
+    // How to play waits for a round that loads (Round.tsx): not over the note, and once Try again has loaded one
+    const help = page.getByRole("dialog", { name: "How to play" });
+    await expect(help).toBeHidden();
     // and a failed guess says the same, and leaves the round to try again
     await page.unroute("**/api/daily?**");
     await page.getByRole("button", { name: "Try again" }).click();
+    await help.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
     await page.route("**/api/guess", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
     await page.getByRole("textbox", { name: "Year" }).fill("1980");

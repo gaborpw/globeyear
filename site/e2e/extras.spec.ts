@@ -24,7 +24,7 @@ const database = localTarget(process.env, "the browser tests");
 
 const RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
 const COUNTDOWN = /^Next puzzle in ((\d+h )?\d+m|less than a minute)$/;
-const SPREAD = /^(You scored higher than \d{1,3}% of today's players|Not enough players yet today)$/;
+const SPREAD = /^(You scored higher than \d{1,3}% of today's players|Everyone’s scores show once a few more have played\.)$/;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 type PuzzleView = { puzzleId: string; number: number | null };
@@ -159,13 +159,25 @@ function dayLabel(date: string, r: RoundResult): string {
   return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}: ${r.score}, ${off}`;
 }
 
-for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as const) {
+/** The smallest iPhone's screen, 320 by 568: the one-map reveal must still fit, Share in view. */
+const narrow = { ...pixel7, viewport: { width: 320, height: 568 } };
+
+for (const [name, device] of [["a phone", pixel7], ["a 320 px phone", narrow], ["a desktop", desktop]] as const) {
   test.describe(`after a daily guess on ${name}`, () => {
     test.use(device);
 
     test("the countdown, the streak, the spread (only once the guess is stored) and Share show, with nothing overlapping and no scrolling", async ({ page }) => {
       const spreadAsked: string[] = [];
       page.on("request", (r) => { if (isSpread(r.url())) spreadAsked.push(r.url()); });
+      // On the 320 px phone the reveal is checked at its tallest, whatever today's map: three clues of 50 letters
+      const longest = name === "a 320 px phone";
+      if (longest) {
+        await page.route("**/api/guess", async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          await route.fulfill({ response, json: { ...body, clues: ["Abcdefghij klmnopqrs tuvwxyz abcdefghij (1900 to 1990)".slice(0, 50), "Bbcdefghij klmnopqrs tuvwxyz abcdefghij (until 1990)".slice(0, 50), "Cbcdefghij klmnopqrs tuvwxyz abcdefghij (from 1990)".slice(0, 50)] } });
+        });
+      }
       const view = await openRound(page, "/");
       const reveal = page.getByRole("region", { name: "Your result" });
       // before the guess: no spread asked for, and none of it on the page
@@ -195,18 +207,33 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
       }
       expect(await reveal.innerText()).not.toContain("!");
 
-      // nothing scrolls: not the page, and not the panel, which holds all of it within its cap
+      // the page never scrolls
       expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0 });
-      expect(await reveal.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      // Share is wholly on screen and nothing covers it, and the spread's line keeps to two lines at most
+      const shareButton = reveal.getByRole("button", { name: "Share", exact: true });
+      const share = (await shareButton.boundingBox())!;
+      const { width, height } = page.viewportSize()!;
+      expect(share.x >= 0 && share.y >= 0 && share.x + share.width <= width && share.y + share.height <= height).toBe(true);
+      expect(await shareButton.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      })).toBe(true);
+      const lines = await reveal.getByText(SPREAD).evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+      expect(lines).toBeLessThanOrEqual(2);
+      // On a 375 px phone and up the panel holds all of it within its cap. On a 320 px one, with three long clues
+      // (longest), it is taller than the room above the zoom buttons: its text scrolls under Share, which stays at its foot.
+      if (!longest) expect(await reveal.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      else expect(await reveal.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
       // and nothing overlaps it: the header's buttons and the globe's zoom buttons stay clear of the panel
       const panel = (await reveal.boundingBox())!;
       for (const control of ["Stats", "How to play", "Zoom in", "Zoom out"]) {
         const box = (await page.getByRole("button", { name: control, exact: true }).boundingBox())!;
         expect(overlaps(box, panel), control).toBe(false);
       }
-      // every line of the reveal is inside the panel's box, so none is cut off
+      // every line of the reveal is inside the panel's box, so none is cut off (on a 320 px phone, once scrolled to)
       for (const line of await reveal.locator("p, button").all()) {
         if (!(await line.isVisible())) continue;
+        if (longest) await line.scrollIntoViewIfNeeded();
         const box = (await line.boundingBox())!;
         expect(box.y).toBeGreaterThanOrEqual(panel.y - 1);
         expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height + 1);

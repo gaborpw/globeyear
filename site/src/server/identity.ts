@@ -13,7 +13,7 @@ import "server-only";
 import { cookies as requestCookies } from "next/headers";
 import { db as defaultDb } from "./db/client";
 import { checkSecret, playerSecret } from "./env";
-import { getOrCreatePlayer } from "./player";
+import { findAnonymousPlayer, getOrCreatePlayer } from "./player";
 import type { PlayerDeps } from "./player";
 import { SESSION_COOKIE, expiredSessionCookie, sessionCookieOptions, validateSession } from "./session";
 
@@ -34,6 +34,18 @@ export type RequestPlayer = { id: string; isNew: boolean; accountId: string | nu
  * the database is touched. Call it from a Route Handler or a Server Function, where Next.js can set a cookie.
  */
 export async function getPlayer(deps: IdentityDeps = {}): Promise<RequestPlayer> {
+  return (await requestPlayer(deps, true))!;
+}
+
+/**
+ * The player making this request as getPlayer finds it, or null when neither cookie names one: no player is made. For
+ * the routes that answer only a player who already exists (a five-map day's map and names, src/server/rounds.ts).
+ */
+export async function findPlayer(deps: IdentityDeps = {}): Promise<string | null> {
+  return (await requestPlayer(deps, false))?.id ?? null;
+}
+
+async function requestPlayer(deps: IdentityDeps, create: boolean): Promise<RequestPlayer | null> {
   const jar = deps.cookies ?? (await requestCookies());
   const secret = checkSecret(deps.secret ?? playerSecret());
   const database = deps.db ?? defaultDb();
@@ -49,6 +61,10 @@ export async function getPlayer(deps: IdentityDeps = {}): Promise<RequestPlayer>
     jar.set(SESSION_COOKIE, "", expiredSessionCookie());
   }
 
+  if (!create) {
+    const id = await findAnonymousPlayer({ db: database, secret, cookies: jar });
+    return id === null ? null : { id, isNew: false, accountId: null, sessionToken: null };
+  }
   const anonymous = await getOrCreatePlayer({ db: database, secret, cookies: jar });
   return { ...anonymous, accountId: null, sessionToken: null };
 }

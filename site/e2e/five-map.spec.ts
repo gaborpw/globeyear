@@ -7,7 +7,7 @@
 // a new browser context, so a new player whose day is unplayed whatever the database holds.
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, forwardedFor, test } from "./fixtures";
 import { daySummary } from "../src/game/day";
 import { dayShareText } from "../src/game/share";
 
@@ -21,10 +21,20 @@ type DayView = {
   played: Array<DayRound & { result: RoundResult }>;
   next: DayRound | null;
   score: number | null;
+  common: number[] | null;
 };
+
+/** The day as the server has it for this browser's player, read with the page's own cookie. */
+async function dayOf(page: Page, date: string): Promise<DayView> {
+  const answer = await page.request.get(`/api/day?date=${date}`);
+  expect(answer.status()).toBe(200);
+  return answer.json();
+}
 
 const phone = { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: devices["Pixel 7"].userAgent };
 const narrow = { ...phone, viewport: { width: 320, height: 568 } };
+/** Peter's iPhone 17 Pro in Safari. */
+const large = { ...phone, viewport: { width: 402, height: 874 } };
 const desktop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
 
 const YEARS = ["1990", "1975", "2005", "1960", "2015"];
@@ -57,7 +67,7 @@ async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Five maps a day: you get your total out of 500, and your average, which is your day’s score.")).toBeVisible();
+  await expect(dialog.getByText("After the fifth map you get your total out of 500, and your average, which is your day’s score.")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   const answer = await day;
   const date = new URL(answer.url()).searchParams.get("date")!;
@@ -126,6 +136,23 @@ async function playOn(page: Page, date: string, from: number, before: RoundResul
   return results;
 }
 
+/**
+ * The room between the total ("412 / 500") and the average on the line under it, in CSS pixels: from the bottom of the
+ * total's text to the top of the average's (Peter's phone test, 5 December 2026: the two nearly touched).
+ */
+async function roomUnderTotal(card: ReturnType<Page["getByRole"]>): Promise<number> {
+  return card.evaluate((el) => {
+    const boxes = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter((r) => r.height > 0);
+    };
+    const total = el.querySelector("p[tabindex='-1'] > span[aria-hidden='true']")!;
+    const average = [...el.querySelectorAll("p")].find((p) => p.textContent!.startsWith("Average"))!;
+    return Math.min(...boxes(average).map((r) => r.top)) - Math.max(...boxes(total).map((r) => r.bottom));
+  });
+}
+
 /** Checks the day card: the five scores in order, their total and average, the countdown and the buttons on screen. */
 async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   const card = page.getByRole("region", { name: "Your day" });
@@ -139,8 +166,17 @@ async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   await expect(maps).toHaveCount(5);
   for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
   await expect(card.getByText(/^Next puzzle in/)).toBeVisible();
-  // under five players who finished today, the count only
-  await expect(card.getByText(/^Not enough players yet today$|^You scored higher than/)).toBeVisible();
+  // under five players who finished today, the count only, as a plain note in the soft ink, not bold
+  await expect(card.getByText(/^Everyone’s scores show once a few more have played\.$|^You scored higher than/)).toBeVisible();
+  const few = card.getByText(/^Everyone’s scores show once/);
+  if ((await few.count()) > 0) {
+    const look = await few.evaluate((el) => {
+      const own = getComputedStyle(el), next = getComputedStyle(el.parentElement!.querySelector("p:not([class*='few'])")!);
+      return { weight: own.fontWeight, muted: own.color !== next.color };
+    });
+    expect(look).toEqual({ weight: "400", muted: true });
+  }
+  expect(await roomUnderTotal(card)).toBeGreaterThanOrEqual(4);
   // no year, span or clue on the card
   expect(await card.innerText()).not.toMatch(/It was|You guessed/);
   expect(await fits(page)).toBe(true);
@@ -148,7 +184,7 @@ async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   for (const name of ["Share", "Hide"]) expect(await onScreen(page, name, card), name).toBe(true);
 }
 
-for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568", narrow], ["desktop, 1280 by 800", desktop]] as const) {
+for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568", narrow], ["phone, 402 by 874", large], ["desktop, 1280 by 800", desktop]] as const) {
   test.describe(`a whole five-map day on a ${name}`, () => {
     test.use({ ...device, permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -172,7 +208,11 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       const scores = results.map((r) => r.score);
-      expect(copied).toBe(dayShareText({ number: view.number, ...daySummary(scores) }, new URL(baseURL!).origin));
+      // the rows go in the day's common order (the finished day's `common`), not this player's own
+      const { common } = await dayOf(page, date);
+      expect([...common!].sort()).toEqual([1, 2, 3, 4, 5]);
+      expect(copied).toBe(dayShareText({ number: view.number, ...daySummary(scores), common }, new URL(baseURL!).origin));
+      expect(copied.split("\n").slice(1, 6).map((row) => Number(row.split(" ")[1]))).toEqual(common!.map((k) => scores[k - 1]));
       expect(copied.split("\n").at(-2)).toBe(`Total ${sum(scores)}/500 · Average ${mean(scores)}/100`);
       for (const r of results) {
         expect(copied).not.toContain(String(r.span.startYear));
@@ -216,6 +256,73 @@ test.describe("a half-played day", () => {
     await checkDayCard(page, results);
     await expect(page.getByRole("button", { name: "Guess" })).toHaveCount(0);
     await expect(progress(page)).toHaveText("Map 5 of 5");
+  });
+});
+
+// Peter, 5 December 2026: "Shuffle per player". Everyone plays the day's five maps, each in an order of their own, so
+// two friends' "Map 3" are not the same map; the share text's rows go in the day's common order, so row 3 is.
+test.describe("two players on the same day", () => {
+  test.use({ ...desktop, permissions: ["clipboard-read", "clipboard-write"] });
+
+  /** Plays the whole day in `page` guessing 1990 on every map, and answers the day, the share text and the card's scores. */
+  async function playDay(page: Page) {
+    await noShareSheet(page);
+    const { date } = await openDay(page);
+    const reveal = page.getByRole("region", { name: "Your result" });
+    const scores: number[] = [];
+    for (let k = 1; k <= 5; k++) {
+      await expect(progress(page)).toHaveText(`Map ${k} of 5`);
+      const answer = await guess(page, "1990");
+      scores.push(answer.score);
+      if (k < 5) {
+        expect(answer.next?.round).toBe(k + 1);
+        await reveal.getByRole("button", { name: `Next map (${k + 1} of 5)`, exact: true }).click();
+        await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+      } else {
+        expect(answer.next).toBeNull();
+        await reveal.getByRole("button", { name: "See your day", exact: true }).click();
+      }
+    }
+    const day = await dayOf(page, date);
+    // the card shows the maps as this player played them
+    const card = page.getByRole("region", { name: "Your day" });
+    const maps = card.getByTestId("day-map");
+    for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
+    await card.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
+    const shared = await page.evaluate(() => navigator.clipboard.readText());
+    return { day, shared, ids: day.played.map((p) => p.puzzleId) };
+  }
+
+  test("the same five maps in different orders; the same year on every map gives both the same share text", async ({ page, browser, clientAddress, baseURL }) => {
+    const first = await playDay(page);
+    expect(first.day.played.map((p) => p.round)).toEqual([1, 2, 3, 4, 5]);
+    // Each new player's order is drawn from a keyed hash of the player's id: two match 1 time in 120. Up to three more
+    // players, each in a browser of its own, until one's order differs (all three matching: 1 in 1.7 million).
+    let other: Awaited<ReturnType<typeof playDay>> | null = null;
+    for (let i = 0; i < 3 && (other === null || other.ids.join() === first.ids.join()); i++) {
+      const context = await browser.newContext({
+        ...desktop,
+        baseURL,
+        timezoneId: "UTC",
+        permissions: ["clipboard-read", "clipboard-write"],
+        extraHTTPHeaders: { "X-Forwarded-For": forwardedFor(clientAddress) },
+      });
+      try {
+        other = await playDay(await context.newPage());
+      } finally {
+        await context.close();
+      }
+    }
+    // the same five maps of the day, each player's in their own order
+    expect([...other!.ids].sort()).toEqual([...first.ids].sort());
+    expect(new Set(first.ids).size).toBe(5);
+    expect(other!.ids).not.toEqual(first.ids);
+    expect(other!.day.number).toBe(first.day.number);
+    // the same guess on every map: each map scores the same for both, so the rows in the day's common order match
+    expect(other!.shared).toBe(first.shared);
+    const inCommon = (d: DayView) => d.common!.map((k) => d.played[k - 1].puzzleId);
+    expect(inCommon(other!.day)).toEqual(inCommon(first.day));
   });
 });
 
@@ -268,3 +375,75 @@ test.describe("the stats after a five-map day", () => {
     await expect(sheet.getByText(/^Finish all five maps of each day's daily to keep your streak\./)).toBeVisible();
   });
 });
+
+// Peter's report, 5 December 2026: in a maximised desktop window the round's line, "Modern (1945–2025) · Daily #3 ·
+// Map 1 of 5", ran on under the globe's disc, "of 5" hidden behind it. On a wide window the header now has a band of
+// its own above the globe, and on a phone the globe keeps below the header when there is room. Every line of the
+// round's text is on the screen, clear of the disc, and nothing is laid over it.
+// From his phone test the same day: "Map 1 of 5" was easy to miss in the small grey line. It is now in the ink's colour
+// and bold, and on a phone (ownLine) on a line of its own under the era and the daily's number.
+async function lineClearOfGlobe(page: Page, ownLine: boolean | null) {
+  const line = page.getByTestId("era-line");
+  await expect(line).toContainText("Map 1 of 5");
+  const check = await line.evaluate((el) => {
+    // the header takes no taps but its buttons' (pointer-events), and elementFromPoint passes over what takes none
+    (el as HTMLElement).style.pointerEvents = "auto";
+    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+    const cx = canvas.x + canvas.width / 2, cy = canvas.y + canvas.height / 2, r = canvas.width * 0.475;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = [...range.getClientRects()].filter((t) => t.width > 0 && t.height > 0);
+    return {
+      lines: rects.length,
+      over: rects.filter((t) => Math.hypot(Math.max(t.left, Math.min(cx, t.right)) - cx, Math.max(t.top, Math.min(cy, t.bottom)) - cy) < r).length,
+      off: rects.filter((t) => t.left < 0 || t.top < 0 || t.right > innerWidth || t.bottom > innerHeight).length,
+      covered: rects.filter((t) => !el.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2))).length,
+    };
+  });
+  expect(check.lines).toBeGreaterThan(0);
+  expect(check).toEqual({ lines: check.lines, over: 0, off: 0, covered: 0 });
+
+  const count = await progress(page).evaluate((el) => {
+    const line = el.closest("p")!, style = getComputedStyle(el), lineStyle = getComputedStyle(line);
+    const box = el.getBoundingClientRect(), lineBox = line.getBoundingClientRect();
+    return {
+      weight: Number(style.fontWeight),
+      inInk: style.color !== lineStyle.color,
+      bigger: parseFloat(style.fontSize) >= parseFloat(lineStyle.fontSize),
+      startsLine: Math.abs(box.left - lineBox.left) < 1 && box.top > lineBox.top + 1,
+    };
+  });
+  expect(count).toEqual({ weight: 700, inInk: true, bigger: true, startsLine: ownLine ?? count.startsLine });
+}
+
+test.describe("the round's line on a wide window", () => {
+  test.use(desktop);
+  for (const [width, height] of [[1920, 1080], [1512, 860], [1280, 720], [1024, 768], [800, 560]]) {
+    test(`at ${width} by ${height} it is readable above the globe, clear of the disc`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openDay(page);
+      // at 800 px the line wraps under the buttons, so "Map 1 of 5" may start a line there; elsewhere it follows a dot
+      await lineClearOfGlobe(page, width > 800 ? false : null);
+      // the globe's box starts under the header's band, so the disc's top never meets the page's top
+      const header = (await page.locator("header").first().boundingBox())!, canvas = (await page.locator("canvas").boundingBox())!;
+      expect(canvas.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+    });
+  }
+});
+
+for (const [name, device] of [["375 px phone", phone], ["320 px phone", narrow], ["402 px phone", { ...phone, viewport: { width: 402, height: 874 } }]] as const) {
+  test.describe(`the round's line on a ${name}`, () => {
+    test.use(device);
+    test("is readable above the globe, clear of the disc, with the map count on a line of its own", async ({ page }) => {
+      await openDay(page);
+      await lineClearOfGlobe(page, true);
+      // and in a wide font, wider than the Mac's system font, as CI's Linux one is: there "Map 1 of 5" once ran past
+      // the screen's edge on a 320 px phone (pull request 53). Through the CSSOM: the page's Content Security Policy
+      // refuses a <style> tag.
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll<HTMLElement>("header, header *")) el.style.setProperty("font-family", 'Verdana, "DejaVu Sans", sans-serif', "important");
+      });
+      await lineClearOfGlobe(page, true);
+    });
+  });
+}

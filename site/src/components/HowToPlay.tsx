@@ -79,7 +79,9 @@ export function keepTabInside(event: KeyboardEvent<HTMLDialogElement>): void {
 /**
  * `olderEras` is true when the data holds an older era, which the Change era button then offers (Eras.tsx);
  * `fiveMaps` when today's daily is five maps (docs/five-map-daily.md): the player gets their total out of 500 and
- * their average, which is the day's score.
+ * their average, which is the day's score, and random play is in sets of five. The game as it is since then, in short
+ * lines for a phone (Peter's phone test, 5 December 2026). The round opens the sheet on a first visit only once it
+ * knows which (Round.tsx).
  */
 export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }: { open: boolean; onClose: () => void; olderEras?: boolean; fiveMaps?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -103,14 +105,18 @@ export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }
         <p>The globe shows the world&rsquo;s borders as they were in one year. Turn it, zoom in, and read the names.</p>
         {fiveMaps ? (
           <>
-            <p>Guess the year. You get one guess per map, scored out of 100.</p>
-            <p>Five maps a day: you get your total out of 500, and your average, which is your day&rsquo;s score.</p>
+            <p>Five maps a day. Guess the year of each: one guess per map, scored out of 100.</p>
+            <p>The answer is a span of years: the borders stayed the same all through it. A guess inside the span scores 100.</p>
+            <p>After the fifth map you get your total out of 500, and your average, which is your day&rsquo;s score.</p>
+            <p>A new day of five comes at midnight. Random maps come in sets of five, any time.</p>
           </>
         ) : (
-          <p>Guess the year. You get one guess, scored out of 100.</p>
+          <>
+            <p>Guess the year. You get one guess, scored out of 100.</p>
+            <p>The answer is a span of years: the borders on the globe stayed the same all through it. A guess inside the span scores 100.</p>
+            <p>A new daily map comes at midnight. Random years are there any time.</p>
+          </>
         )}
-        <p>The answer is a span of years: the borders on the globe stayed the same all through it. A guess inside the span scores 100.</p>
-        <p>{fiveMaps ? "A new day of five maps comes at midnight." : "A new daily map comes at midnight."} Random years are there any time.</p>
         {olderEras ? (
           <p>
             For older maps, tap Change era: each era has its own daily. Years before AD 1 are BC: type 200 BC, or use the
