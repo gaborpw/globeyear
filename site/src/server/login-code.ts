@@ -56,15 +56,28 @@ export type SignInLimits = typeof SIGN_IN_LIMITS;
 /** What the codes and limits work with; each defaults to the real one. */
 export type CodeDeps = { db?: Db; secret?: string; now?: () => Date };
 
+/**
+ * What a code is for: signing in, or deleting the account it was sent to (section 9). The purpose is in the code's HMAC,
+ * so a code proves only the one thing it was sent for: a sign-in code cannot delete an account, and a deletion code
+ * cannot sign in.
+ */
+export type CodePurpose = "sign-in" | "delete";
+
+/** The HMAC label of each purpose. The sign-in label is the one codes were first stored under. */
+const CODE_LABEL: Record<CodePurpose, string> = { "sign-in": "globeyear login code", delete: "globeyear delete code" };
+
 /** A new code: 6 digits, each from a cryptographic source, leading zeros kept. */
 export function newCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, "0");
 }
 
-/** What is stored in place of `code` sent to `email`: an HMAC of both, so it matches only for that address. */
-export function codeHash(email: string, code: string, secret: string): string {
+/**
+ * What is stored in place of `code` sent to `email` for `purpose`: an HMAC of all three, so it matches only for that
+ * address and that purpose.
+ */
+export function codeHash(email: string, code: string, secret: string, purpose: CodePurpose = "sign-in"): string {
   checkSecret(secret);
-  return createHmac("sha256", secret).update(`globeyear login code\n${email}\n${code}`, "utf8").digest("base64url");
+  return createHmac("sha256", secret).update(`${CODE_LABEL[purpose]}\n${email}\n${code}`, "utf8").digest("base64url");
 }
 
 /** The stored key of limit `kind` for `subject` (an address, a client's network, "site"): an HMAC, never the subject. */
@@ -89,12 +102,15 @@ export async function countHit(kind: string, subject: string, limit: SignInLimit
   return row.count;
 }
 
-/** Makes a new code for `email`, replacing any it had, and returns it, to be emailed. Only its HMAC is stored. */
-export async function issueCode(email: string, deps: CodeDeps & { secret: string }): Promise<string> {
+/**
+ * Makes a new code for `email` and `purpose`, replacing any code it had (for either purpose), and returns it, to be
+ * emailed. Only its HMAC is stored.
+ */
+export async function issueCode(email: string, deps: CodeDeps & { secret: string }, purpose: CodePurpose = "sign-in"): Promise<string> {
   const now = (deps.now ?? (() => new Date()))();
   const database = deps.db ?? defaultDb();
   const code = newCode();
-  const values = { codeHash: codeHash(email, code, deps.secret), createdAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, usedAt: null };
+  const values = { codeHash: codeHash(email, code, deps.secret, purpose), createdAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, usedAt: null };
   await database
     .insert(loginCode)
     .values({ email, ...values })
@@ -106,13 +122,14 @@ export async function issueCode(email: string, deps: CodeDeps & { secret: string
  * Whether `code` is the good code of `email`, spending it if so. One UPDATE counts the try and compares it: it touches
  * the row only while the code is unused, unexpired and under MAX_ATTEMPTS tries, adds one try, and marks the code used
  * when the HMAC matches. So no read-then-write: two tries at once are counted twice, and a right code sent twice at
- * once signs in once. A code not in the form of 6 digits is false without a try counted.
+ * once signs in once. A code for another purpose counts as a wrong try. A code not in the form of 6 digits is false
+ * without a try counted.
  */
-export async function checkCode(email: string, code: string, deps: CodeDeps & { secret: string }): Promise<boolean> {
+export async function checkCode(email: string, code: string, deps: CodeDeps & { secret: string }, purpose: CodePurpose = "sign-in"): Promise<boolean> {
   if (!/^\d{6}$/.test(code)) return false;
   const now = (deps.now ?? (() => new Date()))();
   const database = deps.db ?? defaultDb();
-  const hash = codeHash(email, code, deps.secret);
+  const hash = codeHash(email, code, deps.secret, purpose);
   const [row] = await database
     .update(loginCode)
     .set({

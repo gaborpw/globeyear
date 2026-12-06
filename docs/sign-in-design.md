@@ -404,6 +404,17 @@ address's limits answer `too_many`. The 500th code of a UTC day emails one alert
 request sweeps codes over 24 hours old, ended limit windows and ended sessions, so no scheduled job is needed. The
 code is in the email's text, not its subject.
 
+**As built, step 5b (deleting an account; no migration).** `POST /api/auth/delete-code` emails a deletion code to the
+signed-in account's own address (taken from the session, never the request); `POST /api/auth/delete` takes
+`{ code, confirm: "DELETE" }` and deletes (`site/src/server/delete-account.ts`). A code's purpose is in its HMAC
+(`codeHash` in `site/src/server/login-code.ts`), so a sign-in code cannot delete and a deletion code cannot sign in;
+the sign-in label is unchanged, so codes already stored still check. Deletion codes count against the same address and
+client limits as sign-in codes; past them the answer is `too_many`, since the person is signed in and knows the address.
+One transaction locks the account row, then deletes its sessions, any code for its address, its address's limit
+counters, the account and its player (results and random sets go by cascade; random puzzles stay with no owner). Then
+the browser's session cookie is expired and the last email confirms it; a failed email is logged without the address
+and the account stays deleted. Google and Apple were not chosen, so there is no revoke step.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.
