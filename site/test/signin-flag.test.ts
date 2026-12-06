@@ -1,14 +1,12 @@
-// The sign-in switch as the proxy reads it (src/server/signin-flag.ts): only `on` turns it on, and the account page
+// The sign-in switch as the proxy reads it (src/server/signin-flag.ts): on unless `off`, and the account page
 // is the one page it hides.
 import { expect, test } from "vitest";
 import { isAccountPage, signInOn } from "../src/server/signin-flag";
 
-test("only SIGN_IN=on turns sign-in on", () => {
-  expect(signInOn({ SIGN_IN: "on" })).toBe(true);
-  for (const value of [undefined, "", "off", "ON", "On", " on", "on ", "1", "true", "yes"]) {
-    expect(signInOn({ SIGN_IN: value }), String(value)).toBe(false);
-  }
-  expect(signInOn({})).toBe(false);
+test("sign-in is on unless SIGN_IN is off", () => {
+  for (const value of [undefined, "", "on"]) expect(signInOn({ SIGN_IN: value }), String(value)).toBe(true);
+  expect(signInOn({ SIGN_IN: "off" })).toBe(false);
+  expect(signInOn({})).toBe(true);
 });
 
 test("the account page is /account, with or without a slash, and nothing else", () => {

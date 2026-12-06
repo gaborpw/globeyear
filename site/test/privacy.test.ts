@@ -12,9 +12,9 @@ describe("privacyPublished", () => {
     expect(privacyPublished("A Name", "")).toBe(false);
   });
 
-  test("is not published yet: it has a name, and waits for the date sign-in is switched on", () => {
+  test("is published: it has a name and the date sign-in was switched on", () => {
     expect(PRIVACY_OPERATOR?.trim()).toBeTruthy();
-    expect(PRIVACY_EFFECTIVE).toBeNull();
-    expect(privacyPublished()).toBe(false);
+    expect(PRIVACY_EFFECTIVE).toBe("6 December 2026");
+    expect(privacyPublished()).toBe(true);
   });
 });

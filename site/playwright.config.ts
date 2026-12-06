@@ -22,8 +22,8 @@
 // e2e/random-set.spec.ts) run in a project of their own against a second server, the same build on the same database
 // one port up (or on E2E_FIVE_PORT), whose FIVE_MAP_FROM is today's UTC date, so today is a five-map day there,
 // yesterday a one-map day, and random play is in sets of five.
-// Sign-in (docs/sign-in-design.md) is dark on those two, as on the deployed site until it is switched on
-// (e2e/sign-in-dark.spec.ts). Its own spec (e2e/sign-in.spec.ts) runs against a third server, two ports up (or on
+// Sign-in (docs/sign-in-design.md) is switched off on those two (SIGN_IN=off, as a deployed site can be;
+// e2e/sign-in-dark.spec.ts). Its own spec (e2e/sign-in.spec.ts) runs against a third server, two ports up (or on
 // E2E_SIGN_IN_PORT), with SIGN_IN=on and RESEND_API_KEY set to DEV_OUTBOX_KEY, so its emails stay in that server's
 // memory for /dev/outbox (src/server/dev-outbox.ts) instead of going to Resend.
 import { randomBytes } from "node:crypto";
@@ -94,8 +94,8 @@ export default defineConfig({
     {
       command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
       // Playwright passes its own environment on first, so a FIVE_MAP_FROM there is replaced: off is one map a day.
-      // SIGN_IN empty: sign-in dark here, whatever the environment says (e2e/sign-in-dark.spec.ts)
-      env: { ...serverEnv, FIVE_MAP_FROM: "off", SIGN_IN: "" },
+      // SIGN_IN off: sign-in switched off here, whatever the environment says (e2e/sign-in-dark.spec.ts)
+      env: { ...serverEnv, FIVE_MAP_FROM: "off", SIGN_IN: "off" },
       url: baseURL,
       reuseExistingServer: false,
       timeout: 120_000,
@@ -103,7 +103,7 @@ export default defineConfig({
     {
       // No migration of its own: the tests start once both servers answer, so the first one's has run by then.
       command: `npm run start -- --hostname 127.0.0.1 --port ${fivePort}`,
-      env: { ...serverEnv, FIVE_MAP_FROM: today, SIGN_IN: "" },
+      env: { ...serverEnv, FIVE_MAP_FROM: today, SIGN_IN: "off" },
       url: fiveMapURL,
       reuseExistingServer: false,
       timeout: 120_000,

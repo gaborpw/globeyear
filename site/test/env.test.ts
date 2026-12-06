@@ -77,11 +77,10 @@ describe("fiveMapFrom", () => {
 });
 
 describe("signInOn", () => {
-  test("is on only for SIGN_IN exactly `on`; anything else, or nothing, keeps sign-in dark", () => {
-    expect(signInOn({ SIGN_IN: "on" })).toBe(true);
-    for (const off of [undefined, "", "ON", "On", " on", "on ", "true", "1", "yes", "off"]) {
-      expect(signInOn({ SIGN_IN: off }), String(off)).toBe(false);
-    }
+  test("is on unless SIGN_IN is exactly `off` (the start-up check refuses any other value but unset, empty and on)", () => {
+    for (const on of [undefined, "", "on"]) expect(signInOn({ SIGN_IN: on }), String(on)).toBe(true);
+    expect(signInOn({ SIGN_IN: "off" })).toBe(false);
+    expect(signInOn({})).toBe(true);
   });
 });
 
@@ -114,7 +113,7 @@ describe("the start-up check", () => {
   // And sign-in is dark unless a test says otherwise (vitest.config.ts turns it on for the other tests).
   beforeEach(() => {
     vi.stubEnv("DATABASE_URL", "");
-    vi.stubEnv("SIGN_IN", "");
+    vi.stubEnv("SIGN_IN", "off");
   });
 
   test("passes with a good secret and a good epoch", async () => {
@@ -159,22 +158,27 @@ describe("the start-up check", () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
     vi.stubEnv("DAILY_EPOCH", "2027-01-01");
-    vi.stubEnv("SIGN_IN", "");
+    vi.stubEnv("SIGN_IN", "off");
     vi.stubEnv("RESEND_API_KEY", "");
     await expect(register()).resolves.toBeUndefined();
-    vi.stubEnv("SIGN_IN", "on");
     vi.stubEnv("RESEND_API_KEY", "re_TestKeyForTheTests_0123456789");
-    await expect(register()).resolves.toBeUndefined();
+    for (const on of ["", "on"]) {
+      vi.stubEnv("SIGN_IN", on);
+      await expect(register(), on).resolves.toBeUndefined();
+    }
   });
 
   test("fails when sign-in is on without a Resend key, or when the key is not shaped like one", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
     vi.stubEnv("DAILY_EPOCH", "2027-01-01");
-    vi.stubEnv("SIGN_IN", "on");
-    vi.stubEnv("RESEND_API_KEY", "");
-    await expect(register()).rejects.toThrow("SIGN_IN is on but RESEND_API_KEY is not set");
-    vi.stubEnv("SIGN_IN", "");
+    // on by default: unset or empty SIGN_IN without a key stops the start too
+    for (const on of ["", "on"]) {
+      vi.stubEnv("SIGN_IN", on);
+      vi.stubEnv("RESEND_API_KEY", "");
+      await expect(register(), on).rejects.toThrow("SIGN_IN is on but RESEND_API_KEY is not set");
+    }
+    vi.stubEnv("SIGN_IN", "off");
     vi.stubEnv("RESEND_API_KEY", "not-a-resend-key-0123456789");
     await expect(register()).rejects.toThrow("RESEND_API_KEY does not look like a Resend API key");
   });
@@ -200,10 +204,10 @@ describe("the start-up check", () => {
     const KEY = "re_TestKeyForTheTests_0123456789";
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     try {
-      vi.stubEnv("SIGN_IN", "");
+      vi.stubEnv("SIGN_IN", "off");
       vi.stubEnv("RESEND_API_KEY", KEY);
       await register();
-      vi.stubEnv("SIGN_IN", "on");
+      vi.stubEnv("SIGN_IN", "");
       await register();
       vi.stubEnv("SIGN_IN", "off");
       vi.stubEnv("RESEND_API_KEY", "");

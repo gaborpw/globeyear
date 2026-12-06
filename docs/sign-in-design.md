@@ -1,6 +1,6 @@
 # Optional sign-in: design
 
-Status: **approved by Peter on 4 December 2026** ("Approve, build in order"); being built in the order of section 12. Written 3 December 2026 (US time) from
+Status: **approved by Peter on 4 December 2026** ("Approve, build in order"); built in the order of section 12 and switched on 6 December 2026 (as built, step 8). Written 3 December 2026 (US time) from
 Peter's pick of 4 December (UTC): "Optional sign-in (Recommended)".
 
 ## 1. What it is, and what it is not
@@ -443,6 +443,14 @@ request, is not there. After the feature's security review, a session also signs
 leaving them signed in with sign-out and deletion answering 404; their cookies stay, and switching back on signs them
 in again. Writes other than guesses (a new random puzzle or set) still use the session read at the request's start,
 as section 7 asks only of guesses; a request in flight during sign-out can add at most an unplayed puzzle.
+
+**As built, step 8 (switched on).** Sign-in is on in code: on unless `SIGN_IN` is `off`
+(`site/src/server/signin-flag.ts`), which turns it off again without a new build (`docs/deploy.md`). The privacy page
+takes effect on 6 December 2026 (`PRIVACY_EFFECTIVE`), so it and its footer link are published. Before the switch the
+whole flow was tested end to end in a browser against a local production build with sign-in on and a development
+mailbox (`site/e2e/sign-in.spec.ts`), and the production deploy log's start line showed the Resend key set (read by
+the hub session on Peter's choice, 6 December 2026). The one live sign-in on the deployed site, with a real emailed
+code, is done right after the switch, then that test account is deleted through the deletion flow.
 
 ## 13. Peter's choices
 

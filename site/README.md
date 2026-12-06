@@ -26,7 +26,9 @@ secret is unset or under 32 characters, or the epoch is not a real date, both pr
 `npm run start` keeps running but answers every request with an error. `openssl rand -base64 32` makes a good secret.
 `FIVE_MAP_FROM`, optional, is the first date whose dailies are five maps (see "The five-map daily" below); unset,
 every day from `DAILY_EPOCH` is five maps, `off` makes every day one map, and any other value must be a real date no
-earlier than `DAILY_EPOCH`, checked at start the same way. `npm run build` needs none of them, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
+earlier than `DAILY_EPOCH`, checked at start the same way. Sign-in is on unless `SIGN_IN` is `off`, and on it needs
+`RESEND_API_KEY` (see docs/deploy.md); `.env.example` sets `SIGN_IN=off`, so a local server needs no key.
+`npm run build` needs none of them, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
 back for their server when they are not set.
 
 The player cookie is `__Host-gy_player`: HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain, which the `__Host-`
