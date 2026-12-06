@@ -386,6 +386,14 @@ anonymous player for an existing account, deletes that anonymous player either w
 are set only after it commits. The anonymous player comes only from the request's signed cookie and only when it has
 no account. Two sign-ups of one address meet on the unique email, and the second takes the existing-account way.
 
+**As built, step 5a (sign-out; no migration).** `POST /api/auth/sign-out` and `POST /api/auth/sign-out-everywhere`
+(`site/src/server/auth-api.ts`) answer 404 while sign-in is dark, then take only `checkSignInPost` requests, 30 a minute
+per address. Sign-out answers the same whether or not there was a session; sign out everywhere needs a good session
+(else `signed_out`, 401) and ends only its own account's sessions. A signed-in guess is stored inside `whileSignedIn`
+(`site/src/server/session.ts`), a transaction holding the session's row `FOR SHARE`: a sign-out that came first refuses
+the guess (`signed_out`), and one that comes while it is stored waits for it. To pass that transaction on, `Db` in
+`site/src/server/db/client.ts` is now the base type a client and a transaction share.
+
 **As built, step 6 (the privacy page).** `site/src/app/privacy/page.tsx`, from section 10's checklist and the vendors'
 own pages read 5 December 2026 (listed at the top of the file). It names Peter as running Globeyear (his name, given
 5 December 2026) and `privacy@globeyear.com` as the contact. It answers 404, and the footer does not link to it, until

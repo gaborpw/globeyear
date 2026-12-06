@@ -345,6 +345,7 @@ describe("getPlayer: the player a request plays as", () => {
         id: a.playerId,
         isNew: false,
         accountId: a.accountId,
+        sessionToken: token,
       });
       expect(set).toEqual([{ name: SESSION_COOKIE, value: token, options: { ...PLAYER_COOKIE_OPTIONS, maxAge: 90 * 86_400 } }]);
     });
@@ -378,7 +379,7 @@ describe("getPlayer: the player a request plays as", () => {
       const { token } = await createSession(a.accountId, { db, now: () => T0 });
       await invalidateSession(token, { db });
       const { jar, set } = cookieJar({ [SESSION_COOKIE]: token, [PLAYER_COOKIE]: signPlayer(anon.id, SECRET) });
-      expect(await getPlayer({ db, secret: SECRET, cookies: jar, now: () => T0 })).toEqual({ id: anon.id, isNew: false, accountId: null });
+      expect(await getPlayer({ db, secret: SECRET, cookies: jar, now: () => T0 })).toEqual({ id: anon.id, isNew: false, accountId: null, sessionToken: null });
       expect(set[0]).toEqual({ name: SESSION_COOKIE, value: "", options: expiredSessionCookie() });
     });
   });
@@ -417,6 +418,7 @@ describe("getPlayer: the player a request plays as", () => {
         id: ann.playerId,
         isNew: false,
         accountId: ann.accountId,
+        sessionToken: annToken,
       });
     });
   });

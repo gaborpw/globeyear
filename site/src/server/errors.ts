@@ -15,12 +15,13 @@ import "server-only";
  */
 export const NO_STORE = "private, no-store";
 
-export type ErrorCode = "bad_request" | "bad_date" | "not_found" | "puzzle_retired" | "too_many" | "internal";
+export type ErrorCode = "bad_request" | "bad_date" | "signed_out" | "not_found" | "puzzle_retired" | "too_many" | "internal";
 
 /** The HTTP status of each code. */
 export const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
   bad_date: 400,
+  signed_out: 401,
   not_found: 404,
   puzzle_retired: 410,
   too_many: 429,
@@ -31,6 +32,7 @@ export const STATUS: Record<ErrorCode, number> = {
 export const MESSAGES: Record<ErrorCode, string> = {
   bad_request: "That request could not be understood.",
   bad_date: "That date has no puzzle here. Check the date on your device and try again.",
+  signed_out: "You are signed out. Sign in again to keep playing with your account.",
   not_found: "There is no such puzzle.",
   puzzle_retired: "This puzzle was retired.",
   too_many: "Too many requests. Wait a minute and try again.",

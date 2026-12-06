@@ -37,6 +37,7 @@ describe("fail", () => {
     expect(STATUS).toEqual({
       bad_request: 400,
       bad_date: 400,
+      signed_out: 401,
       not_found: 404,
       puzzle_retired: 410,
       too_many: 429,

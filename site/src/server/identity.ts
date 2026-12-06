@@ -20,8 +20,11 @@ import { SESSION_COOKIE, expiredSessionCookie, sessionCookieOptions, validateSes
 /** What getPlayer works with: the player's own, and a clock for the session's end. Each defaults to the real one. */
 export type IdentityDeps = PlayerDeps & { now?: () => Date };
 
-/** The player a request plays as; `accountId` is the signed-in account, or null for an anonymous player. */
-export type RequestPlayer = { id: string; isNew: boolean; accountId: string | null };
+/**
+ * The player a request plays as; `accountId` is the signed-in account, or null for an anonymous player, and
+ * `sessionToken` the good session's token that signed it in (for whileSignedIn in src/server/session.ts), or null.
+ */
+export type RequestPlayer = { id: string; isNew: boolean; accountId: string | null; sessionToken: string | null };
 
 /**
  * The player making this request: the signed-in account's player when the session cookie names a good session (the
@@ -53,15 +56,15 @@ async function requestPlayer(deps: IdentityDeps, create: boolean): Promise<Reque
     const found = await validateSession(token, { db: database, now: () => now });
     if (found) {
       jar.set(SESSION_COOKIE, token, sessionCookieOptions(found.expiresAt, now));
-      return { id: found.playerId, isNew: false, accountId: found.accountId };
+      return { id: found.playerId, isNew: false, accountId: found.accountId, sessionToken: token };
     }
     jar.set(SESSION_COOKIE, "", expiredSessionCookie());
   }
 
   if (!create) {
     const id = await findAnonymousPlayer({ db: database, secret, cookies: jar });
-    return id === null ? null : { id, isNew: false, accountId: null };
+    return id === null ? null : { id, isNew: false, accountId: null, sessionToken: null };
   }
   const anonymous = await getOrCreatePlayer({ db: database, secret, cookies: jar });
-  return { ...anonymous, accountId: null };
+  return { ...anonymous, accountId: null, sessionToken: null };
 }
