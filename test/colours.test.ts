@@ -1,7 +1,7 @@
 // Tests for the colour assignment: owners, which owners touch, and a stable spread of eight colours over them.
 import { describe, expect, test } from "vitest";
 import type { Period } from "../src/periods.ts";
-import { PALETTE_SIZE, assignColours, colourOf, ownerOf, ownerPairs } from "../src/colours.ts";
+import { PALETTE_SIZE, assignColours, colourOf, ownerOf, ownerPairs, rowsFrom } from "../src/colours.ts";
 
 const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity, note: string = ""): Period =>
   ({ polity, name, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note });
@@ -118,5 +118,31 @@ describe("owner pairs", () => {
 
   test("from after to is an error", () => {
     expect(() => ownerPairs(base, nb, 1960, 1950)).toThrow(/from/);
+  });
+});
+
+describe("only the rows that reach the build's first year are coloured", () => {
+  // A polity that ended before the first year built is on no map, so it must not take a colour and move everyone else's (the 1945 maps did not change when the 1880 rows came in).
+  const modern = [own("a"), own("b"), own("lone"), own("zed")];
+  const old = P("ancient", "1880-01-01", "1918-11-12", ["A0:ANC"]);
+  const ruledEarlier = P("colony", "1880-01-01", null, ["A0:COL"], "empire");
+  const empire = P("empire", "1880-01-01", "1944-12-31", ["A0:EMP"]);
+
+  test("rows wholly before the first year are left out, rows that reach it are kept", () => {
+    expect(rowsFrom([...modern, old], 1945)).toEqual(modern);
+    expect(rowsFrom([...modern, old], 1880)).toEqual([...modern, old]);
+    expect(rowsFrom([P("late", "1880-01-01", "1945-01-01", ["A0:L"])], 1945)).toHaveLength(1);
+  });
+
+  test("a ruler of a kept row keeps its rows, so its colonies can borrow its colour", () => {
+    expect(rowsFrom([ruledEarlier, empire], 1945)).toEqual([ruledEarlier, empire]);
+  });
+
+  test("an old polity with no neighbours does not change the modern colours", () => {
+    const pairs: Array<[string, string]> = [["a", "b"]];
+    expect(entries(assignColours(rowsFrom([...modern, old], 1945), pairs))).toEqual(entries(assignColours(modern, pairs)));
+    // without the filter it would: the lone polities after it in slug order shift
+    const unfiltered = entries(assignColours([...modern, old], pairs)).filter(([p]) => p !== "ancient");
+    expect(unfiltered).not.toEqual(entries(assignColours(modern, pairs)));
   });
 });
