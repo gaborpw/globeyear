@@ -4,8 +4,10 @@
 // On a five-map day (docs/five-map-daily.md, section 5) the spread is the day's, asked for with the id of any of its
 // rounds: over the players who finished the day, each counted once with their day score (the mean of their five
 // scores, rounded: dayScore). It answers only a player who has finished the day; before that it is not_found, as it is
-// for a one-map daily before the guess. A player's spread key is set at round 1 and copied to the other four
-// (guess in rounds.ts), so a day is counted when its five results hold one.
+// for a one-map daily before the guess. A player's spread key is set at their first round of the day (whichever of the
+// day's rounds their own order starts with) and copied to the other four (guess in rounds.ts), so a day is counted
+// when its five results hold one. Each player plays the five in an order of their own, but the day score is the mean
+// of the same five maps for everyone, so the spread compares like with like.
 //
 // The rules this module keeps:
 // - It answers only a player who has a stored result for the puzzle (on a five-map day, for all five rounds), and only

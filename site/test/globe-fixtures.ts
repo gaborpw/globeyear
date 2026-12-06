@@ -134,6 +134,8 @@ export function recordingContext(width: number, height = width) {
     lineTo(x: number, y: number) { if (!rings.length) rings.push([]); rings[rings.length - 1].push(apply(x, y)); points.push(`${x.toFixed(6)},${y.toFixed(6)}`); },
     closePath() {},
     arc(x: number, y: number, r: number) {
+      // as a browser's canvas does
+      if (r < 0) throw new Error(`Failed to execute 'arc' on 'CanvasRenderingContext2D': The radius provided (${r}) is negative.`);
       const ring: Array<[number, number]> = [];
       for (let i = 0; i < 64; i++) ring.push(apply(x + r * Math.cos((i / 64) * 2 * Math.PI), y + r * Math.sin((i / 64) * 2 * Math.PI)));
       rings.push(ring);

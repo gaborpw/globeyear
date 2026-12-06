@@ -42,6 +42,18 @@ test("the round-view guard: a shape with a corner on the rim of a round view is 
   expect(sea).toBeLessThan(fills.findIndex((f) => f.style === ink.land[0]));
 });
 
+// The browser tests met a page error, "The radius provided (-1.5) is negative", about 1 run in 3 of headers.spec.ts:
+// a globe laid out at a size of a pixel or so before the page settles clipped to half - 2 px.
+test("a globe a pixel or two across draws without a negative radius", () => {
+  const map = prepare(playFileOf([{ parts: [box(-10, -10, 10, 10)], c: 3 }]));
+  for (const tiny of [0, 1, 2, 3, 4]) {
+    for (const zoom of [1, 4]) {
+      const { ctx } = recordingContext(tiny);
+      expect(() => draw(ctx, map, { lon: 0, lat: 0, zoom, size: tiny }, ink, null), `size ${tiny}, zoom ${zoom}`).not.toThrow();
+    }
+  }
+});
+
 test("drawing follows the device pixel ratio: a 2x canvas is drawn at twice the scale", () => {
   const { ctx, transforms, fills } = recordingContext(2 * size);
   const map = prepare(playFileOf([{ parts: [box(-10, -10, 10, 10)], c: 3 }]));

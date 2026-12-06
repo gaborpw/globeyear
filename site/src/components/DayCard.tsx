@@ -7,6 +7,8 @@
 // screen, and "Hide" folds it to its score line, to give the globe back. The page still never scrolls.
 //
 // Share sends the day's text (dayShareText): a row per map, the total and the average, never a year, a span or a clue.
+// The card shows the maps in the player's own order, as they played them; the share text's rows go in the day's common
+// order (`common`), so row 3 is the same map for everyone (docs/five-map-daily.md, "Order per player").
 import { useEffect, useRef, useState } from "react";
 import { daySummary } from "../game/day";
 import { dailyPath } from "../game/eras";
@@ -18,8 +20,10 @@ import { ShareButton } from "./ShareButton";
 import styles from "./Reveal.module.css";
 
 type Props = {
-  /** The day's rounds, all five, in order, with their results. */
+  /** The day's rounds, all five, in the player's order, with their results. */
   played: PlayedRound[];
+  /** The player's map numbers in the day's common order (DayView's `common`), for the share text; null when not known. */
+  common: number[] | null;
   era: Era;
   /** The era's first and last years: an older era's share text names them. */
   range: { min: number; max: number };
@@ -34,7 +38,7 @@ type Props = {
   justFinished: boolean;
 };
 
-export function DayCard({ played, era, range, number, day, streak, onRandom, justFinished }: Props) {
+export function DayCard({ played, common, era, range, number, day, streak, onRandom, justFinished }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
   const summary = daySummary(played.map((p) => p.result.score));
@@ -45,7 +49,7 @@ export function DayCard({ played, era, range, number, day, streak, onRandom, jus
   }, [justFinished]);
 
   // an older era's share links to its own daily, the modern one to the site
-  const share = () => dayShareText({ number, ...summary, era, range }, window.location.origin + (era === "modern" ? "" : dailyPath(era)));
+  const share = () => dayShareText({ number, ...summary, common, era, range }, window.location.origin + (era === "modern" ? "" : dailyPath(era)));
 
   return (
     <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your day">

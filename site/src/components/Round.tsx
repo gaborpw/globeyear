@@ -88,9 +88,9 @@ const MAX_TOOK_MS = 86_400_000;
 type Loaded = { puzzle: PuzzleView; map: PlayFile; names: Names; day: string | null; mapNo: number | null };
 /**
  * A five-map day, or a random set, as far as this player has played it: the maps guessed, with results, and the next
- * one, if any.
+ * one, if any. `common` (a finished day's, DayView's) orders the day's share text; null otherwise.
  */
-type FiveDay = { played: PlayedRound[]; next: DayRound | null };
+type FiveDay = { played: PlayedRound[]; next: DayRound | null; common?: number[] | null };
 /** "busy": the API refused the puzzle as too many requests (too_many), and the page says so in the API's words. */
 type Status = "loading" | "ready" | "retired" | "ended" | "absent" | "busy" | "failed";
 
@@ -222,7 +222,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
           const shown: DayRound | null = fives.next ?? last;
           if (shown === null) throw new ApiFailure(null);
           puzzle = puzzleOf({ ...fives, kind: "daily" }, shown, fives.next === null ? (last?.result ?? null) : null);
-          five = { played: fives.played, next: fives.next };
+          five = { played: fives.played, next: fives.next, common: fives.common };
           mapNo = shown.round;
         } else if (day !== null) puzzle = await getDaily(day, era);
         else {
@@ -336,7 +336,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       const next = scored.next ?? null;
       if (fiveDay !== null && round.mapNo !== null) {
         const played: PlayedRound = { round: round.mapNo, puzzleId: round.puzzle.puzzleId, view: round.puzzle.view, result: stored };
-        setFiveDay({ played: [...fiveDay.played, played], next });
+        setFiveDay({ played: [...fiveDay.played, played], next, common: scored.common ?? null });
         if (next !== null) {
           // fetched while the reveal is read, so "Next map" shows it at once; a failure is met when it is pressed
           const files = getPuzzleMap(next.puzzleId);
@@ -568,6 +568,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       ) : status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
         <DayCard
           played={fiveDay.played}
+          common={fiveDay.common ?? null}
           era={era}
           range={round.puzzle.range}
           number={round.puzzle.number}
