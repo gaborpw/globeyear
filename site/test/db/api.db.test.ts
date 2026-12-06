@@ -9,16 +9,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { dailyGet, guessPost, mapGet, namesGet, randomPost } from "../../src/server/api";
 import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
-import { player, puzzle, result } from "../../src/server/db/schema";
+import { account, player, puzzle, result, session } from "../../src/server/db/schema";
 import { MAX_BODY_BYTES } from "../../src/server/http";
 import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
+import { SESSION_COOKIE, createSession, sessionId } from "../../src/server/session";
 import type { PuzzleView, RoundResult } from "../../src/server/rounds";
 import { cookieJar } from "../cookie-jar";
 import { viaRailway } from "../forwarded-for";
@@ -590,6 +591,52 @@ describe("a failure on the server", () => {
       expect(text).not.toContain(me.cookie!.split(".")[1]);
       expect(text).not.toContain(view.puzzleId);
       expect(text).not.toMatch(/Failed query|params/);
+    });
+  });
+});
+
+describe("a signed-in guess (docs/sign-in-design.md, section 7)", () => {
+  /** An account with a player of its own, and a session for it. */
+  async function signedIn(db: Db, email: string): Promise<{ playerId: string; token: string }> {
+    const [p] = await db.insert(player).values({}).returning({ id: player.id });
+    const [a] = await db.insert(account).values({ playerId: p.id, email }).returning({ id: account.id });
+    return { playerId: p.id, token: (await createSession(a.id, { db, now: () => NOW })).token };
+  }
+
+  test("is stored on the account's player while its session holds", async () => {
+    await withDb(async (db) => {
+      const { as, base } = setup(db);
+      const view: PuzzleView = await (await as({}, (d) => dailyGet(get({}, `/api/daily?date=${TODAY}`), d))).json();
+      const me = await signedIn(db, "ann@example.com");
+      const { jar } = cookieJar({ [SESSION_COOKIE]: me.token });
+      const answer = await guessPost(post({}, "/api/guess", guessBody(view.puzzleId)), { ...base, cookies: jar });
+      expect(answer.status).toBe(200);
+      expect(await db.select({ playerId: result.playerId }).from(result)).toEqual([{ playerId: me.playerId }]);
+    });
+  });
+
+  test("is refused, signed_out, and stores nothing, when the browser signs out after its session was read", async () => {
+    await withDb(async (db) => {
+      const { as, base } = setup(db);
+      const view: PuzzleView = await (await as({}, (d) => dailyGet(get({}, `/api/daily?date=${TODAY}`), d))).json();
+      const me = await signedIn(db, "ann@example.com");
+      // The sign-out lands between the request's session check (getPlayer) and its write: the write opens its
+      // transaction (whileSignedIn) only after this has deleted the session.
+      const signingOut = new Proxy(db, {
+        get(target, key, receiver) {
+          const value: unknown = Reflect.get(target, key, receiver);
+          if (typeof value !== "function") return value;
+          if (key !== "transaction") return value.bind(target);
+          return async (...args: unknown[]) => {
+            await db.delete(session).where(eq(session.id, sessionId(me.token)));
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      const { jar } = cookieJar({ [SESSION_COOKIE]: me.token });
+      const answer = await guessPost(post({}, "/api/guess", guessBody(view.puzzleId)), { ...base, db: signingOut, cookies: jar });
+      await expectError(answer, 401, "signed_out");
+      expect(await db.select().from(result)).toEqual([]);
     });
   });
 });

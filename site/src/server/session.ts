@@ -19,7 +19,7 @@
 // only each cause's name, code and constraint.
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import { db as defaultDb } from "./db/client";
 import type { Db, Tx } from "./db/client";
 import { account, session } from "./db/schema";
@@ -171,6 +171,34 @@ export async function validateSession(token: string | undefined, deps: SessionDe
     if (written) expiresAt = written.expiresAt;
   }
   return { accountId: found.accountId, playerId: found.playerId, expiresAt };
+}
+
+/** A write refused because its session was signed out, or ended, before the write could be made. */
+export class SignedOutError extends Error {
+  constructor() {
+    super("the session has ended");
+    this.name = "SignedOutError";
+  }
+}
+
+/**
+ * Runs `write` in a transaction that holds the row of `token`'s session (FOR SHARE) until the write commits, and
+ * rejects with SignedOutError, running nothing, when that session is gone or has ended (docs/sign-in-design.md,
+ * section 7). A sign-out deletes the row, so it waits for a write already holding it, and a write that comes after it
+ * finds nothing: a guess still in flight when its browser signs out lands before the sign-out, or not at all, never in
+ * the account afterwards.
+ */
+export async function whileSignedIn<T>(token: string, deps: SessionDeps & { db?: Db }, write: (tx: Tx) => Promise<T>): Promise<T> {
+  const now = (deps.now ?? (() => new Date()))();
+  const database = deps.db ?? defaultDb();
+  const id = sessionId(token);
+  return database.transaction(async (tx) => {
+    const held = await guarded(() =>
+      tx.select({ id: session.id }).from(session).where(and(eq(session.id, id), gt(session.expiresAt, now))).for("share").limit(1),
+    );
+    if (held.length === 0) throw new SignedOutError();
+    return write(tx);
+  });
 }
 
 /** Ends the session of `token`, if there is one. A malformed token ends nothing. */
