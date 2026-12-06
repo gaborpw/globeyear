@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { privacyPublished } from "@/server/privacy";
+import { SESSION_COOKIE } from "@/server/session";
+import { signInOn } from "@/server/signin-flag";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -33,13 +36,30 @@ async function PerRequest() {
   return null;
 }
 
+/**
+ * The footer's link to the account page (src/app/account), only while sign-in is on. Read per request, so switching
+ * sign-in off (SIGN_IN=off) hides it without a new build. It says "Account" when the browser holds a session cookie
+ * (not checked here: the page checks it) and "Sign in" when it does not.
+ */
+async function AccountLink() {
+  await connection();
+  if (!signInOn()) return null;
+  const signedIn = (await cookies()).has(SESSION_COOKIE);
+  return (
+    <>
+      {" "}
+      · <a href="/account">{signedIn ? "Account" : "Sign in"}</a>
+    </>
+  );
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-GB">
       <body>
         <div className="site">{children}</div>
         {/* The foot of every page (the plan's Global Constraints), with the Credits page (src/app/credits), and the
-            Privacy page (src/app/privacy) once it is published. */}
+            Privacy page (src/app/privacy) once it is published, and the account page while sign-in is on. */}
         <footer className="foot">
           Borders are approximate, drawn for world scale · <a href="/credits">Credits</a>
           {privacyPublished() && (
@@ -48,6 +68,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               · <a href="/privacy">Privacy</a>
             </>
           )}
+          <Suspense fallback={null}>
+            <AccountLink />
+          </Suspense>
         </footer>
         <Suspense fallback={null}>
           <PerRequest />

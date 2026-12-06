@@ -14,6 +14,7 @@
 // The errors name the variable and the rule, never the value, and give no length beyond "under 32 characters".
 import "server-only";
 import { dailyNumber, isLocalDate } from "../game/dates";
+import { SIGN_IN_ON, signInOn } from "./signin-flag";
 
 /** The fewest characters the secret may have. */
 export const MIN_SECRET_LENGTH = 32;
@@ -78,17 +79,8 @@ export function fiveMapDay(env: Record<string, string | undefined> = process.env
   return from === null ? null : dailyNumber(from, dailyEpoch(env));
 }
 
-/** The one value of SIGN_IN that turns sign-in on. */
-export const SIGN_IN_ON = "on";
-
-/**
- * Whether sign-in is on: SIGN_IN from `env` (the process's environment by default) is exactly `on`. Unset, empty or
- * `off` keeps it dark (and checkSignIn stops the start for any other value): its routes answer 404 and the pages show nothing of it, so it can be merged and deployed
- * piece by piece and switched on once the whole flow works (docs/sign-in-design.md, section 12).
- */
-export function signInOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.SIGN_IN === SIGN_IN_ON;
-}
+// SIGN_IN_ON and signInOn live in src/server/signin-flag.ts, so the proxy can read the switch too.
+export { SIGN_IN_ON, signInOn };
 
 /** The fewest characters a Resend API key may have, its `re_` included; a real one is far longer. */
 const MIN_RESEND_KEY_LENGTH = 16;

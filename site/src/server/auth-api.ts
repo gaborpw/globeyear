@@ -307,3 +307,25 @@ export async function deleteAccountPost(request: Request, deps: AuthDeps = {}): 
     return answerError(e, "POST /api/auth/delete");
   }
 }
+
+/**
+ * GET /api/auth/me: who is signed in on this browser, for the account page (src/app/account): `{ email }`, or
+ * `{ email: null }` without a good session. Read only: it sets no cookie and makes no player. Counted against the same
+ * 30 a minute per address as the other sign-in routes. A GET needs no origin check: another site's page cannot read
+ * the answer (no CORS header), and it changes nothing.
+ */
+export async function meGet(request: Request, deps: AuthDeps = {}): Promise<Response> {
+  if (!(deps.signIn ?? signInOn())) return dark();
+  try {
+    const { max, windowMs } = AUTH_LIMIT;
+    if (!(deps.limiter ?? { limit }).limit(`auth:ip:${clientIp(request.headers)}`, max, windowMs)) throw new ApiError("too_many");
+    try {
+      return json({ email: (await signedInAccount(deps)).email });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "signed_out") return json({ email: null });
+      throw e;
+    }
+  } catch (e) {
+    return answerError(e, "GET /api/auth/me");
+  }
+}

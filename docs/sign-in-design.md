@@ -420,6 +420,16 @@ own pages read 5 December 2026 (listed at the top of the file). It names Peter a
 5 December 2026) and `privacy@globeyear.com` as the contact. It answers 404, and the footer does not link to it, until
 `PRIVACY_EFFECTIVE` in `site/src/server/privacy.ts` holds the date; the PR that switches sign-in on sets it.
 
+**As built, step 7 (the sign-in screen and the account menu; no migration).** One page, `/account`
+(`site/src/app/account/page.tsx` and `site/src/components/Account.tsx`), stands for both the sign-in screen and the
+"Settings" this design names: signed out, it asks for an address and then the code; signed in, it shows the address,
+Sign out, Sign out everywhere, and Delete account (a fresh code and DELETE typed). It asks `GET /api/auth/me` who is
+signed in, so the page stays static. Before a code is checked it says both cases of section 6.3 (the server never says
+which applies); the sign-out text says the browser starts afresh (section 7). "Added N games from this browser to your
+new account" shows on this page right after sign-up, not on the stats sheet. While sign-in is dark the proxy answers
+404 for `/account` (read per request, `site/src/server/signin-flag.ts`), and the footer's "Sign in" link, rendered per
+request, is not there.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.
