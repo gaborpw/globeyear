@@ -81,8 +81,9 @@ export default function Privacy() {
           after you signed in at the latest.
         </li>
         <li>
-          While you sign in: the code we email you, kept only as a keyed hash, good for 10 minutes and 5 tries, and
-          removed after 24 hours.
+          While you sign in, or delete your account: your email address with the code we email you. The code is kept
+          only as a keyed hash, and is good for 10 minutes and 5 tries. Both are removed after 24 hours, even if you
+          never sign in.
         </li>
         <li>
           Counts that limit how many codes are sent and checked, kept under keyed hashes of your email address or network
