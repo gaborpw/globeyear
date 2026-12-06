@@ -10,7 +10,8 @@
 // one map at two places), a year from that span, and a view near its largest polity (src/server/era-view.ts), as its
 // one-map days have; the modern era's distinct map ids in time order, a year from any of the id's spans and a random
 // view, as its one-map days have. The older eras keep the gap against the day before (rule 3), the modern one only
-// inside a day (rule 4).
+// inside a day (rule 4). A stored view whose middle is on the sea is drawn again on land when the round's puzzle is made
+// (plannedOnLand, src/server/rounds.ts); the stored round keeps its own.
 //
 // What was shown before is read back through the catalogue (spanFor), so a map a later release renamed, and aliased,
 // still counts as shown, and a map the data no longer has is passed over: the last R days (five-map days, or, before

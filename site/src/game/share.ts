@@ -104,12 +104,25 @@ function summaryLines(d: Summary): string[] {
 }
 
 /**
- * The text Share sends after a five-map day: the era's name and the day's number, a row per map in order (squares,
- * score and its band), the total out of `outOf` and the day's average out of 100 on one line, and the address. The
- * numbers are daySummary's: `average` is the day's score (dayScore).
+ * The text Share sends after a five-map day: the era's name and the day's number, a row per map (squares, score and
+ * its band), the total out of `outOf` and the day's average out of 100 on one line, and the address. The numbers are
+ * daySummary's, over the scores in the player's own order: `average` is the day's score (dayScore).
+ *
+ * Each player plays the day's five maps in an order of their own (docs/five-map-daily.md, "Order per player"), so the
+ * rows go in the day's common order, the same for everyone, so that row 3 is the same map in every friend's text.
+ * `common` (DayView's) gives the player's map numbers in that order: [2, 5, 1, 4, 3] puts their map 2 first. Without
+ * it, or with anything that is not an order of the maps, the rows stay in the player's order.
  */
-export function dayShareText(d: Summary & { number: number; era?: Era; range?: Range }, url: string): string {
-  return [`${titleOf(d.era, d.range)} #${d.number}`, ...summaryLines(d), url].join("\n");
+export function dayShareText(d: Summary & { number: number; era?: Era; range?: Range; common?: readonly number[] | null }, url: string): string {
+  return [`${titleOf(d.era, d.range)} #${d.number}`, ...summaryLines({ ...d, scores: inCommonOrder(d.scores, d.common) }), url].join("\n");
+}
+
+/** The scores (in the player's order) in the day's common order, when `common` is an order of them; else as they are. */
+function inCommonOrder(scores: readonly number[], common: readonly number[] | null | undefined): readonly number[] {
+  if (!common || common.length !== scores.length) return scores;
+  const sorted = [...common].sort((a, b) => a - b);
+  if (!sorted.every((k, i) => k === i + 1)) return scores;
+  return common.map((k) => scores[k - 1]);
 }
 
 /**

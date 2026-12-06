@@ -6,7 +6,8 @@
 //   Before that, or with sets off, GET /api/random/set says so (`maps` 1) and the page plays one random map as before
 //   (POST /api/random, which stays as it is for old tabs and makes a single round: a one-map set in the stats).
 // - Making one (newRandomSet): five places of the era drawn by pickSet (src/server/set-pick.ts), each with a year from
-//   its spans (pickYear) and a starting view, as a five-map day's rounds get theirs (src/server/five-map-schedule.ts).
+//   its spans (pickYear) and a starting view on land of its map (src/server/start-view.ts), as a five-map day's
+//   rounds open on land.
 //   The set's row and its five puzzles (kind random, naming the set in set_id and their place in round_no) are written
 //   at once, in one transaction. Only round 1's id is answered.
 // - Playing it: the guess (src/server/rounds.ts) keeps a set's rounds to its own player, in order, and answers the next
@@ -22,12 +23,12 @@ import type { Era } from "../game/eras";
 import { puzzle, randomSet, result } from "./db/schema";
 import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
-import { eraCentre, viewNear } from "./era-view";
 import { placesOf } from "./five-map-schedule";
 import { askedFor, databaseOf, dayRoundOf, dirOf, erasOf, fiveMapFromOf, latestSet, liveEntry, rangeOf, resultOf } from "./rounds";
 import type { DayRound, EraRange, PlayedRound, RoundDeps } from "./rounds";
-import { pickView, pickYear, secureRandom } from "./schedule";
+import { pickYear, secureRandom } from "./schedule";
 import { pickSet } from "./set-pick";
+import { landViewOf } from "./start-view";
 
 /**
  * A random set as the page gets it: its era, the era's range and the eras the data holds (as a puzzle's), the rounds
@@ -78,9 +79,8 @@ export async function newRandomSet(playerId: string, deps: RoundDeps = {}, era: 
   for (const [i, place] of picked.entries()) {
     const { id, entries } = places[place];
     const year = pickYear(entries, rng);
-    const centre = era === "modern" ? null : await eraCentre(id, era, dirOf(deps));
-    // a modern map, or an older one with no held land, opens anywhere
-    const view = centre ? viewNear(centre, rng) : pickView(rng);
+    // on land of the map: anywhere on a modern one, near the largest polity on an older era's (src/server/start-view.ts)
+    const view = await landViewOf(id, era, rng, dirOf(deps));
     rounds.push({ kind: "random", era, mapId: id, year, viewLon: view.lon, viewLat: view.lat, playerId, roundNo: i + 1 });
   }
   const first = await databaseOf(deps).transaction(async (tx) => {

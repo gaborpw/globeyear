@@ -1,6 +1,6 @@
 // The view and how a drag turns it (src/components/globe/view.ts).
 import { expect, test } from "vitest";
-import { MARGIN, projectionFor, radiusOf, rimOf, startTurn, turnTo } from "../src/components/globe/view";
+import { MARGIN, MIN_SIZE, canvasSide, projectionFor, radiusOf, rimOf, startTurn, turnTo } from "../src/components/globe/view";
 import type { View } from "../src/components/globe/view";
 
 const size = 400;
@@ -90,4 +90,16 @@ test("longitude stays between -180 and 180 however far the globe is turned", () 
     expect(view.lon).toBeGreaterThanOrEqual(-180);
     expect(view.lon).toBeLessThan(180);
   }
+});
+
+// CodeRabbit's review of pull request 53: in a 320 by 360 window the room under the band was 93 px, the canvas 240 px,
+// and the box cut off its bottom. The globe is never clipped: the 240 px floor gives way to the room.
+test("canvasSide: the largest square under the page's line, at least 240 px while the room holds it, never more than the room", () => {
+  expect(MIN_SIZE).toBe(240);
+  expect(canvasSide(375, 569)).toBe(375);               // a phone: as wide as the screen
+  expect(canvasSide(1920, 980)).toBe(980);              // a desktop: as tall as the box
+  expect(canvasSide(320, 455, 154)).toBe(301);          // a short phone: the room under the band
+  expect(canvasSide(200, 800)).toBe(240);               // narrower than 240 with room below: 240, as before
+  expect(canvasSide(320, 247, 154)).toBe(93);           // 320 by 360: the room under the band, under 240
+  expect(canvasSide(320, 100, 154)).toBe(1);            // no room at all: a pixel, never a negative size
 });

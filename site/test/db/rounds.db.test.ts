@@ -14,10 +14,12 @@ import { distinctIds, loadCatalogue, spanFor } from "../../src/server/catalogue"
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
 import { daily, dayRound, player, puzzle, result } from "../../src/server/db/schema";
+import { dayOrder } from "../../src/server/day-order";
 import { ApiError } from "../../src/server/errors";
 import { getDaily, getMap, getNames, guess, newRandom, parseGuess } from "../../src/server/rounds";
 import type { PuzzleView, RoundDeps, RoundResult } from "../../src/server/rounds";
 import { MAX_SCHEDULE_GAP } from "../../src/server/schedule";
+import { landShapes, onLand } from "../../src/server/start-view";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, yearsIn } from "../leaks";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
@@ -135,10 +137,15 @@ describe("getDaily", () => {
         playerId: null,
         mapId: day.mapId,
         year: day.year,
-        viewLon: day.viewLon,
-        viewLat: day.viewLat,
+        viewLon: views[0].view.lon,
+        viewLat: views[0].view.lat,
       });
-      expect(views[0].view).toEqual({ lon: day.viewLon, lat: day.viewLat });
+      // the schedule's view when its middle is on land, else one drawn on land (src/server/start-view.ts); the same
+      // for every player
+      for (const v of views) expect(v.view).toEqual(views[0].view);
+      const land = landShapes(JSON.parse(readFileSync(join(FIXTURE, "maps", `${day.mapId}.play.json`), "utf8")), "modern");
+      expect(onLand(land, views[0].view)).toBe(true);
+      if (onLand(land, { lon: day.viewLon, lat: day.viewLat })) expect(views[0].view).toEqual({ lon: day.viewLon, lat: day.viewLat });
       // A later request for the same day finds the same puzzle.
       expect((await getDaily(players[0], "2027-01-10", deps(db))).puzzleId).toBe(views[0].puzzleId);
     });
@@ -594,18 +601,27 @@ describe("guess", () => {
     vi.stubEnv("FIVE_MAP_FROM", "off");
     await withDb(async (db) => {
       const me = await newPlayer(db);
+      // the order the player plays the day's rounds in is keyed with the cookie secret (src/server/day-order.ts)
+      const secret = "test-secret-for-the-rounds-db-tests!!!!!";
+      const d = deps(db, { secret });
+      const [first, second] = dayOrder("modern", 10, me, secret);
       await db.insert(dayRound).values([1, 2, 3, 4, 5].map((roundNo) => ({ era: "modern" as const, number: 10, roundNo, mapId: M1, year: 1947, viewLon: 0, viewLat: 0 })));
-      const [one, two] = await db
-        .insert(puzzle)
-        .values([1, 2].map((roundNo) => ({ kind: "day_round" as const, mapId: M1, year: 1947, viewLon: 0, viewLat: 0, roundDay: 10, roundNo })))
-        .returning({ id: puzzle.id });
-      expect((await getMap(one.id, deps(db))).length).toBeGreaterThan(0);
-      expect((await getNames(one.id, deps(db))).names.length).toBeGreaterThan(0);
-      // not before round 1, not on another day's date, then in order
-      expect(await codeOf(() => guess(me, two.id, 1947, 0, "2027-01-10", deps(db)))).toBe("bad_request");
-      expect(await codeOf(() => guess(me, one.id, 1947, 0, "2027-01-09", deps(db)))).toBe("bad_date");
+      const roundPuzzle = async (roundNo: number) => {
+        const [row] = await db
+          .insert(puzzle)
+          .values({ kind: "day_round" as const, mapId: M1, year: 1947, viewLon: 0, viewLat: 0, roundDay: 10, roundNo })
+          .returning({ id: puzzle.id });
+        return row;
+      };
+      const one = await roundPuzzle(first);
+      const two = await roundPuzzle(second);
+      expect((await getMap(one.id, d, async () => me)).length).toBeGreaterThan(0);
+      expect((await getNames(one.id, d, async () => me)).names.length).toBeGreaterThan(0);
+      // not before the player's first map, not on another day's date, then in their order
+      expect(await codeOf(() => guess(me, two.id, 1947, 0, "2027-01-10", d))).toBe("bad_request");
+      expect(await codeOf(() => guess(me, one.id, 1947, 0, "2027-01-09", d))).toBe("bad_date");
       expect(await results(db)).toHaveLength(0);
-      expect(await guess(me, one.id, 1947, 0, "2027-01-10", deps(db))).toMatchObject({ score: 100, next: { round: 2, puzzleId: two.id } });
+      expect(await guess(me, one.id, 1947, 0, "2027-01-10", d)).toMatchObject({ score: 100, next: { round: 2, puzzleId: two.id } });
       // nor is it the day's daily
       const day = await getDaily(me, "2027-01-10", deps(db));
       expect(day.kind).toBe("daily");

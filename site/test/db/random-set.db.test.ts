@@ -5,6 +5,8 @@
 // has a database of its own and a fixed clock. The picking itself is tested in test/set-pick.test.ts, the migration in
 // schema.db.test.ts.
 // Needs Postgres: `docker compose up -d --wait` in site/.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
@@ -24,6 +26,7 @@ import { getStats } from "../../src/server/stats";
 import { cookieJar } from "../cookie-jar";
 import { viaRailway } from "../forwarded-for";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, yearsIn } from "../leaks";
+import { landShapes, onLand } from "../../src/server/start-view";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
 
@@ -128,6 +131,23 @@ describe("newRandomSet", () => {
         // `range` is the era's, as on every puzzle; the round itself names nothing
         expect(JSON.stringify(set.next)).not.toMatch(ANSWER_WORDS);
         expect(yearsIn(JSON.stringify(set.next), 1945, 1960)).toEqual([]);
+      }
+    });
+  });
+});
+
+describe("where a set's maps open", () => {
+  // Peter's phone test, 5 December 2026: maps of a set opened facing the sea. Each round's view is on land of its map.
+  test("every round of a set, and a single random round, opens with land in the middle", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      for (let seed = 1; seed <= 4; seed++) await newRandomSet(me, deps(db, { rng: seeded(seed) }));
+      await newRandom(me, deps(db));
+      const rows = await db.select().from(puzzle);
+      expect(rows).toHaveLength(21);
+      for (const r of rows) {
+        const land = landShapes(JSON.parse(readFileSync(join(FIXTURE, "maps", `${r.mapId}.play.json`), "utf8")), "modern");
+        expect(onLand(land, { lon: r.viewLon, lat: r.viewLat }), `${r.mapId} at ${r.viewLon}, ${r.viewLat}`).toBe(true);
       }
     });
   });

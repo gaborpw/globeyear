@@ -38,6 +38,20 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  */
 export const MARGIN = 0.025;
 
+/** The smallest the canvas is drawn, in CSS pixels (the prototype's), when there is room for it. */
+export const MIN_SIZE = 240;
+
+/**
+ * The side of the square canvas in a box `width` by `height` CSS pixels whose top `top` pixels the page keeps for
+ * itself (--globe-top): the largest square that fits under that line. Never under MIN_SIZE while the room under the
+ * line holds it, and never more than that room: the globe is never clipped, so on a very short window it is drawn
+ * smaller than MIN_SIZE (the coordinator's decision on CodeRabbit's review of pull request 53). At least 1 px.
+ */
+export function canvasSide(width: number, height: number, top = 0): number {
+  const room = Math.max(1, Math.floor(height - top));
+  return Math.max(Math.min(MIN_SIZE, room), Math.floor(Math.min(width, room)));
+}
+
 /** The globe's radius in CSS pixels: half the canvas less the margin, times the zoom. At zoom 1 the whole globe shows. */
 export function radiusOf(view: View): number {
   return view.size * (0.5 - MARGIN) * view.zoom;
