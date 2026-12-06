@@ -37,6 +37,30 @@
       "start": "1880-01-01",
       "end": "1927-11-30",
       "why": "No state held Bouvet Island until a Norwegian expedition occupied it in the name of the Norwegian Crown on 1 December 1927; a decree of 23 January 1928 then placed it under Norway's sovereignty (https://history.state.gov/historicaldocuments/frus1929v03/d827)."
+    },
+    {
+      "atoms": ["A1:TKM:TM-A"],
+      "start": "1880-01-01",
+      "end": "1880-12-31",
+      "why": "The Akhal-Tekke oasis was held by the Tekke Turkmen tribes, with no recorded state, until Skobeleff stormed Geok Tepe in January 1881 and Russia annexed the oasis (Curzon, Russia in Central Asia in 1889, p. 427, https://archive.org/details/cu31924027822422/page/n488)."
+    },
+    {
+      "atoms": ["A1:TKM:TM-M", "A1:TKM:TM-D", "A1:TKM:TM-L"],
+      "start": "1880-01-01",
+      "end": "1884-01-31",
+      "why": "Merv and the Turkmen deserts between the Khivan oases and the Persian border had no recorded state until Russia occupied the Tejend oasis in October 1883 and annexed Merv in February 1884 (Curzon, Russia in Central Asia in 1889, p. 427, https://archive.org/details/cu31924027822422/page/n488); the Khiva-Transcaspia line of the 1914 Atlas of Asiatic Russia holds only after then."
+    },
+    {
+      "atoms": ["A1:TJK:TJ-GB"],
+      "start": "1880-01-01",
+      "end": "1891-12-31",
+      "why": "The eastern Pamirs were only nominally attached to Khokand, while Afghans and Chinese advanced from the south and east, until Colonel Yonoff's Cossacks crossed the Pamirs in 1891 and set up the fort at Murghabi (Krausse, Russia in Asia, 1899, p. 305, https://archive.org/details/cu31924023035722/page/n358)."
+    },
+    {
+      "atoms": ["A1:TJK:TJ-GB~west-pamir"],
+      "start": "1880-01-01",
+      "end": "1882-12-31",
+      "why": "Roshan and Shignan had their own native rulers until the Afghan conquest of 1882 or 1883 (Britannica, 11th ed., vol. 24, p. 857, https://archive.org/details/encyclopaediabri24chisrich/page/n901; Curzon, Russia in Central Asia in 1889, p. 427); no page dates them as a state of 3,000 km2."
     }
   ]
 }

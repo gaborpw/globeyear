@@ -175,9 +175,9 @@ describe.skipIf(!hasSources())("the real names", () => {
     expect(principal.get("france")).toBe("A1:FRA:FR-33");
     expect(principalAtoms(periods, atoms, 1945).get("france")).toBe("A1:FRA:FR-GF");
     expect(principal.get("china")).toBe("A1:CHN:CN-XJ");
-    // The Soviet Union's earliest rows are now those of 1939 in eastern Poland (work item 9b); the 1945 maps read their names from 1945 on,
-    // where Sakha still stands for it (compile.ts and clues.ts pass their first year).
-    expect(principal.get("ussr")).toBe("A1:BLR:BY-BR");
+    // The Soviet Union's earliest rows are now those of its founding on 30 December 1922 (work item 9d-3a), whose largest atom so far is
+    // Kyrgyzstan; the 1945 maps read their names from 1945 on, where Sakha still stands for it (compile.ts and clues.ts pass their first year).
+    expect(principal.get("ussr")).toBe("A0:KGZ");
     expect(principalAtoms(periods, atoms, 1945).get("ussr")).toBe("A1:RUS:RU-SA");
     expect(principal.get("egypt")).toBe("A0:EGY");
     expect(principal.get("uar")).toBe("A0:EGY");
