@@ -233,6 +233,28 @@ describe.skipIf(!hasSources())("cutting a real atom", () => {
   }, 120_000);
 });
 
+// Even-odd ray casting on the plane, which does not depend on the rings' winding (d3's geoContains does).
+const inside = (g: Geometry, [x, y]: [number, number]): boolean => {
+  const rings = g.type === "Polygon" ? g.coordinates : g.type === "MultiPolygon" ? g.coordinates.flat() : [];
+  let odd = false;
+  for (const r of rings) for (let i = 1; i < r.length; i++) {
+    const [[x0, y0], [x1, y1]] = [r[i - 1], r[i]];
+    if (y0 > y !== y1 > y && x < x0 + ((y - y0) * (x1 - x0)) / (y1 - y0)) odd = !odd;
+  }
+  return odd;
+};
+
+/** The places of `places` ([name, [lon, lat], atom or piece id]) that do not fall in the atom or piece named for them. */
+function misplaced(places: Array<[string, [number, number], string]>): string[] {
+  const shapes = new Map(realGeo().features.map(f => [String(f.properties?.id), f]));
+  const wrong: string[] = [];
+  for (const [name, at, id] of places) {
+    const f = shapes.get(id);
+    if (!f || !inside(f.geometry, at)) wrong.push(`${name} not in ${id}`);
+  }
+  return wrong;
+}
+
 describe.skipIf(!hasSources())("the real cuts", () => {
   test("every cut piece is an atom, named after an atom the sources make", () => {
     const ids = new Set(realAtoms().map(a => a.id));
@@ -295,7 +317,6 @@ describe.skipIf(!hasSources())("the real cuts", () => {
 
   test("places fall in the pieces the old borders give them", () => {
     // Each place is a town the dated text or the line's description puts on that side: [lon, lat] and the atom or piece that must hold it.
-    const shapes = new Map(realGeo().features.map(f => [String(f.properties?.id), f]));
     const places: Array<[string, [number, number], string]> = [
       ["Poznan", [16.925, 52.408], "A1:POL:PL-WP"], // Prussian before 1918, Polish from 1919
       ["Gniezno", [17.583, 52.535], "A1:POL:PL-WP"],
@@ -387,22 +408,86 @@ describe.skipIf(!hasSources())("the real cuts", () => {
       ["Ceske Budejovice", [14.474, 48.975], "A0:CZE"],
       ["Frydek-Mistek", [18.355, 49.684], "A0:CZE"],
     ];
-    // Even-odd ray casting on the plane, which does not depend on the rings' winding (d3's geoContains does).
-    const inside = (g: Geometry, [x, y]: [number, number]): boolean => {
-      const rings = g.type === "Polygon" ? g.coordinates : g.type === "MultiPolygon" ? g.coordinates.flat() : [];
-      let odd = false;
-      for (const r of rings) for (let i = 1; i < r.length; i++) {
-        const [[x0, y0], [x1, y1]] = [r[i - 1], r[i]];
-        if (y0 > y !== y1 > y && x < x0 + ((y - y0) * (x1 - x0)) / (y1 - y0)) odd = !odd;
-      }
-      return odd;
+    expect(misplaced(places)).toEqual([]);
+  });
+
+  test("Africa and the Middle East have the pieces their borders before 1945 need, at the sizes the lines give", () => {
+    const area = new Map(realAtoms().map(a => [a.id, a.areaKm2]));
+    const expected: Record<string, [number, number]> = {
+      "A0:TUR~kars": [16800, 18500], // Kars oblast (Kars, Ardahan, Kagizman, Olti), Russian 1878 to 1918
+      "A0:TUR~artvin": [4400, 4900], // the Artvin district of Batum oblast, Russian 1878 to 1918
+      "A0:TUR~surmalu": [3200, 3600], // Surmalu (Igdir), Russian from 1828 to 1918
+      "A0:TUR~hatay": [4300, 4800], // the Sanjak of Alexandretta, in French-mandated Syria until 1939
+      "A0:SOM~jubaland": [85000, 93500], // west of the Juba, British until 1925 (about 36,000 square miles)
+      "A0:EGY~halaib": [17200, 19000], // north of 22 N, under Sudan's administration from 1902
+      "A1:MAR:MA-14~saguia-el-hamra": [33300, 36800], // Spanish Sahara south of 27 40 N
+      "A1:MAR:MA-15~tarfaya": [5500, 6150], // the Spanish southern zone of Morocco north of 27 40 N, coastal part
     };
-    const wrong: string[] = [];
-    for (const [name, at, id] of places) {
-      const f = shapes.get(id);
-      if (!f || !inside(f.geometry, at)) wrong.push(`${name} not in ${id}`);
+    for (const [id, [lo, hi]] of Object.entries(expected)) {
+      expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
+      expect(area.get(id), id).toBeLessThanOrEqual(hi);
     }
-    expect(wrong).toEqual([]);
+  });
+
+  test("places in Africa and the Middle East fall in the pieces the old borders give them", () => {
+    const places: Array<[string, [number, number], string]> = [
+      // Berlin 1878 Art. LVIII and the 1880 Final Act, as CIA map 11806 draws the line.
+      ["Oltu", [41.987, 40.539], "A0:TUR~kars"], // the treaty leaves Olti to Russia
+      ["Olur", [42.131, 40.822], "A0:TUR~kars"],
+      ["Senkaya", [42.343, 40.557], "A0:TUR~kars"],
+      ["Unlukaya", [41.973, 40.445], "A0:TUR~kars"], // old Narman: the line runs south of Nariman
+      ["Gozebasi", [42.293, 40.396], "A0:TUR~kars"], // Bardiz, left to Russia
+      ["Yenikoy", [42.299, 40.312], "A0:TUR~kars"], // Jonikioy, left to Russia
+      ["Camyazi", [42.395, 40.223], "A0:TUR~kars"], // Upper Medjingert, Russian under the 1880 Final Act
+      ["Inkaya", [42.367, 40.194], "A0:TUR"], // Lower Medjingert, Turkish under the same act
+      ["Kars", [43.098, 40.601], "A0:TUR~kars"],
+      ["Ardahan", [42.702, 41.109], "A0:TUR~kars"],
+      ["Sarikamis", [42.587, 40.328], "A0:TUR~kars"],
+      ["Kagizman", [43.134, 40.157], "A0:TUR~kars"],
+      ["Artvin", [41.822, 41.182], "A0:TUR~artvin"],
+      ["Borcka", [41.666, 41.358], "A0:TUR~artvin"],
+      ["Ardanuc", [42.069, 41.12], "A0:TUR~artvin"],
+      ["Savsat", [42.355, 41.253], "A0:TUR~artvin"],
+      ["Igdir", [44.045, 39.924], "A0:TUR~surmalu"],
+      ["Aralik", [44.519, 39.873], "A0:TUR~surmalu"],
+      ["Hopa", [41.42, 41.39], "A0:TUR"], // Lazistan, Ottoman throughout
+      ["Arhavi", [41.305, 41.351], "A0:TUR"],
+      ["Yusufeli", [41.537, 40.82], "A0:TUR"],
+      ["Tortum", [41.541, 40.289], "A0:TUR"],
+      ["Horasan", [42.164, 40.039], "A0:TUR"],
+      ["Erzurum", [41.277, 39.909], "A0:TUR"],
+      ["Eleskirt", [42.676, 39.798], "A0:TUR"],
+      ["Dogubayazit", [44.084, 39.547], "A0:TUR"],
+      // Ankara agreement 1921 Art. VIII: from the gulf just south of Payas towards Meidan-Ekbes.
+      ["Iskenderun", [36.173, 36.587], "A0:TUR~hatay"],
+      ["Antakya", [36.157, 36.207], "A0:TUR~hatay"],
+      ["Kirikhan", [36.358, 36.499], "A0:TUR~hatay"],
+      ["Reyhanli", [36.567, 36.268], "A0:TUR~hatay"],
+      ["Samandag", [35.976, 36.08], "A0:TUR~hatay"],
+      ["Payas", [36.214, 36.756], "A0:TUR"],
+      ["Dortyol", [36.23, 36.839], "A0:TUR"],
+      ["Islahiye", [36.631, 37.025], "A0:TUR"],
+      // The 1891 protocol: the thalweg of the Juba, Kismayu on the right bank remaining British.
+      ["Kismayo", [42.545, -0.358], "A0:SOM~jubaland"],
+      ["Afmadow", [42.073, 0.513], "A0:SOM~jubaland"],
+      ["Garbahaarrey", [42.22, 3.33], "A0:SOM~jubaland"],
+      ["Beled Hawo", [41.873, 3.928], "A0:SOM~jubaland"],
+      ["Luuq", [42.544, 3.802], "A0:SOM"], // Lugh, Italian, on the left bank
+      ["Jamaame", [42.746, 0.069], "A0:SOM"],
+      ["Jilib", [42.786, 0.489], "A0:SOM"],
+      ["Mogadishu", [45.343, 2.041], "A0:SOM"],
+      // The administrative boundary of 1902.
+      ["Halaib", [36.646, 22.218], "A0:EGY~halaib"],
+      ["Abu Ramad", [36.4, 22.36], "A0:EGY~halaib"],
+      ["Shalatin", [35.592, 23.13], "A0:EGY"],
+      // 27 40 N, the line of the 1904 and 1912 Franco-Spanish conventions.
+      ["Smara", [-11.657, 26.739], "A1:MAR:MA-14~saguia-el-hamra"],
+      ["Tan-Tan", [-11.102, 28.438], "A1:MAR:MA-14"],
+      ["Guelmim", [-10.057, 28.987], "A1:MAR:MA-14"],
+      ["Tarfaya", [-12.926, 27.939], "A1:MAR:MA-15~tarfaya"], // Cape Juby, Spanish from 1916
+      ["Laayoune", [-13.203, 27.154], "A1:MAR:MA-15"],
+    ];
+    expect(misplaced(places)).toEqual([]);
   });
 
   test("from 1945 every piece has the holder of the rest of its atom, so the modern maps keep their land", () => {
