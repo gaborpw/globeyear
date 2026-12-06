@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { privacyPublished } from "@/server/privacy";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -37,9 +38,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en-GB">
       <body>
         <div className="site">{children}</div>
-        {/* The foot of every page (the plan's Global Constraints), with the Credits page (src/app/credits). */}
+        {/* The foot of every page (the plan's Global Constraints), with the Credits page (src/app/credits), and the
+            Privacy page (src/app/privacy) once it is published. */}
         <footer className="foot">
           Borders are approximate, drawn for world scale · <a href="/credits">Credits</a>
+          {privacyPublished() && (
+            <>
+              {" "}
+              · <a href="/privacy">Privacy</a>
+            </>
+          )}
         </footer>
         <Suspense fallback={null}>
           <PerRequest />
