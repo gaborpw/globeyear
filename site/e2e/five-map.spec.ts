@@ -296,3 +296,75 @@ test.describe("the stats after a five-map day", () => {
     await expect(sheet.getByText(/^Finish all five maps of each day's daily to keep your streak\./)).toBeVisible();
   });
 });
+
+// Peter's report, 5 December 2026: in a maximised desktop window the round's line, "Modern (1945–2025) · Daily #3 ·
+// Map 1 of 5", ran on under the globe's disc, "of 5" hidden behind it. On a wide window the header now has a band of
+// its own above the globe, and on a phone the globe keeps below the header when there is room. Every line of the
+// round's text is on the screen, clear of the disc, and nothing is laid over it.
+// From his phone test the same day: "Map 1 of 5" was easy to miss in the small grey line. It is now in the ink's colour
+// and bold, and on a phone (ownLine) on a line of its own under the era and the daily's number.
+async function lineClearOfGlobe(page: Page, ownLine: boolean | null) {
+  const line = page.getByTestId("era-line");
+  await expect(line).toContainText("Map 1 of 5");
+  const check = await line.evaluate((el) => {
+    // the header takes no taps but its buttons' (pointer-events), and elementFromPoint passes over what takes none
+    (el as HTMLElement).style.pointerEvents = "auto";
+    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+    const cx = canvas.x + canvas.width / 2, cy = canvas.y + canvas.height / 2, r = canvas.width * 0.475;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = [...range.getClientRects()].filter((t) => t.width > 0 && t.height > 0);
+    return {
+      lines: rects.length,
+      over: rects.filter((t) => Math.hypot(Math.max(t.left, Math.min(cx, t.right)) - cx, Math.max(t.top, Math.min(cy, t.bottom)) - cy) < r).length,
+      off: rects.filter((t) => t.left < 0 || t.top < 0 || t.right > innerWidth || t.bottom > innerHeight).length,
+      covered: rects.filter((t) => !el.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2))).length,
+    };
+  });
+  expect(check.lines).toBeGreaterThan(0);
+  expect(check).toEqual({ lines: check.lines, over: 0, off: 0, covered: 0 });
+
+  const count = await progress(page).evaluate((el) => {
+    const line = el.closest("p")!, style = getComputedStyle(el), lineStyle = getComputedStyle(line);
+    const box = el.getBoundingClientRect(), lineBox = line.getBoundingClientRect();
+    return {
+      weight: Number(style.fontWeight),
+      inInk: style.color !== lineStyle.color,
+      bigger: parseFloat(style.fontSize) >= parseFloat(lineStyle.fontSize),
+      startsLine: Math.abs(box.left - lineBox.left) < 1 && box.top > lineBox.top + 1,
+    };
+  });
+  expect(count).toEqual({ weight: 700, inInk: true, bigger: true, startsLine: ownLine ?? count.startsLine });
+}
+
+test.describe("the round's line on a wide window", () => {
+  test.use(desktop);
+  for (const [width, height] of [[1920, 1080], [1512, 860], [1280, 720], [1024, 768], [800, 560]]) {
+    test(`at ${width} by ${height} it is readable above the globe, clear of the disc`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openDay(page);
+      // at 800 px the line wraps under the buttons, so "Map 1 of 5" may start a line there; elsewhere it follows a dot
+      await lineClearOfGlobe(page, width > 800 ? false : null);
+      // the globe's box starts under the header's band, so the disc's top never meets the page's top
+      const header = (await page.locator("header").first().boundingBox())!, canvas = (await page.locator("canvas").boundingBox())!;
+      expect(canvas.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+    });
+  }
+});
+
+for (const [name, device] of [["375 px phone", phone], ["320 px phone", narrow], ["402 px phone", { ...phone, viewport: { width: 402, height: 874 } }]] as const) {
+  test.describe(`the round's line on a ${name}`, () => {
+    test.use(device);
+    test("is readable above the globe, clear of the disc, with the map count on a line of its own", async ({ page }) => {
+      await openDay(page);
+      await lineClearOfGlobe(page, true);
+      // and in a wide font, wider than the Mac's system font, as CI's Linux one is: there "Map 1 of 5" once ran past
+      // the screen's edge on a 320 px phone (pull request 53). Through the CSSOM: the page's Content Security Policy
+      // refuses a <style> tag.
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll<HTMLElement>("header, header *")) el.style.setProperty("font-family", 'Verdana, "DejaVu Sans", sans-serif', "important");
+      });
+      await lineClearOfGlobe(page, true);
+    });
+  });
+}
