@@ -80,10 +80,10 @@ Peter chose "Shuffle per player", with its cost stated: two friends'
   five first maps before playing. That costs about what playing through
   on one throwaway cookie to peek always did, and no prize or ranking
   rides on it.
-- **A browser that blocks cookies** is a new player on every request, so
-  a new order each time: its first guess plays only when the new player's
-  order starts on the round it holds (1 in 5). Before, it could play map 1
-  of the day and no more.
+- **A browser that blocks cookies** has no player when it asks for a map,
+  so it cannot load a five-map day's maps (`not_found`). Before, it could
+  play map 1 of the day and no more. One-map dailies and random play
+  still work without cookies.
 
 ## 2. Schedule per era
 
