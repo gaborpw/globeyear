@@ -15,10 +15,14 @@ import { db as defaultDb } from "./db/client";
 import { checkSecret, playerSecret } from "./env";
 import { findAnonymousPlayer, getOrCreatePlayer } from "./player";
 import type { PlayerDeps } from "./player";
+import { signInOn } from "./signin-flag";
 import { SESSION_COOKIE, expiredSessionCookie, sessionCookieOptions, validateSession } from "./session";
 
-/** What getPlayer works with: the player's own, and a clock for the session's end. Each defaults to the real one. */
-export type IdentityDeps = PlayerDeps & { now?: () => Date };
+/**
+ * What getPlayer works with: the player's own, a clock for the session's end, and `signIn`, standing in for SIGN_IN in
+ * tests. Each defaults to the real one.
+ */
+export type IdentityDeps = PlayerDeps & { now?: () => Date; signIn?: boolean };
 
 /**
  * The player a request plays as; `accountId` is the signed-in account, or null for an anonymous player, and
@@ -51,7 +55,10 @@ async function requestPlayer(deps: IdentityDeps, create: boolean): Promise<Reque
   const database = deps.db ?? defaultDb();
   const now = (deps.now ?? (() => new Date()))();
 
-  const token = jar.get(SESSION_COOKIE)?.value;
+  // While sign-in is off, a session signs nobody in: SIGN_IN=off turns sign-in off for those already signed in too,
+  // as its routes (sign-out and deletion among them) answer 404 then. The cookie is left as it is, so switching sign-in
+  // back on signs the browser in again (the feature's security review).
+  const token = (deps.signIn ?? signInOn()) ? jar.get(SESSION_COOKIE)?.value : undefined;
   if (token !== undefined) {
     const found = await validateSession(token, { db: database, now: () => now });
     if (found) {

@@ -111,8 +111,10 @@ describe("resendApiKey", () => {
 describe("the start-up check", () => {
   // With a database the server also starts its hourly sweep (src/server/sweeper.ts); these tests check the settings
   // only, and must never sweep whatever database DATABASE_URL names here.
+  // And sign-in is dark unless a test says otherwise (vitest.config.ts turns it on for the other tests).
   beforeEach(() => {
     vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("SIGN_IN", "");
   });
 
   test("passes with a good secret and a good epoch", async () => {

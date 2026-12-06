@@ -437,7 +437,11 @@ signed in, so the page stays static. Before a code is checked it says both cases
 which applies); the sign-out text says the browser starts afresh (section 7). "Added N games from this browser to your
 new account" shows on this page right after sign-up, not on the stats sheet. While sign-in is dark the proxy answers
 404 for `/account` (read per request, `site/src/server/signin-flag.ts`), and the footer's "Sign in" link, rendered per
-request, is not there.
+request, is not there. After the feature's security review, a session also signs nobody in while sign-in is off (`requestPlayer` in
+`site/src/server/identity.ts`), so `SIGN_IN=off` turns sign-in off for those already signed in too, rather than
+leaving them signed in with sign-out and deletion answering 404; their cookies stay, and switching back on signs them
+in again. Writes other than guesses (a new random puzzle or set) still use the session read at the request's start,
+as section 7 asks only of guesses; a request in flight during sign-out can add at most an unplayed puzzle.
 
 ## 13. Peter's choices
 

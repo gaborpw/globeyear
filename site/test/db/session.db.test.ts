@@ -362,6 +362,21 @@ describe("getPlayer: the player a request plays as", () => {
     });
   });
 
+  test("while sign-in is off, a good session signs nobody in, and its cookie is left as it is", async () => {
+    await withDb(async (db) => {
+      const a = await newAccount(db, "ann@example.com");
+      const { token } = await createSession(a.accountId, { db, now: () => T0 });
+      const { jar, set } = cookieJar({ [SESSION_COOKIE]: token });
+      const found = await getPlayer({ db, secret: SECRET, cookies: jar, now: () => T0, signIn: false });
+      expect(found).toMatchObject({ isNew: true, accountId: null, sessionToken: null });
+      expect(found.id).not.toBe(a.playerId);
+      expect(set.map((s) => s.name)).toEqual([PLAYER_COOKIE]);
+      // and on again, the same cookie signs in
+      const again = cookieJar({ [SESSION_COOKIE]: token });
+      expect((await getPlayer({ db, secret: SECRET, cookies: again.jar, now: () => T0, signIn: true })).accountId).toBe(a.accountId);
+    });
+  });
+
   test("with no session, the anonymous player as before, and no account", async () => {
     await withDb(async (db) => {
       const { jar, set } = cookieJar();
