@@ -3,7 +3,8 @@
 // An older era's puzzle opens facing the largest polity on its map instead, moved by a small offset drawn for each
 // puzzle and stored with it, so the view is not the same every time the map comes back. The centre comes from the play
 // file alone, which the browser is sent anyway, so the view gives away nothing it does not already have; the offset
-// keeps the exact middle of the largest polity from being a tell either.
+// keeps the exact middle of the largest polity from being a tell either. Since 5 December 2026 every puzzle's view is
+// also drawn until its middle is on land (src/server/start-view.ts): here, held land near the largest polity.
 import "server-only";
 import { geoArea, geoCentroid } from "d3-geo";
 import type { Feature, Geometry } from "geojson";

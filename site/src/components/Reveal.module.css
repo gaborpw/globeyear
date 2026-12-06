@@ -116,6 +116,12 @@
   border: 1px solid var(--soft);
 }
 
+/* a button whose work is on its way ("Loading the next map…"): it looks it, and takes no tap */
+.primary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .primary:focus-visible,
 .secondary:focus-visible,
 .fold:focus-visible {
@@ -160,6 +166,13 @@
 .beaten {
   margin: 6px 0 0;
   font: 600 14px/1.35 system-ui, sans-serif;
+}
+
+/* under five players today: a plain note in the soft ink, not a bold line that reads like an error */
+.few {
+  margin: 6px 0 0;
+  color: var(--soft);
+  font: 14px/1.35 system-ui, sans-serif;
 }
 
 .everyone {
@@ -288,8 +301,10 @@
   grid-area: 1 / 1;
 }
 
+/* room between the total and the average under it (Peter's phone test, 5 December 2026: the two lines nearly touched) */
 .day .off {
   grid-area: 2 / 1;
+  margin-top: 8px;
 }
 
 .day .fold {
@@ -300,11 +315,70 @@
    lines and 44 px buttons, so Share stays in view at 320 by 568 with nothing scrolling, even with the day's spread
    shown and a wide system font (Linux's, which CI's browser uses). */
 @media (max-width: 360px) {
+  /* A map's reveal on that phone too, with the same smaller type and tighter lines, so Share stays in view at 320 by
+     568 after a one-map daily, its countdown, streak and spread included (it was cut off before). */
+  .score {
+    font-size: 30px;
+  }
+
+  .off {
+    font-size: 13px;
+    line-height: 1.15;
+  }
+
+  .span {
+    font-size: 15px;
+  }
+
+  .clues {
+    font-size: 13px;
+  }
+
+  .hint {
+    margin-top: 4px;
+  }
+
+  .next,
+  .keep,
+  .beaten,
+  .few {
+    font-size: 13px;
+  }
+
+  .next,
+  .beaten,
+  .few,
+  .everyone {
+    margin-top: 4px;
+  }
+
+  .everyone {
+    min-height: 30px;
+  }
+
+  /* A one-map daily's reveal can still be taller than the panel may be there: three clues of two lines each, the
+     countdown, the streak and the spread come to about 400 px, against about 300 px above the zoom buttons. Then the
+     panel's text scrolls under its buttons, which stay at its foot, so Share is always in view. */
+  .actions {
+    position: sticky;
+    bottom: -14px;
+    margin: 8px 0 -14px;
+    padding: 0 0 14px;
+    background: var(--card);
+  }
+
+  .primary,
+  .secondary {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
   .day .score {
     font-size: 30px;
   }
 
   .day .off {
+    margin-top: 6px;
     font-size: 13px;
     line-height: 1.15;
   }
@@ -324,13 +398,15 @@
 
   .day .next,
   .day .keep,
-  .day .beaten {
+  .day .beaten,
+  .day .few {
     font-size: 13px;
   }
 
   .day .maps,
   .day .next,
   .day .beaten,
+  .day .few,
   .day .everyone {
     margin-top: 4px;
   }

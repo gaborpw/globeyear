@@ -48,10 +48,10 @@ import { daily, dayRound, eraDaily, puzzle, randomSet, result } from "./db/schem
 import { DAY_MAPS } from "./day-schedule";
 import { dailyEpoch, fiveMapDay } from "./env";
 import { ApiError } from "./errors";
-import { eraCentre, viewNear } from "./era-view";
 import { ensureDaySchedule } from "./five-map-schedule";
-import { ensureEraSchedule, ensureSchedule, pickView, pickYear, secureRandom } from "./schedule";
+import { ensureEraSchedule, ensureSchedule, pickYear, secureRandom } from "./schedule";
 import { SPREAD_PER_ADDRESS } from "./spread-count";
+import { landViewOf } from "./start-view";
 
 /** A stored guess, scored, with the answer: sent only once the guess is stored. */
 export type RoundResult = {
@@ -285,6 +285,17 @@ export async function getDaily(playerId: string, localDate: string, deps: RoundD
   return viewOf(row, deps, stored ? resultOf(stored, entry) : null);
 }
 
+/**
+ * The starting view of a daily's puzzle (one map, or a round of a five-map day), made from its schedule row: the row's
+ * own view when its middle is on land of the map, else one drawn on land (src/server/start-view.ts). The schedule row
+ * is left as it is; the puzzle keeps the view it is made with, so every player of the day gets the same one. The map is
+ * read under its current id (spanFor), as a later release may have renamed it.
+ */
+async function plannedOnLand(planned: { mapId: string; year: number; viewLon: number; viewLat: number }, era: Era, c: Catalogue, deps: RoundDeps) {
+  const mapId = spanFor(c, planned.mapId, planned.year)?.id ?? planned.mapId;
+  return landViewOf(mapId, era, deps.rng ?? secureRandom, dirOf(deps), { lon: planned.viewLon, lat: planned.viewLat });
+}
+
 /** Day `n`'s one-map daily puzzle of `era`, made from its schedule row on the first request, and its live entry. */
 async function oneMapDaily(n: number, c: Catalogue, deps: RoundDeps, era: Era): Promise<{ row: PuzzleRow; entry: MapEntry }> {
   const database = databaseOf(deps);
@@ -300,9 +311,10 @@ async function oneMapDaily(n: number, c: Catalogue, deps: RoundDeps, era: Era): 
       await ensureSchedule(n, { db: database, catalogue: c, rng: deps.rng });
       const [day] = await database.select().from(daily).where(eq(daily.number, n)).limit(1);
       if (!day) throw new Error("the schedule has no row for the day it was filled to");
+      const view = await plannedOnLand(day, "modern", c, deps);
       await database
         .insert(puzzle)
-        .values({ kind: "daily", mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, dailyNumber: n })
+        .values({ kind: "daily", mapId: day.mapId, year: day.year, viewLon: view.lon, viewLat: view.lat, dailyNumber: n })
         .onConflictDoNothing({ target: puzzle.dailyNumber, where: sql`kind = 'daily'` });
     } else {
       await ensureEraSchedule(era, n, { db: database, catalogue: c, rng: deps.rng, dataDir: dirOf(deps) });
@@ -312,9 +324,10 @@ async function oneMapDaily(n: number, c: Catalogue, deps: RoundDeps, era: Era): 
         .where(and(eq(eraDaily.era, era), eq(eraDaily.number, n)))
         .limit(1);
       if (!day) throw new Error("the schedule has no row for the day it was filled to");
+      const view = await plannedOnLand(day, era, c, deps);
       await database
         .insert(puzzle)
-        .values({ kind: "daily", era, mapId: day.mapId, year: day.year, viewLon: day.viewLon, viewLat: day.viewLat, eraDay: n })
+        .values({ kind: "daily", era, mapId: day.mapId, year: day.year, viewLon: view.lon, viewLat: view.lat, eraDay: n })
         .onConflictDoNothing({ target: [puzzle.era, puzzle.eraDay] });
     }
     [row] = await database.select().from(puzzle).where(isDay).limit(1);
@@ -350,10 +363,11 @@ async function roundPuzzle(era: Era, n: number, k: number, deps: RoundDeps): Pro
     .where(and(eq(dayRound.era, era), eq(dayRound.number, n), eq(dayRound.roundNo, k)))
     .limit(1);
   if (!planned) throw new Error("the five-map schedule has no row for the round asked for");
-  const { mapId, year, viewLon, viewLat } = planned;
+  const { mapId, year } = planned;
+  const view = await plannedOnLand(planned, era, catalogueFor(era, deps), deps);
   await database
     .insert(puzzle)
-    .values({ kind: "day_round", era, mapId, year, viewLon, viewLat, roundDay: n, roundNo: k })
+    .values({ kind: "day_round", era, mapId, year, viewLon: view.lon, viewLat: view.lat, roundDay: n, roundNo: k })
     .onConflictDoNothing({ target: [puzzle.era, puzzle.roundDay, puzzle.roundNo] });
   const [row] = await database.select().from(puzzle).where(isRound).limit(1);
   if (!row) throw new Error("the round's puzzle was not stored");
@@ -416,8 +430,8 @@ export async function getDay(playerId: string, localDate: string, deps: RoundDep
 
 /**
  * A new random puzzle of `era` (the modern one unless named) for the player: a map id picked evenly from the era's
- * distinct ids, a year picked from its spans (pickYear), a starting view (pickView; for an older era, near the largest
- * polity of its map, src/server/era-view.ts). It records the player it was made for; its id is the key to it.
+ * distinct ids, a year picked from its spans (pickYear), a starting view on land of its map (src/server/start-view.ts;
+ * for an older era, near the largest polity of its map). It records the player it was made for; its id is the key to it.
  * not_found for an older era the data does not hold.
  */
 export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era = "modern"): Promise<PuzzleView> {
@@ -429,8 +443,7 @@ export async function newRandom(playerId: string, deps: RoundDeps = {}, era: Era
     c.maps.filter((m) => m.id === mapId),
     rng,
   );
-  const centre = era === "modern" ? null : await eraCentre(mapId, era, dirOf(deps));
-  const view = centre ? viewNear(centre, rng) : pickView(rng);
+  const view = await landViewOf(mapId, era, rng, dirOf(deps));
   const [row] = await databaseOf(deps)
     .insert(puzzle)
     .values({ kind: "random", era, mapId, year, viewLon: view.lon, viewLat: view.lat, playerId })

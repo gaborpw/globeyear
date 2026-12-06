@@ -19,11 +19,13 @@ import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
 import { daily, dayRound, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
 import { ApiError } from "../../src/server/errors";
+import { ensureDaySchedule } from "../../src/server/five-map-schedule";
 import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
 import { getDaily, getDay, getMap, getNames, guess } from "../../src/server/rounds";
 import type { DayView, GuessResult, RoundDeps } from "../../src/server/rounds";
 import { getSpread } from "../../src/server/spread";
+import { landShapes, onLand } from "../../src/server/start-view";
 import { getStats } from "../../src/server/stats";
 import { cookieJar } from "../cookie-jar";
 import { viaRailway } from "../forwarded-for";
@@ -179,6 +181,27 @@ describe("getDay and the rounds of a five-map day", () => {
       // the five rounds are stored under the day's date, one result each
       const stored = await db.select().from(result);
       expect(stored.map((r) => r.localDate)).toEqual(Array(5).fill(TODAY));
+    });
+  });
+
+  // Peter's phone test, 5 December 2026: maps 2 and 3 of a day opened facing the Pacific, map 5 the Atlantic. A round
+  // whose stored view is on the sea opens on land of its map; the stored round keeps its own view.
+  test("every round opens with land in the middle, even one the schedule stored facing the sea", async () => {
+    await withDb(async (db) => {
+      await ensureDaySchedule("modern", 10, { db, catalogue, rng: seeded(1), dataDir: FIXTURE, from: FROM });
+      const sea = { lon: -150, lat: -45 };
+      await db.update(dayRound).set({ viewLon: sea.lon, viewLat: sea.lat }).where(and(eq(dayRound.era, "modern"), eq(dayRound.number, 10)));
+      const me = await newPlayer(db);
+      await play(db, me, TODAY, 5);
+      const rounds = await db.select().from(puzzle).where(and(eq(puzzle.kind, "day_round"), eq(puzzle.roundDay, 10)));
+      expect(rounds).toHaveLength(5);
+      for (const r of rounds) {
+        const land = landShapes(JSON.parse(readFileSync(join(FIXTURE, "maps", `${r.mapId}.play.json`), "utf8")), "modern");
+        expect(onLand(land, sea)).toBe(false);
+        expect(onLand(land, { lon: r.viewLon, lat: r.viewLat }), `round ${r.roundNo}`).toBe(true);
+      }
+      const stored = await db.select().from(dayRound).where(and(eq(dayRound.era, "modern"), eq(dayRound.number, 10)));
+      expect(stored.map((r) => ({ lon: r.viewLon, lat: r.viewLat }))).toEqual(Array(5).fill(sea));
     });
   });
 
