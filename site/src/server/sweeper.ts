@@ -1,8 +1,8 @@
 // The clean-up of sign-in's short-lived rows, on a clock (docs/sign-in-design.md, section 4; the privacy page's
-// promises): codes over 24 hours old, ended limit windows and ended sessions (sweep in src/server/login-code.ts). Each
-// code request sweeps too, but a quiet day, or sign-in switched off, would leave those rows; so the server also sweeps
-// when it starts and then every hour, whether sign-in is on or not. Started from src/instrumentation.ts, once per
-// server process. A failed sweep is logged (report, no address in it) and the next one tries again.
+// promises): codes over 24 hours old, ended limit windows and ended sessions (sweep in src/server/login-code.ts). The
+// server sweeps when it starts and then every hour, whether sign-in is on or not, so the rows go on time on a quiet
+// day too; code requests do not sweep, so a failed clean-up never stops one. Started from src/instrumentation.ts,
+// once per server process. A failed sweep is logged (report, no address in it) and the next one tries again.
 import "server-only";
 import { report } from "./errors";
 import { sweep } from "./login-code";
