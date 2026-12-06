@@ -5,7 +5,7 @@
 //
 // The spread is asked for here, and this part is only drawn once the guess is stored (the reveal exists only with a
 // result), so it is never asked for before: the API would answer not_found anyway. Under five counted players it says
-// "Not enough players yet today" and shows no numbers (src/server/spread.ts says what is counted, and why).
+// so in a plain note (FEW_PLAYERS) and shows no numbers (src/server/spread.ts says what is counted, and why).
 import { useEffect, useState } from "react";
 import { nextPuzzleText, untilNextMinute } from "../game/countdown";
 import { reachedMilestone } from "../game/milestones";
@@ -42,13 +42,20 @@ function NextPuzzle({ day }: { day: string }) {
   return <p className={styles.next}>{nextPuzzleText(now, day)}</p>;
 }
 
+/**
+ * Under five counted players today. A plain note, in words for a player who is early, not a refusal (Peter's phone
+ * test, 5 December 2026: "Not enough players yet today" in bold read like an error), and short, so it keeps to a line
+ * or two on a 320 px phone.
+ */
+export const FEW_PLAYERS = "Everyone’s scores show once a few more have played.";
+
 /** "1 player", "2 players". */
 const players = (n: number) => `${n} ${n === 1 ? "player" : "players"}`;
 
 function TodaySpread({ spread, score }: { spread: Spread; score: number }) {
   const [open, setOpen] = useState(false);
   if (spread.beaten === null || spread.average === null) {
-    return <p className={styles.beaten}>Not enough players yet today</p>;
+    return <p className={styles.few}>{FEW_PLAYERS}</p>;
   }
   const most = Math.max(1, ...spread.buckets);
   const mine = squares(score);

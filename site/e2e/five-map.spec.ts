@@ -25,6 +25,8 @@ type DayView = {
 
 const phone = { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: devices["Pixel 7"].userAgent };
 const narrow = { ...phone, viewport: { width: 320, height: 568 } };
+/** Peter's iPhone 17 Pro in Safari. */
+const large = { ...phone, viewport: { width: 402, height: 874 } };
 const desktop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
 
 const YEARS = ["1990", "1975", "2005", "1960", "2015"];
@@ -57,7 +59,7 @@ async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Five maps a day: you get your total out of 500, and your average, which is your day’s score.")).toBeVisible();
+  await expect(dialog.getByText("After the fifth map you get your total out of 500, and your average, which is your day’s score.")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   const answer = await day;
   const date = new URL(answer.url()).searchParams.get("date")!;
@@ -126,6 +128,23 @@ async function playOn(page: Page, date: string, from: number, before: RoundResul
   return results;
 }
 
+/**
+ * The room between the total ("412 / 500") and the average on the line under it, in CSS pixels: from the bottom of the
+ * total's text to the top of the average's (Peter's phone test, 5 December 2026: the two nearly touched).
+ */
+async function roomUnderTotal(card: ReturnType<Page["getByRole"]>): Promise<number> {
+  return card.evaluate((el) => {
+    const boxes = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter((r) => r.height > 0);
+    };
+    const total = el.querySelector("p[tabindex='-1'] > span[aria-hidden='true']")!;
+    const average = [...el.querySelectorAll("p")].find((p) => p.textContent!.startsWith("Average"))!;
+    return Math.min(...boxes(average).map((r) => r.top)) - Math.max(...boxes(total).map((r) => r.bottom));
+  });
+}
+
 /** Checks the day card: the five scores in order, their total and average, the countdown and the buttons on screen. */
 async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   const card = page.getByRole("region", { name: "Your day" });
@@ -139,8 +158,17 @@ async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   await expect(maps).toHaveCount(5);
   for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
   await expect(card.getByText(/^Next puzzle in/)).toBeVisible();
-  // under five players who finished today, the count only
-  await expect(card.getByText(/^Not enough players yet today$|^You scored higher than/)).toBeVisible();
+  // under five players who finished today, the count only, as a plain note in the soft ink, not bold
+  await expect(card.getByText(/^Everyone’s scores show once a few more have played\.$|^You scored higher than/)).toBeVisible();
+  const few = card.getByText(/^Everyone’s scores show once/);
+  if ((await few.count()) > 0) {
+    const look = await few.evaluate((el) => {
+      const own = getComputedStyle(el), next = getComputedStyle(el.parentElement!.querySelector("p:not([class*='few'])")!);
+      return { weight: own.fontWeight, muted: own.color !== next.color };
+    });
+    expect(look).toEqual({ weight: "400", muted: true });
+  }
+  expect(await roomUnderTotal(card)).toBeGreaterThanOrEqual(4);
   // no year, span or clue on the card
   expect(await card.innerText()).not.toMatch(/It was|You guessed/);
   expect(await fits(page)).toBe(true);
@@ -148,7 +176,7 @@ async function checkDayCard(page: Page, results: RoundResult[]): Promise<void> {
   for (const name of ["Share", "Hide"]) expect(await onScreen(page, name, card), name).toBe(true);
 }
 
-for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568", narrow], ["desktop, 1280 by 800", desktop]] as const) {
+for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568", narrow], ["phone, 402 by 874", large], ["desktop, 1280 by 800", desktop]] as const) {
   test.describe(`a whole five-map day on a ${name}`, () => {
     test.use({ ...device, permissions: ["clipboard-read", "clipboard-write"] });
 

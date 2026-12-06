@@ -18,6 +18,7 @@ import { ApiError } from "../../src/server/errors";
 import { getDaily, getMap, getNames, guess, newRandom, parseGuess } from "../../src/server/rounds";
 import type { PuzzleView, RoundDeps, RoundResult } from "../../src/server/rounds";
 import { MAX_SCHEDULE_GAP } from "../../src/server/schedule";
+import { landShapes, onLand } from "../../src/server/start-view";
 import { ANSWER_WORDS, MAP_ID_ANYWHERE, yearsIn } from "../leaks";
 import { seeded } from "../seeded";
 import { requireDatabase, withDb } from "./helpers";
@@ -135,10 +136,15 @@ describe("getDaily", () => {
         playerId: null,
         mapId: day.mapId,
         year: day.year,
-        viewLon: day.viewLon,
-        viewLat: day.viewLat,
+        viewLon: views[0].view.lon,
+        viewLat: views[0].view.lat,
       });
-      expect(views[0].view).toEqual({ lon: day.viewLon, lat: day.viewLat });
+      // the schedule's view when its middle is on land, else one drawn on land (src/server/start-view.ts); the same
+      // for every player
+      for (const v of views) expect(v.view).toEqual(views[0].view);
+      const land = landShapes(JSON.parse(readFileSync(join(FIXTURE, "maps", `${day.mapId}.play.json`), "utf8")), "modern");
+      expect(onLand(land, views[0].view)).toBe(true);
+      if (onLand(land, { lon: day.viewLon, lat: day.viewLat })) expect(views[0].view).toEqual({ lon: day.viewLon, lat: day.viewLat });
       // A later request for the same day finds the same puzzle.
       expect((await getDaily(players[0], "2027-01-10", deps(db))).puzzleId).toBe(views[0].puzzleId);
     });
