@@ -3,17 +3,17 @@
 // say anything about an address. Most tests try what must not work: another address's code, a sixth try, racing
 // tries, a spent or expired code, a flood of requests. Each test has a database of its own (test/db/helpers.ts).
 // Needs Postgres: `docker compose up -d --wait` in site/.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { codePost, verifyPost } from "../../src/server/auth-api";
 import type { AuthDeps } from "../../src/server/auth-api";
 import type { Db } from "../../src/server/db/client";
-import { account, authLimit, loginCode, session } from "../../src/server/db/schema";
+import { account, authLimit, loginCode, player, session } from "../../src/server/db/schema";
 import { CODE_TTL_MS, SIGN_IN_LIMITS, checkCode, codeHash, ipNetwork, issueCode, newCode, sweep } from "../../src/server/login-code";
 import type { Mail } from "../../src/server/mail";
 import { MailError } from "../../src/server/mail";
 import { createLimiter } from "../../src/server/ratelimit";
-import { SESSION_COOKIE, validateSession } from "../../src/server/session";
+import { SESSION_COOKIE, createSession, sessionId, validateSession } from "../../src/server/session";
 import { cookieJar } from "../cookie-jar";
 import { viaRailway } from "../forwarded-for";
 import { requireDatabase, withDb } from "./helpers";
@@ -73,7 +73,8 @@ describe("the code", () => {
   test("is six digits from a cryptographic source, each one in turn", () => {
     const codes = Array.from({ length: 2000 }, newCode);
     for (const c of codes) expect(c).toMatch(/^\d{6}$/);
-    expect(new Set(codes).size).toBeGreaterThan(1990);
+    // 2,000 draws from a million repeat about twice on average; 50 repeats would take a broken source, not bad luck
+    expect(new Set(codes).size).toBeGreaterThan(1950);
     // leading zeros are kept: a code is text, not a number
     expect(codes.some((c) => c.startsWith("0"))).toBe(true);
   });
@@ -234,6 +235,17 @@ describe("POST /api/auth/code", () => {
     });
   });
 
+  test("a code that cannot be stored is an error, not `sent`, and no email goes", async () => {
+    await withDb(async (db) => {
+      const { box, browser } = setup(db);
+      await db.execute(sql`drop table login_code`);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const answer = await askCode(db, browser().deps, "ann@example.com");
+      expect(answer.status).toBe(500);
+      expect(box.sent).toEqual([]);
+    });
+  });
+
   test("a send that fails answers the same, and logs no address", async () => {
     await withDb(async (db) => {
       const { browser } = setup(db);
@@ -290,11 +302,12 @@ describe("POST /api/auth/verify", () => {
       await askCode(db, browser().deps, "ann@example.com");
       await askCode(db, browser().deps, "bob@example.com");
       const annsCode = box.codeFor("ann@example.com");
+      // one in a million, Bob's code is the same six digits: a new one for Bob makes them differ
+      for (let i = 0; i < 2 && box.codeFor("bob@example.com") === annsCode; i++) await askCode(db, browser().deps, "bob@example.com");
+      expect(box.codeFor("bob@example.com")).not.toBe(annsCode);
       const answer = await verify(browser().deps, "bob@example.com", annsCode);
-      if (annsCode !== box.codeFor("bob@example.com")) {
-        expect(answer.status).toBe(400);
-        expect((await answer.json()).code).toBe("wrong_code");
-      }
+      expect(answer.status).toBe(400);
+      expect((await answer.json()).code).toBe("wrong_code");
       expect(await db.select().from(account)).toEqual([]);
     });
   });
@@ -398,10 +411,26 @@ describe("sweep", () => {
       let now = minutes(60 * 23);
       const later = setup(db, mailbox(), () => now);
       await askCode(db, later.browser().deps, "new@example.com", "198.51.100.1");
+      // a session that has ended by the sweep (made 100 days before it, unused since), and one that has not
+      const [p] = await db.insert(player).values({}).returning({ id: player.id });
+      const [a] = await db.insert(account).values({ playerId: p.id, email: "ann@example.com" }).returning({ id: account.id });
       now = minutes(60 * 24 + 1);
+      const ended = await createSession(a.id, { db, now: () => new Date(now.getTime() - 100 * 86_400_000) });
+      const live = await createSession(a.id, { db, now: () => now });
+
+      const before = await db.select().from(authLimit);
+      const keep = before.filter((r) => r.expiresAt.getTime() > now.getTime());
+      // there is something on each side of the line, so the test can fail either way
+      expect(keep.length).toBeGreaterThan(0);
+      expect(keep.length).toBeLessThan(before.length);
+
       await sweep({ db, now: () => now });
+
       expect((await db.select({ email: loginCode.email }).from(loginCode)).map((r) => r.email)).toEqual(["new@example.com"]);
-      for (const row of await db.select().from(authLimit)) expect(row.expiresAt.getTime()).toBeGreaterThan(now.getTime());
+      const windowOf = (r: { key: string; windowStart: Date }) => `${r.key} ${r.windowStart.toISOString()}`;
+      expect((await db.select().from(authLimit)).map(windowOf).sort()).toEqual(keep.map(windowOf).sort());
+      expect((await db.select({ id: session.id }).from(session)).map((r) => r.id)).toEqual([sessionId(live.token)]);
+      expect(sessionId(ended.token)).not.toBe(sessionId(live.token));
     });
   });
 });
