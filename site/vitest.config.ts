@@ -17,6 +17,8 @@ export default defineConfig({
     environment: "node",
     // The unit and database tests were written for the one-map daily, with the five-map one switched on per test.
     // Unset, FIVE_MAP_FROM now means five maps from DAILY_EPOCH (src/server/env.ts), so the tests start from `off`.
-    env: { FIVE_MAP_FROM: "off" },
+    // Sign-in's tests run with sign-in on (SIGN_IN, src/server/signin-flag.ts), as the session tests were written; the
+    // tests of the dark switch turn it off themselves (`signIn: false`, or their own env).
+    env: { FIVE_MAP_FROM: "off", SIGN_IN: "on" },
   },
 });

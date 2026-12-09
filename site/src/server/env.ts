@@ -14,6 +14,8 @@
 // The errors name the variable and the rule, never the value, and give no length beyond "under 32 characters".
 import "server-only";
 import { dailyNumber, isLocalDate } from "../game/dates";
+import { DEV_OUTBOX_KEY } from "./devflag";
+import { SIGN_IN_ON, signInOn } from "./signin-flag";
 
 /** The fewest characters the secret may have. */
 export const MIN_SECRET_LENGTH = 32;
@@ -78,17 +80,8 @@ export function fiveMapDay(env: Record<string, string | undefined> = process.env
   return from === null ? null : dailyNumber(from, dailyEpoch(env));
 }
 
-/** The one value of SIGN_IN that turns sign-in on. */
-export const SIGN_IN_ON = "on";
-
-/**
- * Whether sign-in is on: SIGN_IN from `env` (the process's environment by default) is exactly `on`. Unset, empty or
- * `off` keeps it dark (and checkSignIn stops the start for any other value): its routes answer 404 and the pages show nothing of it, so it can be merged and deployed
- * piece by piece and switched on once the whole flow works (docs/sign-in-design.md, section 12).
- */
-export function signInOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.SIGN_IN === SIGN_IN_ON;
-}
+// SIGN_IN_ON and signInOn live in src/server/signin-flag.ts, so the proxy can read the switch too.
+export { SIGN_IN_ON, signInOn };
 
 /** The fewest characters a Resend API key may have, its `re_` included; a real one is far longer. */
 const MIN_RESEND_KEY_LENGTH = 16;
@@ -111,6 +104,9 @@ export function resendApiKey(env: Record<string, string | undefined> = process.e
 /** The value of SIGN_IN that keeps sign-in dark, as leaving it unset does. */
 export const SIGN_IN_OFF = "off";
 
+/** Variables Railway sets on every deployment, any one of which says the server is a deployed site. */
+const DEPLOYED_MARKS = ["RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_PROJECT_ID", "RAILWAY_SERVICE_ID"];
+
 /**
  * The start-up check of sign-in's settings: SIGN_IN is unset, empty, `on` or `off`; a key, when set, is shaped like
  * one; and sign-in is on only with a key. Any other SIGN_IN (`ON`, `true`) stops the start, so a mistyped switch fails
@@ -122,6 +118,12 @@ export function checkSignIn(env: Record<string, string | undefined> = process.en
     throw new Error("SIGN_IN must be on or off, or unset");
   }
   const key = resendApiKey(env);
+  // The browser tests' key sends nothing and keeps the codes for /dev/outbox (src/server/dev-outbox.ts) wherever the
+  // development pages are on: never on a deployed site, which Railway marks with its own RAILWAY_* variables (any one
+  // of these is enough; docs/deploy.md).
+  if (key === DEV_OUTBOX_KEY && DEPLOYED_MARKS.some((name) => (env[name] ?? "") !== "")) {
+    throw new Error("RESEND_API_KEY is the browser tests' key, which a deployed site must never have");
+  }
   if (signInOn(env) && key === null) {
     throw new Error("SIGN_IN is on but RESEND_API_KEY is not set: sign-in cannot send its codes without it");
   }

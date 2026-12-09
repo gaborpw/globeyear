@@ -22,8 +22,13 @@
 // e2e/random-set.spec.ts) run in a project of their own against a second server, the same build on the same database
 // one port up (or on E2E_FIVE_PORT), whose FIVE_MAP_FROM is today's UTC date, so today is a five-map day there,
 // yesterday a one-map day, and random play is in sets of five.
+// Sign-in (docs/sign-in-design.md) is dark on those two, as on the deployed site until it is switched on
+// (e2e/sign-in-dark.spec.ts). Its own spec (e2e/sign-in.spec.ts) runs against a third server, two ports up (or on
+// E2E_SIGN_IN_PORT), with SIGN_IN=on and RESEND_API_KEY set to DEV_OUTBOX_KEY, so its emails stay in that server's
+// memory for /dev/outbox (src/server/dev-outbox.ts) instead of going to Resend.
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+import { DEV_OUTBOX_KEY } from "./src/server/devflag";
 import { localTarget } from "./test/db/target";
 
 const port = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 3100;
@@ -35,6 +40,12 @@ if (!Number.isInteger(fivePort) || fivePort < 1 || fivePort > 65535 || fivePort 
 }
 /** The second server's address: the five-map daily's (FIVE_MAP_FROM set). */
 export const fiveMapURL = `http://127.0.0.1:${fivePort}`;
+const signInPort = process.env.E2E_SIGN_IN_PORT ? Number(process.env.E2E_SIGN_IN_PORT) : port + 2;
+if (!Number.isInteger(signInPort) || signInPort < 1 || signInPort > 65535 || signInPort === port || signInPort === fivePort) {
+  throw new Error(`E2E_SIGN_IN_PORT must be a port number other than the other servers', not "${process.env.E2E_SIGN_IN_PORT}"`);
+}
+/** The third server's address: sign-in on, with the development mailbox. */
+export const signInURL = `http://127.0.0.1:${signInPort}`;
 /** The database the server and the tests use: DATABASE_URL, or the local one outside CI, only ever on this machine. */
 const database = localTarget(process.env, "the browser tests");
 const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
@@ -49,6 +60,8 @@ const serverEnv = {
 };
 /** The specs that play the five-map daily and random sets, against the second server only. */
 const FIVE_MAP_SPEC = /(five-map|random-set)\.spec\.ts$/;
+/** The spec that signs in, against the third server only. */
+const SIGN_IN_SPEC = /\/sign-in\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "e2e",
@@ -64,19 +77,25 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: FIVE_MAP_SPEC,
+      testIgnore: [FIVE_MAP_SPEC, SIGN_IN_SPEC],
     },
     {
       name: "five-map",
       use: { ...devices["Desktop Chrome"], baseURL: fiveMapURL },
       testMatch: FIVE_MAP_SPEC,
     },
+    {
+      name: "sign-in",
+      use: { ...devices["Desktop Chrome"], baseURL: signInURL },
+      testMatch: SIGN_IN_SPEC,
+    },
   ],
   webServer: [
     {
       command: `npm run db:migrate && npm run start -- --hostname 127.0.0.1 --port ${port}`,
       // Playwright passes its own environment on first, so a FIVE_MAP_FROM there is replaced: off is one map a day.
-      env: { ...serverEnv, FIVE_MAP_FROM: "off" },
+      // SIGN_IN empty: sign-in dark here, whatever the environment says (e2e/sign-in-dark.spec.ts)
+      env: { ...serverEnv, FIVE_MAP_FROM: "off", SIGN_IN: "" },
       url: baseURL,
       reuseExistingServer: false,
       timeout: 120_000,
@@ -84,8 +103,15 @@ export default defineConfig({
     {
       // No migration of its own: the tests start once both servers answer, so the first one's has run by then.
       command: `npm run start -- --hostname 127.0.0.1 --port ${fivePort}`,
-      env: { ...serverEnv, FIVE_MAP_FROM: today },
+      env: { ...serverEnv, FIVE_MAP_FROM: today, SIGN_IN: "" },
       url: fiveMapURL,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: `npm run start -- --hostname 127.0.0.1 --port ${signInPort}`,
+      env: { ...serverEnv, FIVE_MAP_FROM: "off", SIGN_IN: "on", RESEND_API_KEY: DEV_OUTBOX_KEY },
+      url: signInURL,
       reuseExistingServer: false,
       timeout: 120_000,
     },

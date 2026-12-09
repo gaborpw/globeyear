@@ -17,12 +17,13 @@ import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
-import { daily, dayRound, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
+import { account, daily, dayRound, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
 import { dayOrder } from "../../src/server/day-order";
 import { ApiError } from "../../src/server/errors";
 import { ensureDaySchedule } from "../../src/server/five-map-schedule";
 import { PLAYER_COOKIE, signPlayer } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
+import { SESSION_COOKIE, createSession } from "../../src/server/session";
 import { getDaily, getDay, getMap, getNames, guess } from "../../src/server/rounds";
 import type { DayView, GuessResult, RoundDeps } from "../../src/server/rounds";
 import { getSpread } from "../../src/server/spread";
@@ -963,6 +964,33 @@ describe("a five-map day's map and names, for their player only", () => {
       const me = await newPlayer(db);
       const view = await getDaily(me, TODAY, deps(db, { fiveMapFrom: 11 }));
       expect(await both(db, null, view.puzzleId)).toEqual([200, 200]);
+    });
+  });
+});
+
+// CodeRabbit on PR 57: a signed-in guess is stored inside whileSignedIn's transaction, so an API error after the store
+// (the next map retired) must not roll the stored guess back. It is kept, as an anonymous player's is.
+describe("a signed-in guess whose next map is retired", () => {
+  test("is stored, as an anonymous one is, and answers puzzle_retired", async () => {
+    await withDb(async (db) => {
+      const [p] = await db.insert(player).values({}).returning({ id: player.id });
+      const [a] = await db.insert(account).values({ playerId: p.id, email: "ann@example.com" }).returning({ id: account.id });
+      const { token } = await createSession(a.id, { db, now: () => NOW });
+      const me = p.id;
+      const GONE = "m111111111111";
+      await db
+        .insert(dayRound)
+        .values([1, 2, 3, 4, 5].map((roundNo) => ({ era: "modern" as const, number: 10, roundNo, mapId: roundNo === orderOf(me)[1] ? GONE : M1, year: 1947, viewLon: 0, viewLat: 0 })));
+      const { next } = await getDay(me, TODAY, deps(db));
+      const request = new Request(`${SITE}/api/guess`, {
+        method: "POST",
+        headers: { host: "localhost:3000", "x-forwarded-for": viaRailway("203.0.113.71"), "content-type": "application/json", origin: SITE },
+        body: JSON.stringify({ puzzleId: next!.puzzleId, year: 1947, tookMs: 0, localDate: TODAY }),
+      });
+      const answer = await guessPost(request, { ...deps(db), limiter: createLimiter(), cookies: cookieJar({ [SESSION_COOKIE]: token }).jar });
+      expect(answer.status).toBe(410);
+      expect((await answer.json()).code).toBe("puzzle_retired");
+      expect(await db.select({ playerId: result.playerId }).from(result)).toEqual([{ playerId: me }]);
     });
   });
 });

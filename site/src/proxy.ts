@@ -1,4 +1,4 @@
-// The proxy (Next.js 16's name for middleware): it runs before every page and API answer, and does three things.
+// The proxy (Next.js 16's name for middleware): it runs before every page and API answer, and does four things.
 //
 // 1. The Content Security Policy (src/server/security-headers.ts). A page's policy carries a nonce made fresh here
 //    for each answer. It goes on the request, where Next.js reads it while rendering and puts it on each inline
@@ -17,10 +17,14 @@
 //
 // 3. An older era's pages (src/app/era/[era]/) answer 404 with the not-found page for a name that is no era, for the
 //    same reason: their own notFound() would come after the shell's status 200.
+//
+// 4. The account page (src/app/account) answers 404 with the not-found page while sign-in is dark
+//    (src/server/signin-flag.ts), for the same reason. Read here, per request, so the switch needs no new build.
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isOlderEra } from "./game/eras";
 import { devPagesOn, isDevPage } from "./server/devflag";
+import { isAccountPage, signInOn } from "./server/signin-flag";
 import { contentSecurityPolicy, newNonce } from "./server/security-headers";
 
 /** Whether an address is the game API's, whose JSON answers hold no HTML and so need no nonce. */
@@ -52,7 +56,7 @@ export function proxy(request: NextRequest): NextResponse {
   requestHeaders.set("content-security-policy", policy);
 
   const response =
-    (isDevPage(pathname) && !devPagesOn()) || isUnknownEra(pathname)
+    (isDevPage(pathname) && !devPagesOn()) || isUnknownEra(pathname) || (isAccountPage(pathname) && !signInOn())
       ? NextResponse.rewrite(new URL("/_not-found", request.url), { request: { headers: requestHeaders } })
       : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", policy);
