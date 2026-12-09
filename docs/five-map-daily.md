@@ -103,9 +103,11 @@ cycles. Rules for each map placed, in order of importance:
    1979/1980 and 1967/1966 fell on back-to-back days). Modern maps one or
    two places apart differ by one change, and 34 of the 46 are one-year
    spans. With 46 maps a full 5-place gap across days does not fit, so the
-   generator steps down: back-to-back days end at least 2 places apart,
-   usually 3 (without the rule, 1), so neighbouring one-year maps never
-   fall on consecutive days. Days already
+   generator steps down (5, 4, 3, 2, then 1, then no cross-day rule):
+   in the tests and in 400 simulated cycles back-to-back days always ended
+   at least 2 places apart, usually 3 (without the rule, 1). That is the
+   usual result, not a guarantee: if every try at 2 or more failed, a
+   neighbouring map could still follow on the next day. Days already
    stored keep the order they were written with; the rule applies from the
    next cycle the schedule writes.
 
