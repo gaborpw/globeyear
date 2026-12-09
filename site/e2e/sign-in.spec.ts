@@ -116,7 +116,7 @@ test("the privacy page is published and linked from the foot of every page and f
   await page.goto("/credits");
   await page.locator("footer").getByRole("link", { name: "Privacy" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
-  await expect(page.getByText("In effect from 6 December 2026.")).toBeVisible();
+  await expect(page.getByText("In effect from 9 December 2026.")).toBeVisible();
   await expect(page.getByText(/\[name to come\]|\[date sign-in is switched on\]/)).toHaveCount(0);
   await page.goto("/account");
   await expect(page.locator("main").getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
