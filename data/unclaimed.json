@@ -97,6 +97,108 @@
       "start": "1880-01-01",
       "end": "1912-11-26",
       "why": "The coast south of the Wad Draa, the southern limit of Morocco (Foreign Office, Peace Handbook No. 122, Spanish Morocco, 1920, p. 1, https://archive.org/details/peace-handb-v20-spanish-italian/page/n16), was South Tekna nomad country with no recorded state until the Franco-Spanish treaty of 27 November 1912 extended Spain's protectorate to the Draa (Peace Handbook No. 124, Spanish Sahara, p. 14, https://archive.org/details/peace-handb-v20-spanish-italian/page/n117); the trading post at Cape Juby, from 1878, was a private company's, not a state's (same page)."
+    },
+    {
+      "atoms": ["A0:SGS"],
+      "start": "1880-01-01",
+      "end": "1907-12-31",
+      "why": "South Georgia had no inhabitants and no administration until the whaling station of the 1900s and the Falkland Islands Dependencies; the Statesman's Year-Book 1921 (p. 328) counts it among the Falklands' dependencies, with its whaling settlement (https://archive.org/details/statesmansyearbo1921londuoft/page/n379). approximate: the end is the year of the Letters Patent of 1908, not dated on a page opened."
+    },
+    {
+      "atoms": ["A0:ATC", "A0:CSI", "A0:HMD"],
+      "start": "1880-01-01",
+      "end": "1944-12-31",
+      "why": "Ashmore and Cartier, the Coral Sea islets and Heard and McDonald Islands had no settled people and no administration before 1945: Britain's claims (and Australia's from the 1930s) were on paper, and claims on paper do not count before 1945 (docs/conventions.md). approximate: no page was opened that dates a holding; Willis Island's weather station of the 1920s is far below the size drawn."
+    },
+    {
+      "atoms": ["A0:CLP"],
+      "start": "1880-01-01",
+      "end": "1944-12-31",
+      "why": "Clipperton, an uninhabited atoll claimed by France and Mexico and awarded to France by arbitration in 1931, had no administration France held before 1945. approximate: the Mexican post on the atoll from 1897 to 1917 is not drawn, as no page opened dates it."
+    },
+    {
+      "atoms": ["A0:PNG"],
+      "start": "1880-01-01",
+      "end": "1884-10-31",
+      "why": "South-eastern New Guinea had no recorded state until Commodore Erskine proclaimed a British protectorate in 1884, with its seat at Port Moresby (Encyclopaedia Britannica, 11th ed., vol. 19, New Guinea, p. 489, https://archive.org/details/encyclopaediabri19chisrich/page/n516); the Foreign Office's handbook gives November 1884."
+    },
+    {
+      "atoms": ["A0:PNG~german-new-guinea"],
+      "start": "1880-01-01",
+      "end": "1884-11-15",
+      "why": "North-eastern New Guinea and the Bismarck Archipelago had no recorded state until Germany annexed them, the flag being raised at Friedrich Wilhelmshafen on 16 November 1884 (Encyclopaedia Britannica, 11th ed., vol. 19, New Guinea, p. 489, https://archive.org/details/encyclopaediabri19chisrich/page/n516)."
+    },
+    {
+      "atoms": ["A0:SLB~northern-solomons"],
+      "start": "1880-01-01",
+      "end": "1885-09-30",
+      "why": "Choiseul, Santa Isabel, the Shortlands and Ontong Java had no recorded state until the German flag was raised at Choiseul in October 1885 (Foreign Office, Peace Handbook No. 146, Former German Possessions in Oceania, 1920, p. 19, https://archive.org/details/peace-handb-v22-pacific-islands/page/n432)."
+    },
+    {
+      "atoms": ["A0:SLB"],
+      "start": "1880-01-01",
+      "end": "1892-12-31",
+      "why": "Guadalcanal, Malaita, San Cristoval, New Georgia and the other southern Solomons had no recorded state before the British protectorate, which dates from 1893 (Foreign Office, Peace Handbook No. 144, British Possessions in Oceania, 1920, p. 30, https://archive.org/details/peace-handb-v22-pacific-islands/page/n233). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:VUT"],
+      "start": "1880-01-01",
+      "end": "1906-12-31",
+      "why": "The New Hebrides had no recorded state before the Anglo-French condominium of the convention of 20 October 1906, ratified in January 1907; the Joint Naval Commission of 1887 protected settlers only (Foreign Office, Peace Handbook No. 147, New Hebrides, 1920, p. 16, https://archive.org/details/peace-handb-v22-pacific-islands/page/n533)."
+    },
+    {
+      "atoms": ["A0:WLF"],
+      "start": "1880-01-01",
+      "end": "1886-12-31",
+      "why": "Wallis and Futuna had no recorded state, only their own chiefs, until Wallis was placed under a French protectorate in 1887 (Statesman's Year-Book 1921, p. 911, https://archive.org/details/statesmansyearbo1921londuoft/page/n962). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:COK"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "The Cook Islands were ruled by their own ariki, with no recorded state, until the British protectorate of 1888 (Statesman's Year-Book 1921, Cook Islands, p. 437, https://archive.org/details/statesmansyearbo1921londuoft/page/n488). inferred; approximate: the year only."
+    },
+    {
+      "atoms": ["A0:NIU"],
+      "start": "1880-01-01",
+      "end": "1899-12-31",
+      "why": "Niue was ruled by its own chiefs, with no recorded state, until the British protectorate of 1900 (Statesman's Year-Book 1921, Cook Islands, p. 437, https://archive.org/details/statesmansyearbo1921londuoft/page/n488). inferred; approximate: the year only."
+    },
+    {
+      "atoms": ["A0:KIR"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "The Gilbert, Phoenix and Line Islands had no recorded state until Britain annexed Christmas, Fanning and Washington Islands in 1888 (Statesman's Year-Book 1921, Other Islands, p. 444, https://archive.org/details/statesmansyearbo1921londuoft/page/n495). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:TUV"],
+      "start": "1880-01-01",
+      "end": "1891-12-31",
+      "why": "The Ellice Islands had no recorded state until the British protectorate of September 1892 (Foreign Office, Peace Handbook No. 144, British Possessions in Oceania, 1920, p. 29, https://archive.org/details/peace-handb-v22-pacific-islands/page/n232)."
+    },
+    {
+      "atoms": ["A0:NRU"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "Nauru had no recorded state before Germany took it into its Marshall Islands protectorate (Statesman's Year-Book 1919, German possessions in the Pacific, pp. 918-919, https://archive.org/details/statesmansyearbo1919londuoft/page/n973). inferred; approximate: dated 1888, not on a page opened."
+    },
+    {
+      "atoms": ["A0:IOA"],
+      "start": "1880-01-01",
+      "end": "1888-12-31",
+      "why": "Christmas Island in the Indian Ocean had no settled people and no administration until it was placed under the Straits Settlements in 1889 (Statesman's Year-Book 1921, p. 164, https://archive.org/details/statesmansyearbo1921londuoft/page/n215). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:FSM", "A0:PLW"],
+      "start": "1880-01-01",
+      "end": "1885-12-31",
+      "why": "The Caroline and Palau Islands had no recorded state, only their own chiefs, until papal arbitration confirmed Spanish sovereignty in 1885 and Spain set up its posts (Crowl, Campaign in the Marianas, CMH, p. 22, https://archive.org/details/CampaignInTheMarianas/page/n43). inferred; approximate: dated to the end of 1885, as the page gives no date."
+    },
+    {
+      "atoms": ["A0:MHL"],
+      "start": "1880-01-01",
+      "end": "1885-09-30",
+      "why": "The Marshall Islands had no recorded state, only their own chiefs, until Germany took possession in October 1885 (Foreign Office, Peace Handbook No. 146, Former German Possessions in Oceania, 1920, p. 19, https://archive.org/details/peace-handb-v22-pacific-islands/page/n432)."
     }
   ]
 }

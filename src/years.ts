@@ -17,7 +17,7 @@ export const EARLIEST_YEAR = 1880;
 export const SEAM_YEAR = 1945;
 
 /** The regions whose rows already reach back to EARLIEST_YEAR, so their coverage gate starts there. Add a region in the change that completes it. */
-export const REGIONS_FROM_EARLIEST: readonly Region[] = ["europe-ussr"];
+export const REGIONS_FROM_EARLIEST: readonly Region[] = ["europe-ussr", "americas-oceania"];
 
 /** The first 31 December the coverage gate checks for `region`: EARLIEST_YEAR once the region is listed, FIRST_YEAR until then. */
 export function coverageFrom(region: Region, listed: readonly Region[] = REGIONS_FROM_EARLIEST): number {
