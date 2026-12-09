@@ -253,9 +253,11 @@ Each step changes something live, so each one waits for Peter's yes in that sess
 1. **Railway project.** Create a project (name `globeyear`) in Peter's workspace. *Yes needed.*
 2. **Postgres.** Add a PostgreSQL database to it. No public access. *Yes needed.*
 3. **Backups.** On the Postgres service, **Backups** tab, turn on a daily and a weekly schedule. Railway keeps daily
-   backups 6 days and weekly ones 27 days; a monthly schedule (kept 89 days) can be added later. A restore makes a
-   new volume and leaves the old one in the project, unmounted. Check the plan offers it before relying on it. Once
-   the first deploy has run, check that a backup is listed (or take a manual one). *Yes needed.*
+   backups 6 days and weekly ones 27 days. Do not add a monthly schedule (kept 89 days) without first changing
+   `/privacy`: it promises that deleted data leaves the backups within 27 days (`site/src/app/privacy/page.tsx`,
+   "How long"). Checked on 9 December 2026: daily and weekly on, no monthly. A restore makes a new volume and leaves
+   the old one in the project, unmounted. Check the plan offers it before relying on it. Once the first deploy has
+   run, check that a backup is listed (or take a manual one). *Yes needed.*
 4. **Site service.** Add a service from the GitHub repository `gaborpw/globeyear`, branch `main`. This needs the
    Railway GitHub app to see the repository; give it access to `globeyear` only. Set the root directory to `site`
    before the first build, or that build fails (it would look for a `Dockerfile` at the repository root). *Yes
