@@ -243,8 +243,9 @@ describe.skipIf(!hasSources())("the real build", () => {
     const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: { modern: Span[] } };
     // The occupations got their occupier as ruler (PR 31, test/spans.test.ts): each year from 1945 to 1954 is still its own span, under a new id.
     const renamed: Record<string, string> = {
-      m215f3157fab6: "m9d794937eeec",
-      m6b014de973ac: "md29810af3d8a",
+      // 1945 and 1946 were renamed again by the seam fix (Peter, 9 December 2026); each old id goes straight to today's
+      m215f3157fab6: "m0c4b4ebb9fc9",
+      m6b014de973ac: "m4bdfe4625842",
       mf98b51964af7: "mddb0ff31f1d7",
       m271e424183b2: "mf44c115bf658",
       m8beb970758df: "m0b09736e01a6",
@@ -257,9 +258,26 @@ describe.skipIf(!hasSources())("the real build", () => {
     const old = v020.eras.modern;
     expect(old).toHaveLength(46);
     expect(index.aliases).toEqual(
-      old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+      expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
     );
-    expect(index.aliases).toHaveLength(10);
+    // those ten, and the two v0.3.0 ids of 1945 and 1946 that the seam fix renamed (the next test)
+    expect(index.aliases).toHaveLength(12);
+    for (const s of old) {
+      for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
+    }
+  });
+
+  test("every day of data release v0.3.0 still finds its map: 1945 and 1946, renamed by the seam fix, through an alias, every other one as itself", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
+    const v030 = JSON.parse(readFileSync(new URL("./fixtures/v0.3.0-spans.json", import.meta.url), "utf8")) as { eras: { modern: Span[] } };
+    // Peter, 9 December 2026: Libya, Eritrea and Italian Somaliland stay British-occupied and the Marshall Islands United States-occupied
+    // until 1947, and the four old French colonies are colonies until 19 March 1946, so the maps of 1945 and 1946 changed holder.
+    const renamed: Record<string, string> = { m9d794937eeec: "m0c4b4ebb9fc9", md29810af3d8a: "m4bdfe4625842" };
+    const old = v030.eras.modern;
+    expect(old).toHaveLength(46);
+    expect(index.aliases).toEqual(
+      expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
+    );
     for (const s of old) {
       for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
     }

@@ -198,12 +198,12 @@ describe.skipIf(!hasSources())("the real names", () => {
     expect(principal.size).toBeGreaterThan(0);
     // Denmark and France are split into provinces: Denmark's largest is Midtjylland, not Greenland (a later row of its own). France's earliest
     // rows are now its 1880 floor (work item 9c), so its largest department then, the Gironde, stands for it (French Guiana was a colony to
-    // 1946); the 1945 maps read their names from 1945 on, where the 1945 floor row's largest atom, French Guiana, stands for it, as on main
-    // (compile.ts and clues.ts pass their first year).
+    // 1946); since the seam fix (Peter, 9 December 2026) French Guiana joins France only on 19 March 1946, so the 1945 floor row's largest atom
+    // is the Gironde too (compile.ts and clues.ts pass their first year).
     expect(principal.get("denmark")).toBe("A1:DNK:DK-82");
     expect(principal.get("netherlands")).toBe("A0:NLD");
     expect(principal.get("france")).toBe("A1:FRA:FR-33");
-    expect(principalAtoms(periods, atoms, 1945).get("france")).toBe("A1:FRA:FR-GF");
+    expect(principalAtoms(periods, atoms, 1945).get("france")).toBe("A1:FRA:FR-33");
     // China's earliest rows are now its own 1880 floor (work item 11), whose largest atom, Xinjiang, stands for it, as on the 1945 maps,
     // which read their names from 1945 on.
     expect(principal.get("china")).toBe("A1:CHN:CN-XJ");

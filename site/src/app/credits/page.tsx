@@ -80,7 +80,8 @@ export default function Credits() {
         <li>
           {before ? `From ${RECOGNISED_FROM}, wartime` : "Wartime"} occupations are not drawn: an occupied country is
           still shown as itself. The Allied occupations after
-          the Second World War are the exception. Germany to 1949, Austria to 1955 and Japan to 1952 are each one shape
+          the Second World War are the exception, and so are the wartime occupations that ran on past 1944: Libya,
+          Eritrea and Italian Somaliland stay British-occupied to 1947, and the Marshall Islands American-occupied to 1947. Germany to 1949, Austria to 1955 and Japan to 1952 are each one shape
           with its own name and the occupier in brackets, such as Germany (Allied occ.), drawn in a lighter tint of its
           own colour. Korea to 1948 is drawn in its two zones, Korea (U.S. occ.) and Korea (U.S.S.R. occ.), in a lighter
           tint of each occupier&apos;s colour. The zones of Germany and Austria are not drawn.

@@ -202,8 +202,10 @@ describe.skipIf(!hasSources())("the release's map ids", () => {
     // The maps of 1945 to 1954 changed holder when the Allied occupations got their occupier as ruler (Peter, 3 December 2026): Germany to
     // 1948, Japan to 1951, Korea to 1947 and Austria to 1954. Every year is still its own span; only these ids moved.
     const occupations: Record<number, [string, string]> = {
-      1945: ["m215f3157fab6", "m9d794937eeec"],
-      1946: ["m6b014de973ac", "md29810af3d8a"],
+      // 1945 and 1946 moved again when the seam was fixed (Peter, 9 December 2026): Libya, Eritrea and Italian Somaliland stay British-occupied
+      // and the Marshall Islands United States-occupied to 1947, and French Guiana is a colony until March 1946
+      1945: ["m215f3157fab6", "m0c4b4ebb9fc9"],
+      1946: ["m6b014de973ac", "m4bdfe4625842"],
       1947: ["mf98b51964af7", "mddb0ff31f1d7"],
       1948: ["m271e424183b2", "mf44c115bf658"],
       1949: ["m8beb970758df", "m0b09736e01a6"],

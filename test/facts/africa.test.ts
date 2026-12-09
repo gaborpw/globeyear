@@ -24,7 +24,8 @@ describe.skipIf(!hasSources())("africa facts", () => {
   });
 
   test("North Africa: Libya, Tunisia, Algeria and Egypt", () => {
-    expect(held(1946, "A0:LBY")).toEqual({ polity: "libya", ruler: "italy" });
+    // British-occupied until the Treaty of Peace with Italy took effect on 15 September 1947, not Italian again (Peter, 9 December 2026)
+    expect(held(1946, "A0:LBY")).toEqual({ polity: "libya", ruler: "united-kingdom" });
     expect(held(1948, "A0:LBY")).toEqual({ polity: "libya", ruler: "united-kingdom" });
     expect(held(1950, "A0:LBY")).toEqual({ polity: "libya", ruler: "united-kingdom" });
     expect(held(1951, "A0:LBY")).toEqual({ polity: "libya", ruler: null });
@@ -84,7 +85,9 @@ describe.skipIf(!hasSources())("africa facts", () => {
     expect(held(1961, "A0:RWA")).toEqual({ polity: "ruanda-urundi", ruler: "belgium" });
     expect(held(1962, "A0:RWA")).toEqual({ polity: "rwanda", ruler: null });
     expect(held(1962, "A0:BDI")).toEqual({ polity: "burundi", ruler: null });
-    expect(held(1946, "A0:ERI")).toEqual({ polity: "eritrea", ruler: "italy" });
+    expect(held(1946, "A0:ERI")).toEqual({ polity: "eritrea", ruler: "united-kingdom" });
+    expect(held(1946, "A0:SOM")).toEqual({ polity: "somalia", ruler: "united-kingdom" });
+    expect(held(1950, "A0:SOM")).toEqual({ polity: "somalia", ruler: "italy" });
     expect(held(1951, "A0:ERI")).toEqual({ polity: "eritrea", ruler: "united-kingdom" });
     expect(held(1952, "A0:ERI")).toEqual({ polity: "ethiopia", ruler: null });
     expect(held(1959, "A0:SOL")).toEqual({ polity: "somaliland", ruler: "united-kingdom" });
