@@ -490,6 +490,101 @@ describe.skipIf(!hasSources())("the real cuts", () => {
     expect(misplaced(places)).toEqual([]);
   });
 
+  test("Asia, the Americas and Oceania have the pieces their borders before 1945 need, at the sizes the lines give", () => {
+    const area = new Map(realAtoms().map(a => [a.id, a.areaKm2]));
+    const expected: Record<string, [number, number]> = {
+      "A0:MMR~upper-burma": [440000, 485000], // the Kingdom of Burma, Shan and Karenni north of the 1853 Pegu frontier, British from 1885
+      "A0:LAO~luang-prabang-right-bank": [17500, 19300], // Mekong right bank opposite Luang Prabang, Siamese until 1904 and in 1941 to 1946
+      "A0:LAO~bassac-right-bank": [5700, 6400], // Mekong right bank of Bassac (Champassak), the same
+      "A0:USA~hawaii": [16000, 17700], // the Hawaiian Islands, annexed in 1898
+      "A0:PNG~german-new-guinea": [228000, 252000], // north of the 1885 line: Kaiser-Wilhelmsland, the Bismarcks, Bougainville and Buka
+      "A0:SLB~northern-solomons": [7000, 7800], // German until the 1899 convention: Choiseul, Isabel, the Shortlands, Ontong Java
+      "A0:BRA~acre-north": [115000, 128000], // between the 1867 oblique line and 10 20 S, occupied by Brazil in 1903 (Rio Branco's hasty 1903 estimate: 142,900)
+      "A0:BRA~acre-south": [21000, 23500], // south of 10 20 S, Brazilian by the Treaty of Petropolis (1903 estimate from the maps of the day: 48,108)
+      "A0:COL~leticia": [9200, 10200], // the Leticia trapezium, Peruvian until 1930 and in 1932, under the League's commission in 1933
+      "A0:ECU~el-oro": [5900, 6550], // the province of El Oro, occupied by Peru from July 1941 to February 1942
+    };
+    for (const [id, [lo, hi]] of Object.entries(expected)) {
+      expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
+      expect(area.get(id), id).toBeLessThanOrEqual(hi);
+    }
+  });
+
+  test("places in Asia, the Americas and Oceania fall in the pieces the old borders give them", () => {
+    const places: Array<[string, [number, number], string]> = [
+      // British Burma Gazetteer (1880): the frontier turns east at the Ever-visible Peak in 19 30 N; Thayetmyo is 11 miles south of it.
+      ["Mandalay", [96.083, 21.975], "A0:MMR~upper-burma"],
+      ["Magway", [94.93, 20.15], "A0:MMR~upper-burma"],
+      ["Taungdwingyi", [95.55, 20.0], "A0:MMR~upper-burma"],
+      ["Pyinmana", [96.21, 19.74], "A0:MMR~upper-burma"],
+      ["Taunggyi", [97.04, 20.78], "A0:MMR~upper-burma"],
+      ["Loikaw", [97.21, 19.67], "A0:MMR~upper-burma"], // Karenni, outside British Burma until 1892
+      ["Myitkyina", [97.4, 25.38], "A0:MMR~upper-burma"],
+      ["Thayetmyo", [95.18, 19.32], "A0:MMR"],
+      ["Allanmyo", [95.22, 19.37], "A0:MMR"],
+      ["Taungoo", [96.43, 18.94], "A0:MMR"],
+      ["Pyay", [95.22, 18.82], "A0:MMR"], // Prome
+      ["Sittwe", [92.9, 20.15], "A0:MMR"], // Akyab: Arakan, British from 1826
+      ["Yangon", [96.16, 16.8], "A0:MMR"],
+      ["Hpa-an", [97.63, 16.89], "A0:MMR"],
+      // IBS 20: the 1904 convention ceded the Mekong's right bank opposite Luang Prabang and of Bassac; the 1941 convention returned it.
+      ["Sainyabuli", [101.71, 19.25], "A0:LAO~luang-prabang-right-bank"],
+      ["Hongsa", [101.32, 19.71], "A0:LAO~luang-prabang-right-bank"],
+      ["Luang Prabang airport", [102.161, 19.897], "A0:LAO"], // the town itself sits on the river
+      ["Vientiane", [102.6, 17.97], "A0:LAO"],
+      ["Champasak", [105.873, 14.882], "A0:LAO~bassac-right-bank"],
+      ["Wat Phou", [105.822, 14.848], "A0:LAO~bassac-right-bank"],
+      ["Paksong", [106.23, 15.18], "A0:LAO"],
+      ["Attapeu", [106.83, 14.8], "A0:LAO"],
+      ["Honolulu", [-157.858, 21.307], "A0:USA~hawaii"],
+      ["Hilo", [-155.09, 19.72], "A0:USA~hawaii"],
+      ["San Francisco", [-122.42, 37.77], "A0:USA"],
+      ["Anchorage", [-149.9, 61.22], "A0:USA"],
+      // The 1885 arrangement: the 8th parallel from Mitre Rock to 147 E, then to 6 S 144 E, then to 5 S 141 E.
+      ["Madang", [145.79, -5.22], "A0:PNG~german-new-guinea"],
+      ["Lae", [147.0, -6.73], "A0:PNG~german-new-guinea"],
+      ["Goroka", [145.39, -6.08], "A0:PNG~german-new-guinea"],
+      ["Mount Hagen", [144.23, -5.86], "A0:PNG~german-new-guinea"],
+      ["Wewak", [143.63, -3.55], "A0:PNG~german-new-guinea"],
+      ["Rabaul", [152.17, -4.2], "A0:PNG~german-new-guinea"],
+      ["Lorengau", [147.27, -2.03], "A0:PNG~german-new-guinea"],
+      ["Arawa", [155.57, -6.23], "A0:PNG~german-new-guinea"], // Bougainville stayed German in 1899
+      ["Port Moresby", [147.18, -9.44], "A0:PNG"],
+      ["Popondetta", [148.24, -8.77], "A0:PNG"],
+      ["Mendi", [143.65, -6.15], "A0:PNG"],
+      ["Kikori", [144.25, -7.42], "A0:PNG"],
+      // The 1886 declaration's sea line through the Solomons; the 1899 convention gave the German islands east of Bougainville to Britain.
+      ["Choiseul", [157.0, -7.0], "A0:SLB~northern-solomons"],
+      ["Santa Isabel", [159.2, -8.0], "A0:SLB~northern-solomons"],
+      ["Shortland Island", [155.85, -7.05], "A0:SLB~northern-solomons"],
+      ["Guadalcanal", [160.0, -9.6], "A0:SLB"],
+      ["New Georgia", [157.5, -8.25], "A0:SLB"],
+      ["Malaita", [160.9, -9.0], "A0:SLB"],
+      // The 1867 treaty's oblique line from the Beni-Mamore confluence to the source of the Javari, and the parallel of 10 20 S.
+      ["Rio Branco", [-67.81, -9.97], "A0:BRA~acre-north"],
+      ["Cruzeiro do Sul", [-72.67, -7.63], "A0:BRA~acre-north"],
+      ["Senador Guiomard", [-67.74, -10.15], "A0:BRA~acre-north"],
+      ["Xapuri", [-68.5, -10.65], "A0:BRA~acre-south"],
+      ["Brasileia", [-68.75, -11.0], "A0:BRA~acre-south"],
+      ["Assis Brasil", [-69.57, -10.94], "A0:BRA~acre-south"],
+      ["Boca do Acre", [-67.4, -8.75], "A0:BRA"],
+      ["Labrea", [-64.8, -7.26], "A0:BRA"],
+      ["Porto Velho", [-63.9, -8.76], "A0:BRA"],
+      // The 1922 treaty: the Putumayo to the Yaguas, a straight line to the mouth of the Atacuari, the Amazon.
+      ["Leticia", [-69.975, -4.19], "A0:COL~leticia"], // the town's west side: Natural Earth's Brazil line runs through it
+      ["Puerto Narino", [-70.36, -3.77], "A0:COL~leticia"],
+      ["La Pedrera", [-69.58, -1.32], "A0:COL"],
+      // IBS 172: Peru occupied almost all the province of El Oro.
+      ["Machala", [-79.96, -3.26], "A0:ECU~el-oro"],
+      ["Santa Rosa", [-79.96, -3.45], "A0:ECU~el-oro"],
+      ["Zaruma", [-79.61, -3.69], "A0:ECU~el-oro"],
+      ["Loja", [-79.2, -4.0], "A0:ECU"],
+      ["Cuenca", [-79.0, -2.9], "A0:ECU"],
+      ["Guayaquil", [-79.95, -2.15], "A0:ECU"],
+    ];
+    expect(misplaced(places)).toEqual([]);
+  });
+
   test("from 1945 every piece has the holder of the rest of its atom, so the modern maps keep their land", () => {
     const periods = realPeriods();
     const cuts = realCuts();
