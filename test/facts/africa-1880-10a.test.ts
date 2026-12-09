@@ -1,6 +1,6 @@
 // Fact tests for the first slice of the 1880 to 1944 rows of africa (work item 10a, docs/1880-1944-plan.md): North Africa and the Horn, from
 // Egypt and the Sudans to Morocco and Western Sahara, Ethiopia, Eritrea, Djibouti and the two Somalilands. Each date was checked against the
-// row's cited page. The region is not complete, so africa stays out of REGIONS_FROM_EARLIEST and its own gate still starts in 1945; the slice's
+// row's cited page. 10c and 10d completed the region, so africa is in REGIONS_FROM_EARLIEST and its own gate starts in 1880; the slice's
 // atoms are checked here from 1880 (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources, noStateEntries, realAtoms, realPeriods } from "../../src/real.ts";
@@ -56,9 +56,9 @@ describe.skipIf(!hasSources())("africa 1880 to 1944, slice 10a", () => {
     expect(describeProblems(checkCoverage(periods, atoms, [], 1880, 1944, noState))).toBe("");
   });
 
-  test("africa is not complete, so its gate still starts in 1945", () => {
-    expect(REGIONS_FROM_EARLIEST).not.toContain("africa");
-    expect(coverageFrom("africa")).toBe(1945);
+  test("africa is complete since 10c and 10d, so its gate starts in 1880", () => {
+    expect(REGIONS_FROM_EARLIEST).toContain("africa");
+    expect(coverageFrom("africa")).toBe(1880);
   });
 
   test("Egypt: the Khedivate to 1882, British occupation, the protectorate of 1914, independence in 1922", () => {

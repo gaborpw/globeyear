@@ -1,6 +1,6 @@
 // Fact tests for the 1880 to 1944 rows of Central, East and Southern Africa and the islands (work items 10c and 10d, docs/1880-1944-plan.md),
 // written to Peter's rule of 9 December 2026: one holder per atom, the holder of most of it on 31 December. Each date was checked against the
-// row's cited page. West Africa (10b) is a separate pull request, so africa stays out of REGIONS_FROM_EARLIEST; this slice's atoms are checked
+// row's cited page. With West Africa (10b) merged this completes the region, so africa is in REGIONS_FROM_EARLIEST; this slice's atoms are checked
 // here from 1880 (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources, noStateEntries, realAtoms, realPeriods } from "../../src/real.ts";
