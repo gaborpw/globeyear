@@ -425,6 +425,11 @@ counters, the account and its player (results and random sets go by cascade; ran
 the browser's session cookie is expired and the last email confirms it; a failed email is logged without the address
 and the account stays deleted. Google and Apple were not chosen, so there is no revoke step.
 
+**As built, step 6 (the privacy page).** `site/src/app/privacy/page.tsx`, from section 10's checklist and the vendors'
+own pages read 5 December 2026 (listed at the top of the file). It names Peter as running Globeyear (his name, given
+5 December 2026) and `privacy@globeyear.com` as the contact. It answers 404, and the footer does not link to it, until
+`PRIVACY_EFFECTIVE` in `site/src/server/privacy.ts` holds the date; the PR that switches sign-in on sets it.
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.
