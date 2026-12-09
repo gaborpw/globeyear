@@ -211,6 +211,18 @@ describe("deleting an account", () => {
       const bOwn = await randomGame(db, b.playerId);
       const [set] = await db.insert(randomSet).values({ playerId: a.playerId, era: "modern" }).returning({ id: randomSet.id });
       const { deps, set: cookiesSet } = browser(db, box, { [SESSION_COOKIE]: a.token });
+      // both addresses ask for a sign-in code first, so each has a code and its address counters
+      for (const email of ["a@example.com", "b@example.com"]) {
+        expect((await codePost(post("/api/auth/code", { email }), browser(db, box).deps)).status).toBe(200);
+      }
+      const counters = async (email: string) =>
+        (await Promise.all(["address-short", "address-day"].map((kind) => db.select().from(authLimit).where(eq(authLimit.key, limitKey(kind, email, SECRET)))))).flat();
+      const codes = async (email: string) => db.select().from(loginCode).where(eq(loginCode.email, email));
+      // there is something to delete, and something of b's that must stay
+      for (const email of ["a@example.com", "b@example.com"]) {
+        expect(await counters(email)).toHaveLength(2);
+        expect(await codes(email)).toHaveLength(1);
+      }
 
       expect((await askDeleteCode(deps)).status).toBe(200);
       const answer = await remove(deps, box.codeFor("a@example.com"));
@@ -224,10 +236,11 @@ describe("deleting an account", () => {
       expect(await validateSession(elsewhere.token, { db, now: () => T0 })).toBeNull();
       expect(await db.select().from(result).where(eq(result.playerId, a.playerId))).toEqual([]);
       expect(await db.select().from(randomSet).where(eq(randomSet.id, set.id))).toEqual([]);
-      expect(await db.select().from(loginCode).where(eq(loginCode.email, "a@example.com"))).toEqual([]);
-      for (const kind of ["address-short", "address-day"]) {
-        expect(await db.select().from(authLimit).where(eq(authLimit.key, limitKey(kind, "a@example.com", SECRET)))).toEqual([]);
-      }
+      expect(await codes("a@example.com")).toEqual([]);
+      expect(await counters("a@example.com")).toEqual([]);
+      // b's code and counters stay
+      expect(await codes("b@example.com")).toHaveLength(1);
+      expect(await counters("b@example.com")).toHaveLength(2);
       for (const kind of ["delete-short", "delete-day"]) {
         expect(await db.select().from(authLimit).where(eq(authLimit.key, limitKey(kind, a.accountId, SECRET)))).toEqual([]);
       }
@@ -427,6 +440,22 @@ describe("deleting an account", () => {
       }
       expect(await accountExists(db, a.accountId)).toBe(true);
       expect(box.sent).toHaveLength(1);
+    });
+  });
+
+  test("both routes refuse a body over 2 KB, though delete-code needs nothing in it, and send or delete nothing", async () => {
+    await withDb(async (db) => {
+      const box = mailbox();
+      const a = await newAccount(db, "a@example.com");
+      const { deps } = browser(db, box, { [SESSION_COOKIE]: a.token });
+      const big = { pad: "x".repeat(2100) };
+      const askAnswer = await deleteCodePost(post("/api/auth/delete-code", big), deps);
+      expect(askAnswer.status).toBe(400);
+      expect((await askAnswer.json()).code).toBe("bad_request");
+      expect(box.sent).toEqual([]);
+      const removeAnswer = await deleteAccountPost(post("/api/auth/delete", { code: "123456", confirm: "DELETE", ...big }), deps);
+      expect(removeAnswer.status).toBe(400);
+      expect(await accountExists(db, a.accountId)).toBe(true);
     });
   });
 
