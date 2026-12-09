@@ -39,18 +39,17 @@ async function codeSentTo(request: APIRequestContext, to: string, subject: RegEx
   return code!;
 }
 
-/** Signs in on /account with `email`, reading the code from the mailbox. */
+/** Signs in on /account with `email`, reading the code from the mailbox; the page then goes back to the game. */
 async function signIn(page: Page, email: string): Promise<void> {
   await page.goto("/account");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByText(/a 6-digit code is on its way/)).toBeVisible();
-  // before the code is checked, the page says what happens to this browser's games, both ways
-  await expect(page.getByText("If this address has no account yet, they join your new account.")).toBeVisible();
-  await expect(page.getByText(/If it already has one, they are deleted/)).toBeVisible();
   const code = await codeSentTo(page.request, email, /sign-in code/);
   await page.getByLabel("Code from the email").fill(code);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.locator("footer").getByRole("link", { name: "Account" })).toBeVisible();
 }
 
 test("sign up, sign out, sign in again, and delete the account", async ({ page }) => {
@@ -65,11 +64,10 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
   await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
   await expect(page.locator("footer").getByRole("link", { name: "Sign in" })).toBeVisible();
 
-  // sign up: the game joins the new account
+  // sign up: back on the game, signed in, and today's daily, played before, is the account's
   await signIn(page, email);
-  await expect(page.getByRole("status")).toContainText(`Signed in as ${email}.`);
-  await expect(page.getByRole("status")).toContainText("Added 1 game from this browser to your new account.");
   expect((await (await page.request.get("/api/auth/me")).json()).email).toBe(email);
+  await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
 
   // the account menu
   await page.goto("/account");
@@ -79,9 +77,13 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
   await expect(page.getByRole("status")).toContainText("Signed out.");
   expect((await (await page.request.get("/api/auth/me")).json()).email).toBeNull();
 
-  // sign in again: the account exists, so the browser plays as it
+  // sign in again, on a browser that has not seen How to play: it stays shut after the sign-in
+  await page.evaluate(() => localStorage.removeItem("gy_seen_howto"));
   await signIn(page, email);
-  await expect(page.getByRole("status")).toContainText("This browser now plays as your account.");
+  await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "How to play" })).toHaveCount(0);
+  expect((await (await page.request.get("/api/auth/me")).json()).email).toBe(email);
+  await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
 
   // delete: a fresh code and DELETE typed
   await page.goto("/account");

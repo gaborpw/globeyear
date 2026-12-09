@@ -36,7 +36,11 @@ function seen(): boolean {
   }
 }
 
-function markSeen(): void {
+/**
+ * Marks the sheet seen on this device. Also called when the player signs in (src/components/Account.tsx): a signed-in
+ * player has played before, so the sheet does not open by itself for them (Peter, 9 December 2026).
+ */
+export function markSeen(): void {
   seenHere = true;
   try {
     window.localStorage.setItem(SEEN_KEY, "1");
@@ -102,27 +106,20 @@ export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }
     <dialog ref={ref} className={styles.dialog} aria-labelledby="howto-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
       <div className={styles.sheet}>
         <h2 id="howto-title" className={styles.title}>How to play</h2>
-        <p>The globe shows the world&rsquo;s borders as they were in one year. Turn it, zoom in, and read the names.</p>
+        {/* Short on purpose: three lines on a five-map day, two on a one-map day, and one more for the older eras (Peter, 9 December 2026). */}
         {fiveMaps ? (
           <>
-            <p>Five maps a day. Guess the year of each: one guess per map, scored out of 100.</p>
-            <p>The answer is a span of years: the borders stayed the same all through it. A guess inside the span scores 100.</p>
-            <p>After the fifth map you get your total out of 500, and your average, which is your day&rsquo;s score.</p>
-            <p>A new day of five comes at midnight. Random maps come in sets of five, any time.</p>
+            <p>Five maps a day. Guess the year of each from its borders, scored out of 100.</p>
+            <p>A guess inside the answer&rsquo;s span of years scores 100. Your day&rsquo;s score is the average of the five.</p>
+            <p>A new day comes at midnight. Random maps come in sets of five.</p>
           </>
         ) : (
           <>
-            <p>Guess the year. You get one guess, scored out of 100.</p>
-            <p>The answer is a span of years: the borders on the globe stayed the same all through it. A guess inside the span scores 100.</p>
-            <p>A new daily map comes at midnight. Random years are there any time.</p>
+            <p>Guess the year of the map from its borders. One guess, scored out of 100.</p>
+            <p>A guess inside the answer&rsquo;s span of years scores 100. A new map comes at midnight.</p>
           </>
         )}
-        {olderEras ? (
-          <p>
-            For older maps, tap Change era: each era has its own daily. Years before AD 1 are BC: type 200 BC, or use the
-            slider.
-          </p>
-        ) : null}
+        {olderEras ? <p>Older eras: tap Change era. Years before AD 1 are BC.</p> : null}
         <button type="button" className={styles.close} onClick={onClose} autoFocus>
           Close
         </button>

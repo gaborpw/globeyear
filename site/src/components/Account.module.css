@@ -44,22 +44,6 @@
   font-size: 14px;
 }
 
-.warning {
-  margin: 16px 0;
-  padding: 12px 16px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.warning p,
-.warning ul {
-  margin: 0 0 8px;
-}
-
-.warning ul {
-  margin-bottom: 0;
-}
 
 .problem {
   color: #a3261b;

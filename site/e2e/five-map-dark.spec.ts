@@ -11,7 +11,7 @@ test("with FIVE_MAP_FROM off the daily is one map, played as before", async ({ p
   expect((await (await day).json()).maps).toBe(1);
   expect((await daily).status()).toBe(200);
   const help = page.getByRole("dialog", { name: "How to play" });
-  await expect(help.getByText("Guess the year. You get one guess, scored out of 100.", { exact: true })).toBeVisible();
+  await expect(help.getByText("Guess the year of the map from its borders. One guess, scored out of 100.", { exact: true })).toBeVisible();
   await expect(help.getByText(/Five maps a day/)).toHaveCount(0);
   await help.getByRole("button", { name: "Close" }).click();
 
