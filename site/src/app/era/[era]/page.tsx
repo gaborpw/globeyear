@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Round } from "@/components/Round";
 import { ERA_NAMES, OLDER_ERAS, isOlderEra } from "@/game/eras";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export function generateStaticParams() {
   return OLDER_ERAS.map((era) => ({ era }));
@@ -12,7 +13,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/era/[era]">): Promise<Metadata> {
   const { era } = await params;
-  return isOlderEra(era) ? { title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} daily` } : {};
+  return isOlderEra(era) ? pageMetadata({ title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} daily`, path: `/era/${era}` }) : {};
 }
 
 export default async function EraDaily({ params }: PageProps<"/era/[era]">) {
