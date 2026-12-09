@@ -19,8 +19,20 @@
 // <worker> is Playwright's worker index, which is new for every worker process in a run, a retry's included (a worker
 // whose test failed is replaced). <n>.<m> counts the tests that worker has run. So no two tests, and no two tries of
 // one test, share an address in a run.
+import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
+import { join } from "node:path";
 import { expect, test as base } from "@playwright/test";
+
+/**
+ * The modern era's years in the data the servers serve: data/index.json's firstYear and lastYear. 1945 to 2025 in
+ * today's data, 1880 to 2025 once the 1880 to 1944 rows are released (docs/1880-1944-plan.md, section 7), so the specs
+ * that draw the era's line follow the data rather than a fixed 1945.
+ */
+export function modernRange(): { min: number; max: number } {
+  const index = JSON.parse(readFileSync(join(process.cwd(), "data", "index.json"), "utf8")) as { firstYear: number; lastYear: number };
+  return { min: index.firstYear, max: index.lastYear };
+}
 
 /** The stand-in for Railway's edge address, the right-most entry, which the server skips. */
 export const EDGE_ADDRESS = "127.0.0.1";
