@@ -109,6 +109,7 @@ export const RULER_TAG: ReadonlyMap<string, string> = new Map([
   ["Nationalist Spain", "Sp."], ["Egypt", "Eg."], ["Bulgaria", "Bulg."], ["Romania", "Rom."], ["Hungary", "Hung."],
   ["Greece", "Gr."], ["Serbia", "Serb."], ["Montenegro", "Mont."], ["Yugoslavia", "Yugo."],
   ["Kingdom of Serbs, Croats and Slovenes", "S.C.S."], ["Finland", "Fin."], ["Turkey", "Turk."],
+  ["Union of South Africa", "S. Afr."], ["Republic of China", "Chin."],
 ]);
 
 /** The only words a long name may be shortened by, and only when the full name can't fit at that zoom. */

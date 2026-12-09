@@ -44,6 +44,14 @@ export default function Credits() {
           is built by joining its countries and provinces
           {before ? ", cut along older borders where they do not follow them" : ""}.
         </li>
+        {before ? (
+          <li>
+            Some borders of {before.from} to {before.to} follow lines from{" "}
+            <a href="https://www.openhistoricalmap.org/">OpenHistoricalMap</a> contributors, dedicated to the public
+            domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>); the other lines are
+            traced from public-domain maps and treaty texts.
+          </li>
+        ) : null}
         <li>
           Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., &quot;Cliopatria - A
           geospatial database of world-wide political entities from 3400BCE to 2024CE&quot;, Scientific Data 12, 247,

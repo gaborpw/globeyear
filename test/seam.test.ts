@@ -2,7 +2,8 @@
 import { describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
 import type { Period } from "../src/periods.ts";
-import { hasSources, realAtoms, realPeriods, unclaimedIds } from "../src/real.ts";
+import { hasSources, noStateEntries, realAtoms, realPeriods, unclaimedIds } from "../src/real.ts";
+import { noStateOn } from "../src/unclaimed.ts";
 import { seamChanges, seamGaps, seamReport } from "../src/seam.ts";
 
 const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity, note = ""): Period =>
@@ -16,6 +17,8 @@ test("a row that starts inside 1945 with no predecessor leaves a gap, named by i
   periods[1] = { ...periods[1], end: "1945-08-14" };
   expect(seamGaps(periods, atoms, ["A0:UUU"])).toEqual([]);
   expect(seamGaps(periods, atoms, [])).toEqual(["1944-12-31 A0:UUU"]);
+  // land with no recorded state is no gap on the days its entry covers
+  expect(seamGaps(periods, atoms, [], [{ atoms: ["A0:UUU"], start: "1880-01-01", end: "1944-12-31", why: "x" }])).toEqual(["1945-01-01 A0:UUU"]);
 });
 
 test("the changes list each atom whose holder, name or occupied mark differs between the two year ends, and group them biggest first", () => {
@@ -34,11 +37,13 @@ test("the changes list each atom whose holder, name or occupied mark differs bet
 
 describe.skipIf(!hasSources())("the real seam", () => {
   test("every atom has exactly one holder on every day from 31 December 1944 to 31 December 1945", () => {
-    expect(seamGaps(realPeriods(), realAtoms(), unclaimedIds())).toEqual([]);
+    expect(seamGaps(realPeriods(), realAtoms(), unclaimedIds(), noStateEntries())).toEqual([]);
   }, 60_000);
 
-  test("every atom the 1945 table holds was held on 31 December 1944, and none goes from held to unheld", () => {
+  test("every atom the 1945 table holds was held on 31 December 1944 or had no recorded state, and none goes from held to unheld", () => {
     const changes = seamChanges(realPeriods(), realAtoms());
-    expect(changes.filter(c => c.before === null || c.after === null)).toEqual([]);
+    const none = noStateOn(noStateEntries(), "1944-12-31");
+    expect(changes.length).toBeGreaterThan(0);
+    expect(changes.filter(c => (c.before === null && !none.has(c.atom)) || c.after === null)).toEqual([]);
   }, 60_000);
 });

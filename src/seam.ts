@@ -4,6 +4,8 @@
 // the one on 31 December 1945, for a reviewer to tell history from a seam in the data. `node scripts/seam-report.ts` prints the list.
 import type { Atom } from "./atoms.ts";
 import type { Period } from "./periods.ts";
+import type { NoState } from "./unclaimed.ts";
+import { noStateOn } from "./unclaimed.ts";
 import type { Holder } from "./world.ts";
 import { worldAt } from "./world.ts";
 import { SEAM_YEAR } from "./years.ts";
@@ -20,10 +22,10 @@ export function holderText(h: Holder | undefined): string | null {
 }
 
 /**
- * Atoms with no holder on some day of SEAM_YEAR, or of 31 December before it, outside `unclaimed`: `<date> <atom>`, the first day of each
- * gap only. An atom held twice on a day throws (worldAt).
+ * Atoms with no holder on some day of SEAM_YEAR, or of 31 December before it, outside `unclaimed` and outside a `noState` entry for that day:
+ * `<date> <atom>`, the first day of each gap only. An atom held twice on a day throws (worldAt).
  */
-export function seamGaps(periods: Period[], atoms: Atom[], unclaimed: string[]): string[] {
+export function seamGaps(periods: Period[], atoms: Atom[], unclaimed: string[], noState: NoState[] = []): string[] {
   const left = new Set(unclaimed);
   const ids = atoms.map(a => a.id).filter(id => !left.has(id));
   const gaps: string[] = [];
@@ -33,8 +35,9 @@ export function seamGaps(periods: Period[], atoms: Atom[], unclaimed: string[]):
   for (let t = first; t <= last; t += DAY_MS) {
     const date = new Date(t).toISOString().slice(0, 10);
     const world = worldAt(periods, date);
+    const none = noStateOn(noState, date);
     for (const id of ids) {
-      if (world.has(id)) open.delete(id);
+      if (world.has(id) || none.has(id)) open.delete(id);
       else if (!open.has(id)) {
         open.add(id);
         gaps.push(`${date} ${id}`);

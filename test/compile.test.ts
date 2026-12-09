@@ -18,7 +18,7 @@ import { LAT_STEP, LON_STEP, repaired, simplified, simplifiedTo } from "../src/l
 import { SIMPLIFY_INTERVAL_M, buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
 import type { Compiled, Layer } from "../src/compile.ts";
 import type { Period } from "../src/periods.ts";
-import { asReleasedCodes, hasSources, realAtoms, realCollections, realGeo, realPeriods, realPins, unclaimedIds } from "../src/real.ts";
+import { asReleasedCodes, hasSources, realAtoms, realCollections, realGeo, realPeriods, realPins, realReleased, unclaimedIds } from "../src/real.ts";
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
 import { worldAt } from "../src/world.ts";
@@ -262,6 +262,24 @@ describe.skipIf(!hasSources())("the real build", () => {
     for (const s of old) {
       for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
     }
+  });
+
+  test("every id of every recorded release (data/released-ids.json) still finds a map at each of its years, itself or through an alias", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
+    const released = realReleased();
+    expect(released.releases).toContain("v0.3.0");
+    const lost: string[] = [];
+    let checked = 0;
+    for (const [id, ranges] of Object.entries(released.eras.modern)) {
+      for (const [from, to] of ranges) {
+        for (let year = from; year <= Math.min(to, lastFullYear()); year++) {
+          checked++;
+          if (resolve(index.maps, index.aliases, id, year) === undefined) lost.push(`${id} ${year}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(lost).toEqual([]);
   });
 
   test("each distinct map has exactly a play and a reveal file, and nothing else is written", async () => {

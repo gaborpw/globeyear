@@ -1,7 +1,7 @@
 // Tests for principalAtoms, nameRun and polityNameAt: which atom stands for a state, and how long its label has read the same.
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
-import { nameRun, polityNameAt, principalAtoms } from "../src/names.ts";
+import { heldNameAt, labelOf, nameRun, polityNameAt, principalAtoms } from "../src/names.ts";
 import type { Period } from "../src/periods.ts";
 import { hasSources, realAtoms, realPeriods } from "../src/real.ts";
 
@@ -164,6 +164,23 @@ test("polityNameAt falls back to the largest holding, then null", () => {
   // nothing held without a ruler on that day
   expect(polityNameAt("p", "1944-12-31", ps, principal, atoms)).toBeNull();
   expect(polityNameAt("ghost", "1970-12-31", ps, principal, atoms)).toBeNull();
+});
+
+test("a ruler that is itself ruled is named by the land it holds, and a ruler that holds nothing is still an error", () => {
+  const ps = [
+    P("uk", "1880-01-01", null, ["A0:GBR"], null, "United Kingdom"),
+    P("nz", "1880-01-01", "1907-09-25", ["A0:NZL"], "uk", "New Zealand"),
+    P("nz", "1907-09-26", null, ["A0:NZL"], null, "New Zealand"),
+    P("niue", "1901-06-11", null, ["A0:NIU"], "nz", "Niue"),
+  ];
+  const atoms = [atom("A0:GBR", 240000), atom("A0:NZL", 268000), atom("A0:NIU", 260)];
+  const principal = principalAtoms(ps, atoms);
+  const niue = { polity: "niue", name: "Niue", ruler: "nz", occupied: false };
+  expect(polityNameAt("nz", "1901-12-31", ps, principal, atoms)).toBeNull();
+  expect(heldNameAt("nz", "1901-12-31", ps, atoms)).toBe("New Zealand");
+  expect(labelOf(niue, "1901-12-31", ps, principal, atoms)).toEqual({ name: "Niue", ruler: "New Zealand" });
+  expect(labelOf(niue, "1950-12-31", ps, principal, atoms)).toEqual({ name: "Niue", ruler: "New Zealand" });
+  expect(() => labelOf({ ...niue, ruler: "ghost" }, "1950-12-31", ps, principal, atoms)).toThrow(/ghost/);
 });
 
 describe.skipIf(!hasSources())("the real names", () => {
