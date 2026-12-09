@@ -1,7 +1,7 @@
 // The sign-in API's request handlers, one per route (src/app/api/auth/), kept out of the route files for the same
 // reason as src/server/api.ts: the database tests call them with their own database, clock, cookie store, rate limiter
 // and switch: asking for an emailed code and checking it (docs/sign-in-design.md, sections 3.1 and 5), and signing out
-// (section 7).
+// (section 7), and deleting the account (section 9).
 //
 // Every handler, first: sign-in must be on (SIGN_IN, src/server/env.ts), else a bare 404, as if the route did not exist;
 // then checkSignInPost (src/server/http.ts, section 8.2): JSON, from this site's own https origin, same-origin. Every
@@ -20,12 +20,15 @@ import { signInOn } from "./env";
 import { z } from "zod";
 import { ApiError, NO_STORE, answerError, report } from "./errors";
 import { checkSignInPost, clientIp, json, parseJson, readBody } from "./http";
-import { SIGN_IN_LIMITS, checkCode, countHit, ipNetwork, issueCode } from "./login-code";
-import type { SignInLimits } from "./login-code";
+import { DELETE_COUNTED, SIGN_IN_COUNTED, SIGN_IN_LIMITS, checkCode, countHit, ipNetwork, issueCode } from "./login-code";
+import type { CodePurpose, SignInLimits } from "./login-code";
 import { sendMail } from "./mail";
 import type { Mail } from "./mail";
 import { playerSecret } from "./env";
 import { completeSignIn, isAccountEmail } from "./sign-in";
+import { deleteAccount } from "./delete-account";
+import { eq } from "drizzle-orm";
+import { account } from "./db/schema";
 import type { CookieJar } from "./player";
 import { limit } from "./ratelimit";
 import type { Limiter } from "./ratelimit";
@@ -54,11 +57,15 @@ function dark(): Response {
   return new Response(null, { status: 404, headers: { "Cache-Control": NO_STORE } });
 }
 
-/** The checks every sign-in POST starts with, in order: the switch is checked by the caller; then origin, then rate. */
-function admit(request: Request, deps: AuthDeps): void {
+/**
+ * The checks every sign-in POST starts with, in order: the switch is checked by the caller; then origin, then rate;
+ * then the body is read, at most 2 KB (readBody), even by the routes that need nothing in it. Returns the body.
+ */
+async function admit(request: Request, deps: AuthDeps): Promise<string> {
   checkSignInPost(request);
   const { max, windowMs } = AUTH_LIMIT;
   if (!(deps.limiter ?? { limit }).limit(`auth:ip:${clientIp(request.headers)}`, max, windowMs)) throw new ApiError("too_many");
+  return readBody(request);
 }
 
 /**
@@ -69,7 +76,7 @@ function admit(request: Request, deps: AuthDeps): void {
 export async function signOutPost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
+    await admit(request, deps);
     const jar = deps.cookies ?? (await requestCookies());
     await invalidateSession(jar.get(SESSION_COOKIE)?.value, { db: deps.db ?? defaultDb() });
     jar.set(SESSION_COOKIE, "", expiredSessionCookie());
@@ -87,7 +94,7 @@ export async function signOutPost(request: Request, deps: AuthDeps = {}): Promis
 export async function signOutEverywherePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
+    await admit(request, deps);
     const jar = deps.cookies ?? (await requestCookies());
     const database = deps.db ?? defaultDb();
     const found = await validateSession(jar.get(SESSION_COOKIE)?.value, { db: database, now: deps.now });
@@ -128,6 +135,81 @@ function codeMail(to: string, code: string): Mail {
   };
 }
 
+/** The email that carries a deletion code. As codeMail, the code is in the text only. */
+function deleteCodeMail(to: string, code: string): Mail {
+  return {
+    to,
+    subject: "Your code to delete your Globeyear account",
+    text: [
+      `Your code to delete your Globeyear account is ${code}.`,
+      "",
+      "Type it on the page that asked for it, with DELETE. It works for 10 minutes, once.",
+      "",
+      "If you did not ask for it, someone signed in to your account did. Nothing is deleted without this code. To be safe, use \"Sign out everywhere\" in the account menu.",
+    ].join("\n"),
+  };
+}
+
+/** The last email to a deleted account's address. */
+function deletedMail(to: string): Mail {
+  return {
+    to,
+    subject: "Your Globeyear account is deleted",
+    text: [
+      "Your Globeyear account is deleted, as you asked, with every game played with it.",
+      "",
+      "Copies in the site's backups end within 27 days, and the log of the service that sends this email ends within 30 days.",
+      "",
+      `This is the last email Globeyear sends to this address. For any question, write to ${CONTACT_ADDRESS}.`,
+    ].join("\n"),
+  };
+}
+
+/**
+ * What a code's own limits count: a sign-in code its address; a deletion code the account it deletes, so that nobody
+ * can block a deletion by asking for sign-in codes to the account's address (the feature's security review).
+ */
+export type CodeCounted = { kinds: readonly [short: string, day: string]; subject: string };
+
+/**
+ * Emails a new code for `purpose` to `email`, replacing any code it had for that purpose, within section 5's limits.
+ * Too many codes asked for from the client address, or its network in a day, is too_many (thrown). Returns false,
+ * sending nothing, when the code's own subject (`counted`) or the site has reached its limit; true when the email was
+ * handed to Resend or failed (a failure is logged without the address). A code that cannot be stored is thrown, an
+ * error, never a quiet success. The 500th code request of a day also sends the alert.
+ */
+async function sendCode(request: Request, email: string, purpose: CodePurpose, counted: CodeCounted, deps: AuthDeps, where: string): Promise<boolean> {
+  const limits = deps.limits ?? SIGN_IN_LIMITS;
+  const code = { db: deps.db ?? defaultDb(), secret: deps.secret ?? playerSecret(), now: deps.now };
+
+  const client = clientIp(request.headers);
+  if ((await countHit("ip-codes", client, limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
+  if ((await countHit("ip-codes-day", ipNetwork(client), limits.ipCodesDay, code)) > limits.ipCodesDay.max) throw new ApiError("too_many");
+  const short = await countHit(counted.kinds[0], counted.subject, limits.addressShort, code);
+  const day = await countHit(counted.kinds[1], counted.subject, limits.addressDay, code);
+  if (short > limits.addressShort.max || day > limits.addressDay.max) return false;
+  const site = await countHit("site", "site", limits.siteDay, code);
+  if (site > limits.siteDay.max) return false;
+
+  // Stored first, outside the mail's catch: a code that could not be stored is an error, not a quiet success.
+  const issued = await issueCode(email, code, purpose);
+  const send = deps.send ?? ((mail: Mail) => sendMail(mail));
+  try {
+    await send(purpose === "delete" ? deleteCodeMail(email, issued) : codeMail(email, issued));
+  } catch (e) {
+    report(e, where);
+  }
+  if (site === limits.siteDay.max) {
+    const alert = {
+      to: CONTACT_ADDRESS,
+      subject: "Globeyear sign-in: daily code limit reached",
+      text: `Globeyear has taken ${site} sign-in code requests today (UTC), its daily limit; some emails among them may have failed. No more codes are sent until the next UTC day. Look at the logs if this was not expected.`,
+    };
+    await send(alert).catch((e: unknown) => void report(e, `${where} alert`));
+  }
+  return true;
+}
+
 /**
  * POST /api/auth/code `{ email }`: emails a new sign-in code to the address, replacing any it had. Answers
  * `{ sent: true }` whether the address has an account or not, and also when the address or the site has reached its
@@ -139,38 +221,10 @@ function codeMail(to: string, code: string): Mail {
 export async function codePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
-    const body = CODE_BODY.safeParse(parseJson(await readBody(request)));
+    const body = CODE_BODY.safeParse(parseJson(await admit(request, deps)));
     if (!body.success) throw new ApiError("bad_request");
     const email = addressOf(body.data.email);
-    const limits = deps.limits ?? SIGN_IN_LIMITS;
-    const code = { db: deps.db ?? defaultDb(), secret: deps.secret ?? playerSecret(), now: deps.now };
-
-    const client = clientIp(request.headers);
-    if ((await countHit("ip-codes", client, limits.ipCodes, code)) > limits.ipCodes.max) throw new ApiError("too_many");
-    if ((await countHit("ip-codes-day", ipNetwork(client), limits.ipCodesDay, code)) > limits.ipCodesDay.max) throw new ApiError("too_many");
-    const short = await countHit("address-short", email, limits.addressShort, code);
-    const day = await countHit("address-day", email, limits.addressDay, code);
-    if (short > limits.addressShort.max || day > limits.addressDay.max) return json({ sent: true });
-    const site = await countHit("site", "site", limits.siteDay, code);
-    if (site > limits.siteDay.max) return json({ sent: true });
-
-    // Stored first, outside the mail's catch: a code that could not be stored is an error, not a quiet success.
-    const issued = await issueCode(email, code);
-    const send = deps.send ?? ((mail: Mail) => sendMail(mail));
-    try {
-      await send(codeMail(email, issued));
-    } catch (e) {
-      report(e, "POST /api/auth/code");
-    }
-    if (site === limits.siteDay.max) {
-      const alert = {
-        to: CONTACT_ADDRESS,
-        subject: "Globeyear sign-in: daily code limit reached",
-        text: `Globeyear has taken ${site} sign-in code requests today (UTC), its daily limit; some emails among them may have failed. No more codes are sent until the next UTC day. Look at the logs if this was not expected.`,
-      };
-      await send(alert).catch((e: unknown) => void report(e, "POST /api/auth/code alert"));
-    }
+    await sendCode(request, email, "sign-in", { kinds: SIGN_IN_COUNTED, subject: email }, deps, "POST /api/auth/code");
     return json({ sent: true });
   } catch (e) {
     return answerError(e, "POST /api/auth/code");
@@ -186,8 +240,7 @@ export async function codePost(request: Request, deps: AuthDeps = {}): Promise<R
 export async function verifyPost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
-    const body = VERIFY_BODY.safeParse(parseJson(await readBody(request)));
+    const body = VERIFY_BODY.safeParse(parseJson(await admit(request, deps)));
     if (!body.success) throw new ApiError("bad_request");
     const email = addressOf(body.data.email);
     const limits = deps.limits ?? SIGN_IN_LIMITS;
@@ -200,5 +253,73 @@ export async function verifyPost(request: Request, deps: AuthDeps = {}): Promise
     return json({ signedIn: true, created: signedIn.created, joined: signedIn.joined });
   } catch (e) {
     return answerError(e, "POST /api/auth/verify");
+  }
+}
+
+/** The account signed in on this browser, with its address, or signed_out. */
+async function signedInAccount(deps: AuthDeps): Promise<{ accountId: string; email: string }> {
+  const jar = deps.cookies ?? (await requestCookies());
+  const database = deps.db ?? defaultDb();
+  const found = await validateSession(jar.get(SESSION_COOKIE)?.value, { db: database, now: deps.now });
+  if (found === null) throw new ApiError("signed_out");
+  const [row] = await database.select({ email: account.email }).from(account).where(eq(account.id, found.accountId)).limit(1);
+  if (!row) throw new ApiError("signed_out");
+  return { accountId: found.accountId, email: row.email };
+}
+
+/**
+ * POST /api/auth/delete-code: emails a deletion code to the address of the account signed in on this browser, the
+ * first half of section 9's fresh proof. The address comes only from the session, never from the request, so a code
+ * can go only to the account's own address. Needs a good session (else signed_out). Counted under the account, not
+ * the address (3 per 15 minutes, 10 a day), and against the client's and the site's caps as sign-in codes are; as the
+ * account's own address is no secret to the person signed in, reaching a limit is too_many here.
+ */
+export async function deleteCodePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
+  if (!(deps.signIn ?? signInOn())) return dark();
+  try {
+    await admit(request, deps);
+    const { accountId, email } = await signedInAccount(deps);
+    const counted = { kinds: DELETE_COUNTED, subject: accountId };
+    if (!(await sendCode(request, email, "delete", counted, deps, "POST /api/auth/delete-code"))) throw new ApiError("too_many");
+    return json({ sent: true });
+  } catch (e) {
+    return answerError(e, "POST /api/auth/delete-code");
+  }
+}
+
+/** A deletion: the code emailed for it, and DELETE typed, exactly. */
+const DELETE_BODY = z.object({ code: z.string().max(16), confirm: z.literal("DELETE") });
+
+/**
+ * POST /api/auth/delete `{ code, confirm: "DELETE" }`: deletes the account signed in on this browser
+ * (src/server/delete-account.ts), once the code is the good deletion code of its address. A session alone cannot
+ * delete: a sign-in code, another address's code, or a wrong, spent or expired one is wrong_code, and checks count
+ * against the client address's limit, as at sign-in. Then expires this browser's session cookie, emails the address
+ * one last time (a failure is logged, and the account stays deleted), and answers `{ deleted: true }`. The browser
+ * then plays as a new, empty anonymous player.
+ */
+export async function deleteAccountPost(request: Request, deps: AuthDeps = {}): Promise<Response> {
+  if (!(deps.signIn ?? signInOn())) return dark();
+  try {
+    const text = await admit(request, deps);
+    const me = await signedInAccount(deps);
+    const body = DELETE_BODY.safeParse(parseJson(text));
+    if (!body.success) throw new ApiError("bad_request");
+    const limits = deps.limits ?? SIGN_IN_LIMITS;
+    const secret = deps.secret ?? playerSecret();
+    const code = { db: deps.db ?? defaultDb(), secret, now: deps.now };
+
+    if ((await countHit("ip-checks", clientIp(request.headers), limits.ipChecks, code)) > limits.ipChecks.max) throw new ApiError("too_many");
+    if (!(await checkCode(me.email, body.data.code, code, "delete"))) throw new ApiError("wrong_code");
+    const deleted = await deleteAccount(me.accountId, { db: code.db, secret });
+    if (deleted === null) throw new ApiError("signed_out");
+
+    const jar = deps.cookies ?? (await requestCookies());
+    jar.set(SESSION_COOKIE, "", expiredSessionCookie());
+    const send = deps.send ?? ((mail: Mail) => sendMail(mail));
+    await send(deletedMail(deleted.email)).catch((e: unknown) => void report(e, "POST /api/auth/delete mail"));
+    return json({ deleted: true });
+  } catch (e) {
+    return answerError(e, "POST /api/auth/delete");
   }
 }
