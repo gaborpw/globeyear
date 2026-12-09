@@ -106,7 +106,7 @@ export function HowToPlay({ open, onClose, olderEras = false, fiveMaps = false }
     <dialog ref={ref} className={styles.dialog} aria-labelledby="howto-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
       <div className={styles.sheet}>
         <h2 id="howto-title" className={styles.title}>How to play</h2>
-        {/* Short on purpose: three lines at most, and one for the older eras (Peter, 9 December 2026). */}
+        {/* Short on purpose: three lines on a five-map day, two on a one-map day, and one more for the older eras (Peter, 9 December 2026). */}
         {fiveMaps ? (
           <>
             <p>Five maps a day. Guess the year of each from its borders, scored out of 100.</p>
