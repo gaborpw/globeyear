@@ -138,7 +138,7 @@ export async function prepare(
       throw new Error(`atom ${a.id} (${Math.round(a.areaKm2)} km2) has no shape after simplification`);
     }
   }
-  return { atoms, periods, unclaimed: new Set(unclaimed), noState, simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms) };
+  return { atoms, periods, unclaimed: new Set(unclaimed), noState, simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms, from) };
 }
 
 const keyOf = (polity: string | null, name: string | null, ruler: string | null, occupied: boolean) => JSON.stringify(occupied ? [polity, name, ruler, true] : [polity, name, ruler]);
