@@ -79,6 +79,24 @@
       "start": "1880-01-01",
       "end": "1929-12-31",
       "why": "Severnaya Zemlya, discovered by the Russian hydrographic expedition of 1912 to 1915 (New International Year Book 1929, p. 614, https://archive.org/details/newinternational027441mbp/page/n659), had no one living on it and no state holding it until the Schmidt expedition left a party of four to winter there in 1930 (New International Year Book 1930, Polar Research, https://archive.org/details/in.ernet.dli.2015.75769/page/n688)."
+    },
+    {
+      "atoms": ["A0:SAH", "A1:MAR:MA-15", "A1:MAR:MA-16"],
+      "start": "1880-01-01",
+      "end": "1885-01-08",
+      "why": "The coast from Cape Bojador to Cape Blanco and its hinterland were held by independent tribes, with no recorded state, until Spain notified its protection over them on 9 January 1885, at the request of those tribes (Hertslet, The Map of Africa by Treaty, vol. 3, No. 358, pp. 1163-1164, https://archive.org/details/mapofafricabytre03hert/page/n406); the Foreign Office's handbook of 1920 describes the country as held by nomadic tribes (Peace Handbook No. 124, Spanish Sahara, pp. 7-8, https://archive.org/details/peace-handb-v20-spanish-italian/page/n111)."
+    },
+    {
+      "atoms": ["A1:MAR:MA-14~saguia-el-hamra"],
+      "start": "1880-01-01",
+      "end": "1904-10-02",
+      "why": "Saguia el-Hamra, south of 27 40 N, was nomad country with no recorded state, the religious centre of Ma el-Ainin at Smara apart, until the convention of 3 October 1904 recognised a Spanish protectorate between 26 N and 27 40 N (Foreign Office, Peace Handbook No. 124, Spanish Sahara, 1920, pp. 2, 8 and 17, https://archive.org/details/peace-handb-v20-spanish-italian/page/n105)."
+    },
+    {
+      "atoms": ["A1:MAR:MA-15~tarfaya"],
+      "start": "1880-01-01",
+      "end": "1912-11-26",
+      "why": "The coast south of the Wad Draa, the southern limit of Morocco (Foreign Office, Peace Handbook No. 122, Spanish Morocco, 1920, p. 1, https://archive.org/details/peace-handb-v20-spanish-italian/page/n16), was South Tekna nomad country with no recorded state until the Franco-Spanish treaty of 27 November 1912 extended Spain's protectorate to the Draa (Peace Handbook No. 124, Spanish Sahara, p. 14, https://archive.org/details/peace-handb-v20-spanish-italian/page/n117); the trading post at Cape Juby, from 1878, was a private company's, not a state's (same page)."
     }
   ]
 }
