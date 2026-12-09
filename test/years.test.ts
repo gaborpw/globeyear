@@ -11,8 +11,8 @@ test("the build starts in 1945 until every region reaches back to 1880", () => {
   expect(FIRST_YEAR).toBe(1945);
   expect(EARLIEST_YEAR).toBe(1880);
   expect(SEAM_YEAR).toBe(1945);
-  // Flipping FIRST_YEAR to 1880 is its own change, once all four regions are listed here.
-  expect(REGIONS_FROM_EARLIEST.length).toBeLessThan(4);
+  // All four regions are listed; flipping FIRST_YEAR to 1880 is its own change (docs/1880-1944-plan.md, item 15).
+  expect(REGIONS_FROM_EARLIEST).toHaveLength(4);
 });
 
 test("a region's coverage starts in 1880 once it is listed, otherwise with the build", () => {

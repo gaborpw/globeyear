@@ -2,8 +2,8 @@
 import type { Region } from "./regions.ts";
 
 /**
- * The first year the build writes maps for. The table is being extended back to 1880 (docs/1880-1944-plan.md), region by region; until all
- * four regions are in REGIONS_FROM_EARLIEST this stays 1945, so the build never draws a year whose rows are not written yet.
+ * The first year the build writes maps for. The table has been extended back to 1880 (docs/1880-1944-plan.md), region by region, and all
+ * four regions are in REGIONS_FROM_EARLIEST; this stays 1945 until the release change (item 15) flips it, so the build output does not move.
  */
 export const FIRST_YEAR = 1945;
 
@@ -17,7 +17,7 @@ export const EARLIEST_YEAR = 1880;
 export const SEAM_YEAR = 1945;
 
 /** The regions whose rows already reach back to EARLIEST_YEAR, so their coverage gate starts there. Add a region in the change that completes it. */
-export const REGIONS_FROM_EARLIEST: readonly Region[] = ["europe-ussr", "asia-middle-east", "americas-oceania"];
+export const REGIONS_FROM_EARLIEST: readonly Region[] = ["europe-ussr", "asia-middle-east", "americas-oceania", "africa"];
 
 /** The first 31 December the coverage gate checks for `region`: EARLIEST_YEAR once the region is listed, FIRST_YEAR until then. */
 export function coverageFrom(region: Region, listed: readonly Region[] = REGIONS_FROM_EARLIEST): number {

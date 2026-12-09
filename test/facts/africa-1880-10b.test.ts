@@ -1,6 +1,6 @@
 // Fact tests for the second slice of the 1880 to 1944 rows of africa (work item 10b, docs/1880-1944-plan.md): West Africa from Mauritania and
-// Senegal to Niger and Nigeria. Each date was checked against the row's cited page. The region is not complete, so africa stays out of
-// REGIONS_FROM_EARLIEST and its own gate still starts in 1945; the slice's atoms are checked here from 1880 (skipped when sources/ is absent).
+// Senegal to Niger and Nigeria. Each date was checked against the row's cited page. 10c and 10d completed the region, so africa is in
+// REGIONS_FROM_EARLIEST and its own gate starts in 1880; the slice's atoms are checked here from 1880 (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources, noStateEntries, realAtoms, realPeriods } from "../../src/real.ts";
 import { checkCoverage, describeProblems } from "../../src/world.ts";
@@ -49,9 +49,9 @@ describe.skipIf(!hasSources())("africa 1880 to 1944, slice 10b", () => {
     expect(describeProblems(checkCoverage(periods, atoms, [], 1880, 1944, noState))).toBe("");
   });
 
-  test("africa is not complete, so its gate still starts in 1945", () => {
-    expect(REGIONS_FROM_EARLIEST).not.toContain("africa");
-    expect(coverageFrom("africa")).toBe(1945);
+  test("africa is complete since 10c and 10d, so its gate starts in 1880", () => {
+    expect(REGIONS_FROM_EARLIEST).toContain("africa");
+    expect(coverageFrom("africa")).toBe(1880);
   });
 
   test("the old colonies of the coast: French Senegal, British Gambia and Sierra Leone, Portuguese Guinea, all through Vichy", () => {

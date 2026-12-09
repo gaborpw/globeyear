@@ -1,6 +1,6 @@
 // Fact tests for the first slice of the 1880 to 1944 rows of africa (work item 10a, docs/1880-1944-plan.md): North Africa and the Horn, from
 // Egypt and the Sudans to Morocco and Western Sahara, Ethiopia, Eritrea, Djibouti and the two Somalilands. Each date was checked against the
-// row's cited page. The region is not complete, so africa stays out of REGIONS_FROM_EARLIEST and its own gate still starts in 1945; the slice's
+// row's cited page. 10c and 10d completed the region, so africa is in REGIONS_FROM_EARLIEST and its own gate starts in 1880; the slice's
 // atoms are checked here from 1880 (skipped when sources/ is absent).
 import { describe, expect, test } from "vitest";
 import { hasSources, noStateEntries, realAtoms, realPeriods } from "../../src/real.ts";
@@ -56,9 +56,9 @@ describe.skipIf(!hasSources())("africa 1880 to 1944, slice 10a", () => {
     expect(describeProblems(checkCoverage(periods, atoms, [], 1880, 1944, noState))).toBe("");
   });
 
-  test("africa is not complete, so its gate still starts in 1945", () => {
-    expect(REGIONS_FROM_EARLIEST).not.toContain("africa");
-    expect(coverageFrom("africa")).toBe(1945);
+  test("africa is complete since 10c and 10d, so its gate starts in 1880", () => {
+    expect(REGIONS_FROM_EARLIEST).toContain("africa");
+    expect(coverageFrom("africa")).toBe(1880);
   });
 
   test("Egypt: the Khedivate to 1882, British occupation, the protectorate of 1914, independence in 1922", () => {
@@ -98,24 +98,30 @@ describe.skipIf(!hasSources())("africa 1880 to 1944, slice 10a", () => {
     expect(of(1898, JUBA)).toEqual(under("sudan", "united-kingdom"));
   });
 
-  test("Libya: the Ottoman vilayet of Tripoli to the peace of October 1912, Italian, then British-occupied", () => {
+  test("Libya: the Ottoman vilayet of Tripoli to 1912, Italian to the rising of 1915, no single holder to 1930, Italian, then British-occupied", () => {
     expect(of(1880, TRIPOLI)).toEqual(own("ottoman-empire"));
     expect(holder(1880, TRIPOLI)?.name).toBe("Ottoman Empire");
     expect(of(1911, TRIPOLI)).toEqual(own("ottoman-empire"));
     expect(of(1912, TRIPOLI)).toEqual(under("libya", "italy"));
     expect(of(1913, TRIPOLI)).toEqual(under("libya", "italy"));
+    expect(of(1914, TRIPOLI)).toEqual(under("libya", "italy"));
+    // Peter's rule of 9 December 2026: from the rising of 1915 Italy held only the coast towns, and no single holder had most of the atom.
+    for (const year of [1915, 1920, 1930]) expect(of(year, TRIPOLI), String(year)).toBeUndefined();
+    expect(of(1931, TRIPOLI)).toEqual(under("libya", "italy"));
     expect(of(1942, TRIPOLI)).toEqual(under("libya", "italy"));
     expect(of(1943, TRIPOLI)).toEqual(occ("libya", "united-kingdom"));
     expect(of(1944, TRIPOLI)).toEqual(occ("libya", "united-kingdom"));
   });
 
-  test("Tunisia and Algeria: the Bey to 1881, then France; Tunisia under the Axis on 31 December 1942", () => {
+  test("Tunisia and Algeria: the Bey to 1881, then France; Tunisia under the Axis on 31 December 1942; Algeria French from about 1900", () => {
     expect(of(1880, TUNIS)).toEqual(own("tunisia"));
     expect(of(1881, TUNIS)).toEqual(under("tunisia", "france"));
     expect(of(1941, TUNIS)).toEqual(under("tunisia", "france"));
     expect(of(1942, TUNIS)).toEqual(occ("tunisia", "germany"));
     expect(of(1943, TUNIS)).toEqual(under("tunisia", "france"));
-    for (const year of [1880, 1900, 1942, 1944]) expect(of(year, ALGIERS), String(year)).toEqual(under("algeria", "france"));
+    // Peter's rule of 9 December 2026: France held most of Algeria's area only once it took the Saharan oases, about 1900.
+    for (const year of [1880, 1899]) expect(of(year, ALGIERS), String(year)).toBeUndefined();
+    for (const year of [1900, 1942, 1944]) expect(of(year, ALGIERS), String(year)).toEqual(under("algeria", "france"));
   });
 
   test("Morocco: the Sultanate to 1912, then the French and Spanish protectorates", () => {
