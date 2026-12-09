@@ -53,7 +53,8 @@ const LENINGRAD = "A1:RUS:RU-LEN";
 describe.skipIf(!hasSources())("europe-ussr 1880 to 1944, slice 9d-3b", () => {
   test("the slice's atoms have exactly one holder on every 31 December from 1880 to 1944", () => {
     const atoms = realAtoms().filter((a) => SLICE(a.id));
-    expect(atoms).toHaveLength(90);
+    // 90, and the seven pieces the front of 31 December 1941 cuts from Russian provinces and the Crimea (test/facts/fronts-1941.test.ts).
+    expect(atoms).toHaveLength(97);
     const ids = new Set(atoms.map((a) => a.id));
     const periods = realPeriods()
       .map((p) => ({ ...p, atoms: p.atoms.filter((id) => ids.has(id)) }))

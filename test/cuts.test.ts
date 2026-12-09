@@ -585,6 +585,74 @@ describe.skipIf(!hasSources())("the real cuts", () => {
     expect(misplaced(places)).toEqual([]);
   });
 
+  test("the front of 31 December 1941 cuts eight provinces, at the sizes the maps give", () => {
+    const area = new Map(realAtoms().map(a => [a.id, a.areaKm2]));
+    const expected: Record<string, [number, number]> = {
+      // Moscow to Stalingrad (CMH Pub 30-12-1), Map 10: the front of 6 January 1942 round Leningrad and on the Volkhov
+      "A1:RUS:RU-LEN~south-west-1941": [20500, 25000],
+      "A1:RUS:RU-NGR~west-1941": [20500, 25000],
+      // Map 7: the front of 1 January 1942 west and south of Moscow
+      "A1:RUS:RU-TVE~south-west-1941": [27000, 32500],
+      "A1:RUS:RU-MOW~west-1941": [5800, 7100],
+      "A1:RUS:RU-KLU~east-1941": [8800, 10800],
+      "A1:RUS:RU-ORL~east-1941": [8400, 10300],
+      // Map 11: the front of 16 January 1942 on the Donets
+      "A1:UKR:UA-63~east-1941": [8000, 10200],
+      // Map 8: the front of 5 January 1942 at the Parpach isthmus
+      "A1:RUS:UA-43~kerch-1941": [3300, 4300],
+    };
+    for (const [id, [lo, hi]] of Object.entries(expected)) {
+      expect(area.get(id), id).toBeGreaterThanOrEqual(lo);
+      expect(area.get(id), id).toBeLessThanOrEqual(hi);
+    }
+  });
+
+  test("places fall on the side of the 1941 front that held them on 31 December 1941", () => {
+    const places: Array<[string, [number, number], string]> = [
+      ["Gatchina", [30.128, 59.576], "A1:RUS:RU-LEN~south-west-1941"],
+      ["Tosno", [30.878, 59.54], "A1:RUS:RU-LEN~south-west-1941"],
+      ["Luga", [29.848, 58.739], "A1:RUS:RU-LEN~south-west-1941"],
+      ["Kingisepp", [28.614, 59.376], "A1:RUS:RU-LEN~south-west-1941"],
+      ["Tikhvin", [33.526, 59.639], "A1:RUS:RU-LEN"],
+      ["Volkhov", [32.34, 59.923], "A1:RUS:RU-LEN"],
+      ["Novgorod", [31.271, 58.521], "A1:RUS:RU-NGR~west-1941"],
+      ["Staraya Russa", [31.36, 57.996], "A1:RUS:RU-NGR~west-1941"],
+      ["Demyansk", [32.466, 57.645], "A1:RUS:RU-NGR~west-1941"],
+      ["Malaya Vishera", [32.24, 58.85], "A1:RUS:RU-NGR"],
+      ["Borovichi", [33.92, 58.39], "A1:RUS:RU-NGR"],
+      ["Rzhev", [34.329, 56.263], "A1:RUS:RU-TVE~south-west-1941"],
+      ["Zubtsov", [34.58, 56.18], "A1:RUS:RU-TVE~south-west-1941"],
+      ["Toropets", [31.639, 56.5], "A1:RUS:RU-TVE~south-west-1941"],
+      ["Tver", [35.901, 56.858], "A1:RUS:RU-TVE"],
+      ["Torzhok", [34.962, 57.044], "A1:RUS:RU-TVE"],
+      ["Mozhaysk", [36.027, 55.502], "A1:RUS:RU-MOW~west-1941"],
+      ["Vereya", [36.18, 55.34], "A1:RUS:RU-MOW~west-1941"],
+      ["Kubinka", [36.7, 55.58], "A1:RUS:RU-MOW"],
+      ["Klin", [36.729, 56.332], "A1:RUS:RU-MOW"],
+      ["Kaluga", [36.27, 54.531], "A1:RUS:RU-KLU~east-1941"],
+      ["Kozelsk", [35.771, 54.037], "A1:RUS:RU-KLU~east-1941"],
+      ["Tarusa", [37.172, 54.725], "A1:RUS:RU-KLU~east-1941"],
+      ["Yukhnov", [35.232, 54.744], "A1:RUS:RU-KLU"],
+      ["Medyn", [35.859, 54.969], "A1:RUS:RU-KLU"],
+      ["Kirov", [34.3, 54.08], "A1:RUS:RU-KLU"],
+      ["Novosil", [37.04, 52.973], "A1:RUS:RU-ORL~east-1941"],
+      ["Livny", [37.6, 52.424], "A1:RUS:RU-ORL~east-1941"],
+      ["Orel", [36.079, 52.969], "A1:RUS:RU-ORL"],
+      ["Bolkhov", [36.0, 53.44], "A1:RUS:RU-ORL"], // Mtsensk lies on the line
+      ["Kupiansk", [37.6, 49.72], "A1:UKR:UA-63~east-1941"],
+      ["Borova", [37.62, 49.38], "A1:UKR:UA-63~east-1941"],
+      ["Kharkiv", [36.255, 49.982], "A1:UKR:UA-63"],
+      ["Chuhuiv", [36.69, 49.84], "A1:UKR:UA-63"],
+      ["Balakliya", [36.844, 49.456], "A1:UKR:UA-63"],
+      ["Kerch", [36.475, 45.357], "A1:RUS:UA-43~kerch-1941"],
+      ["Feodosiya", [35.382, 45.032], "A1:RUS:UA-43~kerch-1941"],
+      ["Lenine", [35.78, 45.29], "A1:RUS:UA-43~kerch-1941"],
+      ["Simferopol", [34.111, 44.957], "A1:RUS:UA-43"],
+      ["Dzhankoi", [34.39, 45.71], "A1:RUS:UA-43"],
+    ];
+    expect(misplaced(places)).toEqual([]);
+  });
+
   test("from 1945 every piece has the holder of the rest of its atom, so the modern maps keep their land", () => {
     const periods = realPeriods();
     const cuts = realCuts();
