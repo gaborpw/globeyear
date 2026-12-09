@@ -24,5 +24,61 @@
     "A0:CNM": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
     "A0:BRI": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign.",
     "A1:CHN:PFA00": "Natural Earth lists this as its own unit. Left unclaimed by choice: too small or too contested to assign."
-  }
+  },
+  "noState": [
+    {
+      "atoms": ["A1:NOR:NO-21"],
+      "start": "1880-01-01",
+      "end": "1925-08-13",
+      "why": "Svalbard was terra nullius, nobody's land, with no single nation holding sovereignty, until the Svalbard Treaty entered into force on 14 August 1925 (https://www.stortinget.no/no/english/about-the-storting/historical-highlights/the-svalbard-treaty/)."
+    },
+    {
+      "atoms": ["A1:NOR:BVT00"],
+      "start": "1880-01-01",
+      "end": "1927-11-30",
+      "why": "No state held Bouvet Island until a Norwegian expedition occupied it in the name of the Norwegian Crown on 1 December 1927; a decree of 23 January 1928 then placed it under Norway's sovereignty (https://history.state.gov/historicaldocuments/frus1929v03/d827)."
+    },
+    {
+      "atoms": ["A1:TKM:TM-A"],
+      "start": "1880-01-01",
+      "end": "1880-12-31",
+      "why": "The Akhal-Tekke oasis was held by the Tekke Turkmen tribes, with no recorded state, until Skobeleff stormed Geok Tepe in January 1881 and Russia annexed the oasis (Curzon, Russia in Central Asia in 1889, p. 427, https://archive.org/details/cu31924027822422/page/n488)."
+    },
+    {
+      "atoms": ["A1:TKM:TM-M", "A1:TKM:TM-D", "A1:TKM:TM-L"],
+      "start": "1880-01-01",
+      "end": "1884-01-31",
+      "why": "Merv and the Turkmen deserts between the Khivan oases and the Persian border had no recorded state until Russia occupied the Tejend oasis in October 1883 and annexed Merv in February 1884 (Curzon, Russia in Central Asia in 1889, p. 427, https://archive.org/details/cu31924027822422/page/n488); the Khiva-Transcaspia line of the 1914 Atlas of Asiatic Russia holds only after then."
+    },
+    {
+      "atoms": ["A1:TJK:TJ-GB"],
+      "start": "1880-01-01",
+      "end": "1891-12-31",
+      "why": "The eastern Pamirs were only nominally attached to Khokand, while Afghans and Chinese advanced from the south and east, until Colonel Yonoff's Cossacks crossed the Pamirs in 1891 and set up the fort at Murghabi (Krausse, Russia in Asia, 1899, p. 305, https://archive.org/details/cu31924023035722/page/n358)."
+    },
+    {
+      "atoms": ["A1:TJK:TJ-GB~west-pamir"],
+      "start": "1880-01-01",
+      "end": "1882-12-31",
+      "why": "Roshan and Shignan had their own native rulers until the Afghan conquest of 1882 or 1883 (Britannica, 11th ed., vol. 24, p. 857, https://archive.org/details/encyclopaediabri24chisrich/page/n901; Curzon, Russia in Central Asia in 1889, p. 427); no page dates them as a state of 3,000 km2."
+    },
+    {
+      "atoms": ["A1:RUS:RU-ARK~franz-josef-land"],
+      "start": "1880-01-01",
+      "end": "1929-07-28",
+      "why": "No state held Franz Josef Land, which a Soviet decree of 15 April 1926 claimed only on paper, until Professor Schmidt raised the Soviet flag at Tikhaya Bay, Hooker Island, on 29 July 1929 and a year-round station was set up there (Gjertz and Morkved, Norwegian Arctic Expansionism, Arctic 51(4), 1998, pp. 331-332, https://journalhosting.ucalgary.ca/index.php/arctic/article/view/64131)."
+    },
+    {
+      "atoms": ["A1:RUS:RU-CHU~wrangel-island"],
+      "start": "1880-01-01",
+      "end": "1925-12-31",
+      "why": "No state held Wrangel Island: Stefansson's private party, which landed in September 1921 and raised the British flag, had no government backing (FRUS 1923, vol. I, p. 281, https://history.state.gov/historicaldocuments/frus1923v01/d168), and the Soviet Red October raised the Russian flag on 20 August 1924 but carried off the colony and left (Stefansson, The Adventure of Wrangel Island, 1925, pp. 274-275, https://archive.org/details/adventureofwrang00stef/page/n306); permanent Soviet occupation came with the colony of 1926 (New International Year Book 1926, p. 788, https://archive.org/details/newinternational0000herb/page/n858)."
+    },
+    {
+      "atoms": ["A1:RUS:RU-KYA~severnaya-zemlya"],
+      "start": "1880-01-01",
+      "end": "1929-12-31",
+      "why": "Severnaya Zemlya, discovered by the Russian hydrographic expedition of 1912 to 1915 (New International Year Book 1929, p. 614, https://archive.org/details/newinternational027441mbp/page/n659), had no one living on it and no state holding it until the Schmidt expedition left a party of four to winter there in 1930 (New International Year Book 1930, Polar Research, https://archive.org/details/in.ernet.dli.2015.75769/page/n688)."
+    }
+  ]
 }

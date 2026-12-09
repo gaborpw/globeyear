@@ -23,6 +23,20 @@ test("the principal atom is the earliest one held without a ruler, then the larg
   expect(principal.get("mal")).toBe("A0:BBB");
 });
 
+test("from a first year, rows that end before it do not choose the principal atom", () => {
+  // The Soviet Union's rows of 1939 to 1944 (work item 9b) start before its 1945 floor; a build that starts in 1945 keeps the 1945 choice.
+  const ps = [
+    P("sov", "1939-11-01", "1941-06-21", ["A1:EAST"], null, "Soviet Union"),
+    P("sov", "1944-07-28", "1944-12-31", ["A1:EAST"], null, "Soviet Union"),
+    P("sov", "1945-01-01", "1991-12-24", ["A1:BIG", "A1:EAST"], null, "Soviet Union", "floor;"),
+  ];
+  const atoms = [atom("A1:EAST", 30000), atom("A1:BIG", 3000000)];
+  expect(principalAtoms(ps, atoms).get("sov")).toBe("A1:EAST");
+  expect(principalAtoms(ps, atoms, 1945).get("sov")).toBe("A1:BIG");
+  expect(run(ps, atoms, "sov", "1950-12-31")).toMatchObject({ start: "1944-07-28", fromFloor: false });
+  expect(nameRun("sov", "1950-12-31", ps, principalAtoms(ps, atoms, 1945))).toMatchObject({ start: "1945-01-01", fromFloor: true });
+});
+
 test("equal start and equal area go to the smaller id", () => {
   const ps = [P("tie", "1950-01-01", null, ["A0:ZZZ", "A0:MMM"])];
   expect(principalAtoms(ps, [atom("A0:ZZZ", 10000), atom("A0:MMM", 10000)]).get("tie")).toBe("A0:MMM");
@@ -76,6 +90,19 @@ test("two rows with the same name that touch are one run, and a floor start is f
     P("cze", "1969-01-01", "1992-12-31", ["A0:CZE"], null, "Czechoslovakia"),
   ];
   expect(run(ps, [atom("A0:CZE", 127000)], "cze", "1980-12-31")).toEqual({ name: "Czechoslovakia", start: "1945-01-01", end: "1992-12-31", fromFloor: true, occupied: false });
+});
+
+test("from a first year, a run does not chain back into rows that end before it", () => {
+  // Sakha's Soviet rows of 1922 to 1944 (work item 9d-3b) touch its 1945 floor row; a build that starts in 1945 still reads that floor.
+  const ps = [
+    P("sov", "1922-12-30", "1944-12-31", ["A1:SA"], null, "Soviet Union"),
+    P("sov", "1945-01-01", "1991-12-24", ["A1:SA"], null, "Soviet Union", "floor; x"),
+  ];
+  const atoms = [atom("A1:SA", 3000000)];
+  const principal = principalAtoms(ps, atoms, 1945);
+  expect(nameRun("sov", "1980-12-31", ps, principal)).toEqual({ name: "Soviet Union", start: "1922-12-30", end: "1991-12-24", fromFloor: false, occupied: false });
+  expect(nameRun("sov", "1980-12-31", ps, principal, 1945)).toEqual({ name: "Soviet Union", start: "1945-01-01", end: "1991-12-24", fromFloor: true, occupied: false });
+  expect(nameRun("sov", "1930-12-31", ps, principal, 1945)).toBeUndefined();
 });
 
 test("a run does not join across a gap of even one day", () => {
@@ -153,13 +180,21 @@ describe.skipIf(!hasSources())("the real names", () => {
   test("principal atoms of states that hold territories", () => {
     expect(principal.size).toBeGreaterThan(0);
     // Denmark and France are split into provinces: Denmark's largest is Midtjylland, not Greenland (a later row of its own). France's earliest
-    // row is Alsace-Lorraine's, from the Armistice of 1918 (work item 9a), so its largest atom, Moselle, stands for France until France's own
-    // 1880 rows are written (9c); the 1945 maps read the same name either way.
+    // rows are now its 1880 floor (work item 9c), so its largest department then, the Gironde, stands for it (French Guiana was a colony to
+    // 1946); the 1945 maps read their names from 1945 on, where the 1945 floor row's largest atom, French Guiana, stands for it, as on main
+    // (compile.ts and clues.ts pass their first year).
     expect(principal.get("denmark")).toBe("A1:DNK:DK-82");
     expect(principal.get("netherlands")).toBe("A0:NLD");
-    expect(principal.get("france")).toBe("A1:FRA:FR-57");
-    expect(principal.get("china")).toBe("A1:CHN:CN-XJ");
+    expect(principal.get("france")).toBe("A1:FRA:FR-33");
+    expect(principalAtoms(periods, atoms, 1945).get("france")).toBe("A1:FRA:FR-GF");
+    // China's earliest row is now Tuva's 1880 floor (work item 9d-3b), until item 11 writes China's own 1880 rows; the 1945 maps read their
+    // names from 1945 on, where Xinjiang still stands for it.
+    expect(principal.get("china")).toBe("A1:RUS:RU-TY");
+    expect(principalAtoms(periods, atoms, 1945).get("china")).toBe("A1:CHN:CN-XJ");
+    // The Soviet Union's earliest rows are those of its founding on 30 December 1922, whose largest atom is now Sakha (work item 9d-3b), as on
+    // the 1945 maps, which read their names from 1945 on (compile.ts and clues.ts pass their first year).
     expect(principal.get("ussr")).toBe("A1:RUS:RU-SA");
+    expect(principalAtoms(periods, atoms, 1945).get("ussr")).toBe("A1:RUS:RU-SA");
     expect(principal.get("egypt")).toBe("A0:EGY");
     expect(principal.get("uar")).toBe("A0:EGY");
     expect(principal.get("suriname")).toBe("A0:SUR");
