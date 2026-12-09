@@ -5,7 +5,7 @@
 // Each test is a new browser context, so a new player whose day is unplayed and who has no set open.
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, modernRange, test } from "./fixtures";
 import { SPOT_ON, endLabels, lineText, yearsLabel } from "../src/game/slide";
 
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number } };
@@ -15,7 +15,8 @@ const narrow = { ...phone, viewport: { width: 320, height: 568 } };
 const desktop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
 
 const YEARS = ["1990", "1975", "2005", "1960", "2015"];
-const MODERN = { min: 1945, max: 2025 };
+/** The modern era's years in the data: 1945 to 2025 today, from 1880 after the 1880 release. */
+const MODERN = modernRange();
 
 const isGuess = (r: Response) => r.url().endsWith("/api/guess");
 

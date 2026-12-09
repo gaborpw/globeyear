@@ -456,7 +456,7 @@ describe("guess", () => {
         span,
         clues: ["Colonia (1945 to 1950)"],
       });
-      expect([d, answer.score]).toEqual([3, 67]);
+      expect([d, answer.score]).toEqual([3, 93]);   // the modern pace of 40 years, not a share of the range (B1)
       const rows = await results(db);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
@@ -464,10 +464,40 @@ describe("guess", () => {
         puzzleId: view.puzzleId,
         guessYear: 1953,
         distance: 3,
-        score: 67,
+        score: 93,
         localDate: "2027-01-11",
         tookMs: 1234,
       });
+    });
+  });
+
+  test("a stored result keeps the score it was given, under an older pace too", async () => {
+    await withDb(async (db) => {
+      const me = await newPlayer(db);
+      const view = await newRandom(me, deps(db, { rng: always(0) })); // M1, 1945 to 1950
+      await guess(me, view.puzzleId, 1953, 0, "2027-01-10", deps(db));
+      // the score the pace of half the fixture's 15-year range gave 3 years off, before the 40-year pace
+      await db.update(result).set({ score: 67 }).where(eq(result.puzzleId, view.puzzleId));
+      const again = await guess(me, view.puzzleId, 1950, 0, "2027-01-10", deps(db));
+      expect([again.guess, again.distance, again.score]).toEqual([1953, 3, 67]);
+    });
+  });
+
+  test("a modern catalogue from 1880: a random round reaches before 1945, its range is the index's, and scores at 40 years", async () => {
+    await withDb(async (db) => {
+      // The fixture's maps, with M2's files drawn for 1880 to 1944 as well, first in the index.
+      const from1880: Catalogue = { ...catalogue, firstYear: 1880, maps: [{ id: M2, startYear: 1880, endYear: 1944, clues: ["Colonia (1880 to 1944)"] }, ...catalogue.maps] };
+      const d = (extra: Partial<RoundDeps> = {}) => deps(db, { catalogue: from1880, ...extra });
+      const me = await newPlayer(db);
+      const view = await newRandom(me, d({ rng: always(0) }));
+      expect(view.range).toEqual({ min: 1880, max: 1960 });
+      expect(view.eras[0]).toEqual({ era: "modern", min: 1880, max: 1960 });
+      const [stored] = await db.select().from(puzzle).where(eq(puzzle.id, view.puzzleId));
+      expect([stored.mapId, stored.year]).toEqual([M2, 1880]);
+      // a year before the old first year is a fair guess now; one before 1880 is not
+      expect(await codeOf(() => guess(me, view.puzzleId, 1879, 0, "2027-01-10", d()))).toBe("bad_request");
+      const answer = await guess(me, view.puzzleId, 1950, 0, "2027-01-10", d());
+      expect(answer).toMatchObject({ guess: 1950, distance: 6, score: 86, span: { startYear: 1880, endYear: 1944 } });
     });
   });
 

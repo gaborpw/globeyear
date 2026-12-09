@@ -262,7 +262,9 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   and "AD 14" where BC years are about; the number box takes "200 BC", "AD 14" or "-200" in the ancient era, whose
   slider has no place for year 0. `distance()` counts 1 BC to AD 1 as one year.
 - **Score.** The curve is the modern one, at a pace of each era's own from the density of its maps (Peter's
-  decision B1): 228, 151 and 77 years (`ERA_PACE` in `src/game/score.ts`). The modern era's score is unchanged.
+  decision B1): 228, 151 and 77 years (`ERA_PACE` in `src/game/score.ts`). The modern era's score is unchanged: its
+  pace is a fixed 40 years (`MODERN_PACE`), not half its width, so a modern era from 1880 scores as the one from 1945
+  did (docs/1880-1944-plan.md, section 7). Stored results keep the score they were given.
 - **Daily.** Each era has a schedule of its own (`era_daily`, `ensureEraSchedule` in `src/server/schedule.ts`): every
   map of the era once a cycle, and two days running at least 5 maps apart in the era's list of spans in time order,
   across the joins of cycles too (decision C). Its days are numbered as the modern ones, from `DAILY_EPOCH`, and its

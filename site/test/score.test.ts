@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ERA_PACE, dayScore, distance, paceOf, score, squares } from "../src/game/score";
+import { ERA_PACE, MODERN_PACE, dayScore, distance, paceOf, score, squares } from "../src/game/score";
 
 // The three tests from the plan (Task 3), as written there.
 
@@ -7,12 +7,10 @@ test("distance is years outside the span", () => {
   const s = { startYear: 1949, endYear: 1953 };
   expect([1949, 1951, 1953, 1948, 1960].map(g => distance(g, s))).toEqual([0, 0, 0, 1, 7]);
 });
-test("score falls gently from 100, at a pace set by the era's range", () => {
+test("score falls gently from 100, at the modern era's pace of 40 years", () => {
   const modern = { min: 1945, max: 2025 };
   expect([0, 1, 3, 5, 10, 21, 40, 80].map(d => score(d, modern))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
-  const ancient = { min: -3000, max: 500 };
-  expect([100, 500, 1000].map(d => score(d, ancient))).toEqual([94, 75, 56]);
-  expect(() => score(1, { min: 2000, max: 2000 })).toThrow();   // a range with no width cannot set a pace
+  expect(() => score(1, { min: 2000, max: 2000 })).toThrow();   // a range with no width is refused
 });
 test("squares", () => { expect([100, 66, 4, 0].map(squares)).toEqual([10, 7, 0, 0]); });
 
@@ -77,10 +75,25 @@ test("the older eras score at their own pace: 228, 151 and 77 years", () => {
   expect(score(0, early, "early-modern")).toBe(100);
 });
 
-test("the modern era keeps its pace of half its width, whether it is named or not", () => {
+test("the modern era keeps its pace of 40 years, whether it is named or not", () => {
   expect([0, 1, 3, 5, 10, 21, 40, 80].map((d) => score(d, modern, "modern"))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
-  expect(paceOf("modern", modern)).toBe(40);
-  expect(paceOf("medieval", modern)).toBe(151);
+  expect(MODERN_PACE).toBe(40);
+  expect(paceOf("modern")).toBe(40);
+  expect(paceOf("medieval")).toBe(151);
+});
+
+// The modern era from 1880 (docs/1880-1944-plan.md, section 7, Peter's decision B1): the pace stays 40 years, not half
+// the wider era's width (72.5 years for 1880 to 2025), so a guess scores as it did when the era began in 1945.
+
+test("a modern era from 1880 scores as the one from 1945: the pace is 40 years, not a share of the width", () => {
+  const from1880 = { min: 1880, max: 2025 };
+  const off = [0, 1, 3, 5, 10, 21, 40, 80];
+  expect(off.map((d) => score(d, from1880))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
+  expect(off.map((d) => score(d, from1880, "modern"))).toEqual(off.map((d) => score(d, modern)));
+  // a guess from the far end of the era: 1880 for a map of 2020
+  expect(score(140, from1880)).toBe(3);
+  // and a narrow range (the test fixture's 1945 to 1960) does not speed it up
+  expect(off.map((d) => score(d, { min: 1945, max: 1960 }))).toEqual([100, 98, 93, 88, 78, 59, 37, 14]);
 });
 
 test("a day's score is the mean of its rounds' scores, rounded; a one-map day's is its one score", () => {
