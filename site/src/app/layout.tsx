@@ -2,14 +2,18 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { SITE_NAME, SITE_ORIGIN, pageMetadata } from "@/lib/page-metadata";
 import { privacyPublished } from "@/server/privacy";
 import { SESSION_COOKIE } from "@/server/session";
 import { signInOn } from "@/server/signin-flag";
 import "./globals.css";
 
+// The site's title, description and preview card (src/lib/page-metadata.ts), which a page without its own keeps, with
+// no og:url: each playable page names its own. metadataBase makes every address in the tags absolute on the live
+// site, whatever host a request came in on.
 export const metadata: Metadata = {
-  title: "Globeyear",
-  description: "Guess the year of a world map.",
+  metadataBase: new URL(SITE_ORIGIN),
+  ...pageMetadata({ title: SITE_NAME }),
 };
 
 // The page runs edge to edge on a phone (viewport-fit=cover), with its controls kept clear of the iPhone's home bar by

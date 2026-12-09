@@ -2,10 +2,9 @@
 // Like the home page, the HTML holds no puzzle: the round posts for a new one from the browser.
 import type { Metadata } from "next";
 import { Round } from "@/components/Round";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Globeyear, random year",
-};
+export const metadata: Metadata = pageMetadata({ title: "Globeyear, random year", path: "/random" });
 
 export default function RandomYear() {
   return <Round kind="random" />;
