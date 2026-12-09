@@ -292,10 +292,23 @@ export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<R
     const keyOf = me.isNew ? null : (subject: string) => spreadKey(subject, address, deps.secret ?? playerSecret());
     const play = (d: ApiDeps) => guess(me.id, input.puzzleId, input.year, input.tookMs, input.localDate, d, keyOf);
     // A signed-in guess is stored while its session still holds (docs/sign-in-design.md, section 7): a sign-out that
-    // came first refuses it, and one that comes while it is stored waits for it.
+    // came first refuses it, and one that comes while it is stored waits for it. An API error the guess answers with
+    // (the next map retired, after the guess is stored) commits what was stored and is answered after, so a signed-in
+    // guess is kept exactly as an anonymous one is; any other error rolls it back.
     if (me.sessionToken === null) return json(await play(deps));
+    let answered: ApiError | null = null;
     try {
-      return json(await whileSignedIn(me.sessionToken, deps, (tx) => play({ ...deps, db: tx })));
+      const stored = await whileSignedIn(me.sessionToken, deps, async (tx) => {
+        try {
+          return await play({ ...deps, db: tx });
+        } catch (e) {
+          if (!(e instanceof ApiError)) throw e;
+          answered = e;
+          return null;
+        }
+      });
+      if (answered !== null) throw answered;
+      return json(stored);
     } catch (e) {
       throw e instanceof SignedOutError ? new ApiError("signed_out") : e;
     }

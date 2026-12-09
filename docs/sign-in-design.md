@@ -412,6 +412,42 @@ request, so codes and counters go on time on a quiet day or with sign-in off, an
 code request (CodeRabbit on PR 58). Addresses that reach one mailbox (`a+1@`, dotted
 Gmail) are counted apart; the per-network and site caps bound them.
 
+**As built, step 5b (deleting an account; no migration).** `POST /api/auth/delete-code` emails a deletion code to the
+signed-in account's own address (taken from the session, never the request); `POST /api/auth/delete` takes
+`{ code, confirm: "DELETE" }` and deletes (`site/src/server/delete-account.ts`). A code's purpose is in its HMAC
+(`codeHash` in `site/src/server/login-code.ts`), so a sign-in code cannot delete and a deletion code cannot sign in;
+the sign-in label is unchanged, so codes already stored still check. Deletion codes are counted under the account
+(3 per 15 minutes, 10 a day), not the address, so nobody can block a deletion by asking for sign-in codes to the
+address; the client and site caps count them as well. Past a limit the answer is `too_many`, since the person is
+signed in and knows the address.
+One transaction locks the account row, then deletes its sessions, any code for its address, its address's limit
+counters, the account and its player (results and random sets go by cascade; random puzzles stay with no owner). Then
+the browser's session cookie is expired and the last email confirms it; a failed email is logged without the address
+and the account stays deleted. Google and Apple were not chosen, so there is no revoke step.
+
+**As built, step 6 (the privacy page).** `site/src/app/privacy/page.tsx`, from section 10's checklist and the vendors'
+own pages read 5 December 2026 (listed at the top of the file). It names Peter as running Globeyear (his name, given
+5 December 2026) and `privacy@globeyear.com` as the contact. It answers 404, and the footer does not link to it, until
+`PRIVACY_EFFECTIVE` in `site/src/server/privacy.ts` holds the date; the PR that switches sign-in on sets it.
+
+**As built, step 7 (the sign-in screen and the account menu; no migration).** One page, `/account`
+(`site/src/app/account/page.tsx` and `site/src/components/Account.tsx`), stands for both the sign-in screen and the
+"Settings" this design names: signed out, it asks for an address and then the code; signed in, it shows the address,
+Sign out, Sign out everywhere, and Delete account (a fresh code and DELETE typed). It asks `GET /api/auth/me` who is
+signed in, so the page stays static. Before a code is checked it says both cases of section 6.3 (the server never says
+which applies); the sign-out text says the browser starts afresh (section 7). "Added N games from this browser to your
+new account" shows on this page right after sign-up, not on the stats sheet. While sign-in is dark the proxy answers
+404 for `/account` (read per request, `site/src/server/signin-flag.ts`), and the footer's "Sign in" link, rendered per
+request, is not there. After the feature's security review, a session also signs nobody in while sign-in is off (`requestPlayer` in
+`site/src/server/identity.ts`), so `SIGN_IN=off` turns sign-in off for those already signed in too, rather than
+leaving them signed in with sign-out and deletion answering 404; their cookies stay, and switching back on signs them
+in again. Writes other than guesses (a new random puzzle or set) still use the session read at the request's start,
+as section 7 asks only of guesses; a request in flight during sign-out can add at most an unplayed puzzle. A browser
+that plays while sign-in is off gets an anonymous player of its own; when sign-in is back on, its session wins again,
+and the games played meanwhile stay with that anonymous player on that browser, not in the account. A sign-in takes
+the account's row `FOR SHARE` until its session is made, so a deletion of that account and a sign-in to it take turns
+(a review of PRs 59 and 64).
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.

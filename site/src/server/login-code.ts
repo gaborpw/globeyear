@@ -58,6 +58,15 @@ export const SIGN_IN_LIMITS = {
 
 export type SignInLimits = typeof SIGN_IN_LIMITS;
 
+/** The limit kinds a sign-in code is counted under, short and day, by its address. */
+export const SIGN_IN_COUNTED = ["address-short", "address-day"] as const;
+
+/**
+ * The limit kinds a deletion code is counted under, short and day, by the account's id, not its address: so nobody can
+ * block a deletion by asking for sign-in codes to the account's address (the feature's security review).
+ */
+export const DELETE_COUNTED = ["delete-short", "delete-day"] as const;
+
 /** What the codes and limits work with; each defaults to the real one. */
 export type CodeDeps = { db?: Db; secret?: string; now?: () => Date };
 

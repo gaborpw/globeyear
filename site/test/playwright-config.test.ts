@@ -2,6 +2,7 @@
 // start applies the migrations to DATABASE_URL and the tests write players, puzzles and results there, so a production
 // address left in the shell must stop the run before anything is started.
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { DEV_OUTBOX_KEY } from "../src/server/devflag";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -9,14 +10,17 @@ afterEach(() => {
 });
 
 /**
- * playwright.config.ts loaded afresh with DATABASE_URL (and CI, FIVE_MAP_FROM) as given; the empty string stands for
+ * playwright.config.ts loaded afresh with DATABASE_URL (and CI, FIVE_MAP_FROM, SIGN_IN, RESEND_API_KEY) as given; the empty string stands for
  * unset. E2E_FIVE_PORT is always unset, so the five-map server is on its default port, one above the first.
  */
-async function loadConfig(env: { DATABASE_URL: string; CI?: string; FIVE_MAP_FROM?: string }) {
+async function loadConfig(env: { DATABASE_URL: string; CI?: string; FIVE_MAP_FROM?: string; SIGN_IN?: string; RESEND_API_KEY?: string }) {
   vi.stubEnv("DATABASE_URL", env.DATABASE_URL);
   vi.stubEnv("CI", env.CI ?? "");
   vi.stubEnv("FIVE_MAP_FROM", env.FIVE_MAP_FROM ?? "");
   vi.stubEnv("E2E_FIVE_PORT", "");
+  vi.stubEnv("E2E_SIGN_IN_PORT", "");
+  vi.stubEnv("SIGN_IN", env.SIGN_IN ?? "");
+  vi.stubEnv("RESEND_API_KEY", env.RESEND_API_KEY ?? "");
   vi.resetModules();
   return (await import("../playwright.config")).default;
 }
@@ -53,7 +57,7 @@ describe("playwright.config.ts and DATABASE_URL", () => {
     for (const CI of ["", "true"]) {
       const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear", CI });
       const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer];
-      expect(servers).toHaveLength(2);
+      expect(servers).toHaveLength(3);
       for (const server of servers) expect(server?.reuseExistingServer, `CI=${CI}`).toBe(false);
     }
   });
@@ -74,7 +78,22 @@ describe("playwright.config.ts and DATABASE_URL", () => {
     expect(new URL(five.url!).port).toBe(String(Number(new URL(plain.url!).port) + 1));
     const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, p]));
     expect(projects["five-map"].use?.baseURL).toBe(five.url);
-    expect(projects["five-map"].testMatch).toEqual(projects.chromium.testIgnore);
+    expect(projects.chromium.testIgnore).toEqual([projects["five-map"].testMatch, projects["sign-in"].testMatch]);
+  });
+
+  test("the sign-in server is the same server two ports up, with sign-in on and the development mailbox's key", async () => {
+    const config = await loadConfig({ DATABASE_URL: "postgres://globeyear:globeyear@127.0.0.1:5432/globeyear", SIGN_IN: "on", RESEND_API_KEY: "re_SomeoneElsesKey_0123456789" });
+    const [plain, five, signIn] = Array.isArray(config.webServer) ? config.webServer : [];
+    expect(signIn.env?.SIGN_IN).toBe("on");
+    expect(signIn.env?.RESEND_API_KEY).toBe(DEV_OUTBOX_KEY);
+    expect(signIn.env?.GLOBEYEAR_DEV_PAGES).toBe("1");
+    const without = (env: Record<string, string> | undefined, keys: string[]) => Object.fromEntries(Object.entries(env ?? {}).filter(([k]) => !keys.includes(k)));
+    expect(without(signIn.env, ["SIGN_IN", "RESEND_API_KEY"])).toEqual(without(plain.env, ["SIGN_IN"]));
+    // the other two servers keep sign-in dark, whatever the tests' own environment says
+    for (const server of [plain, five]) expect(server.env?.SIGN_IN).toBe("");
+    expect(new URL(signIn.url!).port).toBe(String(Number(new URL(plain.url!).port) + 2));
+    const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, p]));
+    expect(projects["sign-in"].use?.baseURL).toBe(signIn.url);
   });
 
   test("hands the server a local DATABASE_URL as it is, and the local database from docker-compose.yml when unset", async () => {

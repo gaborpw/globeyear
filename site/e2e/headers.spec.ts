@@ -266,7 +266,9 @@ test.describe("the fixed pages", () => {
   test("the foot line and its Credits link are in every page's HTML, the round's pages included", async ({ request }) => {
     for (const pagePath of ["/", "/random", "/credits", "/no-such-page"]) {
       const html = await (await request.get(pagePath)).text();
-      expect(html, pagePath).toMatch(new RegExp(`<footer class="foot">${FOOT} · <a href="/credits">Credits</a></footer>`));
+      // The account link is rendered per request (src/app/layout.tsx, AccountLink), so its Suspense placeholder may
+      // follow; with sign-in dark it fills in nothing.
+      expect(html, pagePath).toMatch(new RegExp(`<footer class="foot">${FOOT} · <a href="/credits">Credits</a>(<!--\\$\\?--><template id="B:\\d+"></template><!--/\\$-->)?</footer>`));
     }
   });
 });

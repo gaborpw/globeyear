@@ -15,6 +15,7 @@
 // an email once however many times the same request is retried, for 24 hours.
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { keepInDevOutbox, usesDevOutbox } from "./dev-outbox";
 import { resendApiKey } from "./env";
 
 /** Resend's endpoint that sends one email. */
@@ -96,6 +97,8 @@ export async function sendMail(mail: Mail, deps: MailDeps = {}): Promise<void> {
   }
   if (apiKey === null) throw new MailError("not_configured");
   if (!isPlainAddress(mail.to)) throw new MailError("bad_address");
+  // The browser tests' mailbox: only with its own key and the development pages on, never on a deployed site.
+  if (usesDevOutbox(apiKey)) return keepInDevOutbox(mail);
   const fetch = deps.fetch ?? globalThis.fetch;
 
   let answer: Response;
