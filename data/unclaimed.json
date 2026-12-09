@@ -99,6 +99,204 @@
       "why": "The coast south of the Wad Draa, the southern limit of Morocco (Foreign Office, Peace Handbook No. 122, Spanish Morocco, 1920, p. 1, https://archive.org/details/peace-handb-v20-spanish-italian/page/n16), was South Tekna nomad country with no recorded state until the Franco-Spanish treaty of 27 November 1912 extended Spain's protectorate to the Draa (Peace Handbook No. 124, Spanish Sahara, p. 14, https://archive.org/details/peace-handb-v20-spanish-italian/page/n117); the trading post at Cape Juby, from 1878, was a private company's, not a state's (same page)."
     },
     {
+      "atoms": ["A0:TCD"],
+      "start": "1880-01-01",
+      "end": "1909-06-01",
+      "why": "No single state held most of Chad: Wadai, Bagirmi and Rabih's state each held a part, and the Saharan north, Borku, Ennedi and Tibesti, about half the atom, had no recorded state; the French defeated Rabih at Kousseri in 1900 (Library of Congress, Chad: A Country Study, 1990, p. 11, https://archive.org/details/DTIC_ADA226715/page/n31) but held most of the atom only once Wadai was taken in June 1909 (Encyclopaedia Britannica, 11th ed., vol. 28, Wadai, p. 226, https://archive.org/details/encyclopaediabri28chisrich/page/n248). Peter's rule of 9 December 2026: the holder of most of the atom on 31 December."
+    },
+    {
+      "atoms": ["A1:CMR:CM-AD", "A1:CMR:CM-CE", "A1:CMR:CM-EN", "A1:CMR:CM-ES", "A1:CMR:CM-LT", "A1:CMR:CM-NO", "A1:CMR:CM-NW", "A1:CMR:CM-OU", "A1:CMR:CM-SU", "A1:CMR:CM-SW"],
+      "start": "1880-01-01",
+      "end": "1884-07-11",
+      "why": "No state held most of Cameroon before the German protectorate was declared by Nachtigal on 12 July 1884 (Foreign Office, Peace Handbook No. 111, Cameroon, 1920, p. 13, https://archive.org/details/peace-handb-v18-german-african-poss/page/n93); the Fulani emirate of Adamawa in the north and the coastal chiefs held smaller parts."
+    },
+    {
+      "atoms": ["A0:CAF"],
+      "start": "1880-01-01",
+      "end": "1894-12-31",
+      "why": "No state held most of the land that became Ubangi-Shari before France took possession of the upper Ubangi from 1895 to 1897 (Encyclopaedia Britannica, 11th ed., vol. 11, French Congo, p. 101, https://archive.org/details/encyclopaediabrit11chisrich/page/n121); Dar al-Kuti and the Zande sultanates held smaller parts."
+    },
+    {
+      "atoms": ["A0:GNQ"],
+      "start": "1880-01-01",
+      "end": "1900-06-26",
+      "why": "The mainland, Rio Muni, the larger part of this atom, was claimed by both France and Spain and held by neither until the Convention of Paris of 27 June 1900 fixed the limits of Spanish Guinea on the mainland (Foreign Office, Peace Handbook No. 125, Spanish Guinea, 1920, p. 9, https://archive.org/details/peace-handb-v20-spanish-italian/page/n152; Peace Handbook No. 108, p. 23, https://archive.org/details/peace-handb-v17-french-african-poss/page/n501); Spain held Fernando Po, the smaller part, from 1778."
+    },
+    {
+      "atoms": ["A0:COD"],
+      "start": "1880-01-01",
+      "end": "1884-12-31",
+      "why": "No state held most of the Congo basin before Leopold II assumed sovereignty over the Congo Free State in 1885 (Foreign Office, Peace Handbook No. 99, Belgian Congo, 1920, p. 21, https://archive.org/details/peace-handbooks-v16-brit-poss2/page/n377); the International Association's posts and the Arab traders' stations held small parts."
+    },
+    {
+      "atoms": ["A0:KEN"],
+      "start": "1880-01-01",
+      "end": "1895-06-30",
+      "why": "No state held most of Kenya before the East Africa Protectorate was established on 1 July 1895 (Library of Congress, Kenya: A Country Study, 1984, pp. 13-14, https://archive.org/details/DTIC_ADA147503/page/n40); the Sultan of Zanzibar held the coastal strip and the Imperial British East Africa Company a few posts from 1888, both small parts."
+    },
+    {
+      "atoms": ["A0:UGA"],
+      "start": "1880-01-01",
+      "end": "1895-12-31",
+      "why": "No single state held most of Uganda: the kingdom of Buganda, under a British protectorate from 18 June 1894, held about a quarter of the atom, and Unyoro, Toro and Ankole the rest, until the Uganda Protectorate was extended over Unyoro in 1896 (Foreign Office, Peace Handbook No. 96, Kenya, Uganda and Zanzibar, 1920, p. 38, https://archive.org/details/peace-handbooks-v16-brit-poss2/page/n52)."
+    },
+    {
+      "atoms": ["A0:TZA"],
+      "start": "1880-01-01",
+      "end": "1884-12-31",
+      "why": "No state held most of mainland Tanzania before the German protectorate of 1885 (Library of Congress, Tanzania: A Country Study, 1978, p. 34, https://archive.org/details/DTIC_ADA064121/page/n53); the Sultan of Zanzibar held the islands and the coast, a small part of this atom."
+    },
+    {
+      "atoms": ["A0:ZMB"],
+      "start": "1880-01-01",
+      "end": "1891-06-10",
+      "why": "No single state held most of Zambia: the Lozi kingdom held the west, the smaller part, before the Anglo-Portuguese treaty of 11 June 1891 left the land north of the Zambezi to the British South Africa Company (Hertslet, The Map of Africa by Treaty, 3rd ed., vol. 3, pp. 1017-1018, https://archive.org/details/mapofafricabytre03hert/page/n225)."
+    },
+    {
+      "atoms": ["A0:MWI"],
+      "start": "1880-01-01",
+      "end": "1891-05-13",
+      "why": "No state held most of Malawi before the British Protectorate over Nyasaland was announced on 14 May 1891 (Hertslet, The Map of Africa by Treaty, 2nd ed., vol. 1, p. 186, https://archive.org/details/mapofafricabytre01hert/page/n237)."
+    },
+    {
+      "atoms": ["A0:BWA"],
+      "start": "1880-01-01",
+      "end": "1885-09-29",
+      "why": "No single state held most of Botswana: the Tswana chiefdoms each held a part, until the proclamation of 30 September 1885 established a British Protectorate over Bechuanaland and the Kalahari (Hertslet, The Map of Africa by Treaty, 2nd ed., vol. 1, p. 335, https://archive.org/details/mapofafricabytre01hert/page/n427)."
+    },
+    {
+      "atoms": ["A0:NAM"],
+      "start": "1880-01-01",
+      "end": "1884-08-15",
+      "why": "No state held most of Namibia before the German Protectorate over the coast of Namaqualand and Damaraland was proclaimed on 16 August 1884 (Hertslet, The Map of Africa by Treaty, 3rd ed., vol. 2, p. 691, https://archive.org/details/mapofafricabytre02hert/page/n339); the Herero and Nama chiefdoms each held a part, and the Cape held Walvis Bay, a small part."
+    },
+    {
+      "atoms": ["A0:COM"],
+      "start": "1880-01-01",
+      "end": "1886-06-25",
+      "why": "Grand Comoro, Anjouan and Moheli were held by their own sultans, none over 3,000 km2, until a French notification of 26 June 1886 placed them under French protection (Hertslet, The Map of Africa by Treaty, 3rd ed., vol. 2, pp. 646-647, https://archive.org/details/mapofafricabytre02hert/page/n283)."
+    },
+    {
+      "atoms": ["A0:ATF"],
+      "start": "1880-01-01",
+      "end": "1893-01-01",
+      "why": "No state held Kerguelen, the largest of these islands, until the French aviso Eure took formal possession of it in the name of France in 1893 (Terres australes et antarctiques francaises, https://taaf.fr/collectivites/presentation-des-territoires/les-iles-australes/); TAAF's own news dates the act to 2 January 1893."
+    },
+    {
+      "atoms": ["A0:DZA"],
+      "start": "1880-01-01",
+      "end": "1899-12-31",
+      "why": "French Algeria, the north of the atom, was its smaller part: about two thirds of the atom lies in the Sahara south of 30 N (measured on the atom), where no state was recorded until France occupied the Tuat, Gurara and Tidikelt oases from December 1899 to March 1901 (Encyclopaedia Britannica, 11th ed., vol. 27, Tuat, p. 353, https://archive.org/details/encyclopaediabri27chisrich/page/n376). Peter's rule of 9 December 2026: the holder of most of the atom on 31 December."
+    },
+    {
+      "atoms": ["A0:LBY"],
+      "start": "1915-07-15",
+      "end": "1930-12-31",
+      "why": "From the rising of 1914-15 Italy held only the coast towns (Foreign Office, Peace Handbook No. 127, Italian Libya, 1920, p. 26, https://archive.org/details/peace-handb-v20-spanish-italian/page/n270) and its forces were still confined to the coastal enclaves at the end of the First World War; no single holder had most of the atom: Britain and Italy recognised Idris as amir of interior Cyrenaica in 1917 and the 1920 accord his virtual independence in the interior, a republic was called into being at Misrata in 1919, and the Fezzan was pacified by Italy only gradually after 1923 (Library of Congress, Libya: A Country Study, 1989, pp. 25-28, https://archive.org/details/DTIC_ADA207424/page/n48). Approximate: Italy is drawn again from 1931, when Al Kufrah fell. Peter's rule of 9 December 2026: the holder of most of the atom on 31 December."
+    },
+    {
+      "atoms": ["A0:SGS"],
+      "start": "1880-01-01",
+      "end": "1907-12-31",
+      "why": "South Georgia had no inhabitants and no administration until the whaling station of the 1900s and the Falkland Islands Dependencies; the Statesman's Year-Book 1921 (p. 328) counts it among the Falklands' dependencies, with its whaling settlement (https://archive.org/details/statesmansyearbo1921londuoft/page/n379). approximate: the end is the year of the Letters Patent of 1908, not dated on a page opened."
+    },
+    {
+      "atoms": ["A0:ATC", "A0:CSI", "A0:HMD"],
+      "start": "1880-01-01",
+      "end": "1944-12-31",
+      "why": "Ashmore and Cartier, the Coral Sea islets and Heard and McDonald Islands had no settled people and no administration before 1945: Britain's claims (and Australia's from the 1930s) were on paper, and claims on paper do not count before 1945 (docs/conventions.md). approximate: no page was opened that dates a holding; Willis Island's weather station of the 1920s is far below the size drawn."
+    },
+    {
+      "atoms": ["A0:CLP"],
+      "start": "1880-01-01",
+      "end": "1944-12-31",
+      "why": "Clipperton, an uninhabited atoll claimed by France and Mexico and awarded to France by arbitration in 1931, had no administration France held before 1945. approximate: the Mexican post on the atoll from 1897 to 1917 is not drawn, as no page opened dates it."
+    },
+    {
+      "atoms": ["A0:PNG"],
+      "start": "1880-01-01",
+      "end": "1884-10-31",
+      "why": "South-eastern New Guinea had no recorded state until Commodore Erskine proclaimed a British protectorate in 1884, with its seat at Port Moresby (Encyclopaedia Britannica, 11th ed., vol. 19, New Guinea, p. 489, https://archive.org/details/encyclopaediabri19chisrich/page/n516); the Foreign Office's handbook gives November 1884."
+    },
+    {
+      "atoms": ["A0:PNG~german-new-guinea"],
+      "start": "1880-01-01",
+      "end": "1884-11-15",
+      "why": "North-eastern New Guinea and the Bismarck Archipelago had no recorded state until Germany annexed them, the flag being raised at Friedrich Wilhelmshafen on 16 November 1884 (Encyclopaedia Britannica, 11th ed., vol. 19, New Guinea, p. 489, https://archive.org/details/encyclopaediabri19chisrich/page/n516)."
+    },
+    {
+      "atoms": ["A0:SLB~northern-solomons"],
+      "start": "1880-01-01",
+      "end": "1885-09-30",
+      "why": "Choiseul, Santa Isabel, the Shortlands and Ontong Java had no recorded state until the German flag was raised at Choiseul in October 1885 (Foreign Office, Peace Handbook No. 146, Former German Possessions in Oceania, 1920, p. 19, https://archive.org/details/peace-handb-v22-pacific-islands/page/n432)."
+    },
+    {
+      "atoms": ["A0:SLB"],
+      "start": "1880-01-01",
+      "end": "1892-12-31",
+      "why": "Guadalcanal, Malaita, San Cristoval, New Georgia and the other southern Solomons had no recorded state before the British protectorate, which dates from 1893 (Foreign Office, Peace Handbook No. 144, British Possessions in Oceania, 1920, p. 30, https://archive.org/details/peace-handb-v22-pacific-islands/page/n233). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:VUT"],
+      "start": "1880-01-01",
+      "end": "1906-12-31",
+      "why": "The New Hebrides had no recorded state before the Anglo-French condominium of the convention of 20 October 1906, ratified in January 1907; the Joint Naval Commission of 1887 protected settlers only (Foreign Office, Peace Handbook No. 147, New Hebrides, 1920, p. 16, https://archive.org/details/peace-handb-v22-pacific-islands/page/n533)."
+    },
+    {
+      "atoms": ["A0:WLF"],
+      "start": "1880-01-01",
+      "end": "1886-12-31",
+      "why": "Wallis and Futuna had no recorded state, only their own chiefs, until Wallis was placed under a French protectorate in 1887 (Statesman's Year-Book 1921, p. 911, https://archive.org/details/statesmansyearbo1921londuoft/page/n962). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:COK"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "The Cook Islands were ruled by their own ariki, with no recorded state, until the British protectorate of 1888 (Statesman's Year-Book 1921, Cook Islands, p. 437, https://archive.org/details/statesmansyearbo1921londuoft/page/n488). inferred; approximate: the year only."
+    },
+    {
+      "atoms": ["A0:NIU"],
+      "start": "1880-01-01",
+      "end": "1899-12-31",
+      "why": "Niue was ruled by its own chiefs, with no recorded state, until the British protectorate of 1900 (Statesman's Year-Book 1921, Cook Islands, p. 437, https://archive.org/details/statesmansyearbo1921londuoft/page/n488). inferred; approximate: the year only."
+    },
+    {
+      "atoms": ["A0:KIR"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "The Gilbert, Phoenix and Line Islands had no recorded state until Britain annexed Christmas, Fanning and Washington Islands in 1888 (Statesman's Year-Book 1921, Other Islands, p. 444, https://archive.org/details/statesmansyearbo1921londuoft/page/n495). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:TUV"],
+      "start": "1880-01-01",
+      "end": "1891-12-31",
+      "why": "The Ellice Islands had no recorded state until the British protectorate of September 1892 (Foreign Office, Peace Handbook No. 144, British Possessions in Oceania, 1920, p. 29, https://archive.org/details/peace-handb-v22-pacific-islands/page/n232)."
+    },
+    {
+      "atoms": ["A0:NRU"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "Nauru had no recorded state before Germany took it into its Marshall Islands protectorate (Statesman's Year-Book 1919, German possessions in the Pacific, pp. 918-919, https://archive.org/details/statesmansyearbo1919londuoft/page/n973). inferred; approximate: dated 1888, not on a page opened."
+    },
+    {
+      "atoms": ["A0:IOA"],
+      "start": "1880-01-01",
+      "end": "1887-12-31",
+      "why": "Christmas Island in the Indian Ocean had no settled people and no administration until the United Kingdom annexed it and settlement began in 1888 (Australian Parliament, Indian Ocean Territories governance inquiry, chapter 2, https://www.aph.gov.au/Parliamentary_Business/Committees/Joint/Completed_Inquiries/ncet/iotgovernance/chapter2); it was placed under the Straits Settlements in 1889 (Statesman's Year-Book 1921, p. 164, https://archive.org/details/statesmansyearbo1921londuoft/page/n215). approximate: the year only."
+    },
+    {
+      "atoms": ["A0:FSM", "A0:PLW"],
+      "start": "1880-01-01",
+      "end": "1885-12-31",
+      "why": "The Caroline and Palau Islands had no recorded state, only their own chiefs, until papal arbitration confirmed Spanish sovereignty in 1885 and Spain set up its posts (Crowl, Campaign in the Marianas, CMH, p. 22, https://archive.org/details/CampaignInTheMarianas/page/n43). inferred; approximate: dated to the end of 1885, as the page gives no date."
+    },
+    {
+      "atoms": ["A0:MHL"],
+      "start": "1880-01-01",
+      "end": "1885-09-30",
+      "why": "The Marshall Islands had no recorded state, only their own chiefs, until Germany took possession in October 1885 (Foreign Office, Peace Handbook No. 146, Former German Possessions in Oceania, 1920, p. 19, https://archive.org/details/peace-handb-v22-pacific-islands/page/n432)."
+    },
+    {
       "atoms": ["A0:TGO"],
       "start": "1880-01-01",
       "end": "1884-07-04",

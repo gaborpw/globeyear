@@ -12,6 +12,8 @@ test("the build starts in 1880 now that every region reaches back to it (plan it
   expect(FIRST_YEAR).toBe(1880);
   expect(EARLIEST_YEAR).toBe(1880);
   expect(SEAM_YEAR).toBe(1945);
+  // All four regions are listed (PR 84), so the build and the whole-world gate start in 1880 (item 15).
+  expect(REGIONS_FROM_EARLIEST).toHaveLength(4);
   expect([...REGIONS_FROM_EARLIEST].sort()).toEqual([...REGIONS].sort());
   for (const region of REGIONS) expect(coverageFrom(region)).toBe(1880);
 });
