@@ -1,7 +1,7 @@
 // The settings the server reads from its environment, checked: PLAYER_COOKIE_SECRET, the secret that signs the
 // anonymous player cookie, DAILY_EPOCH, the date of daily puzzle number 1, and FIVE_MAP_FROM, the date the five-map
 // daily starts (optional: unset, every day from DAILY_EPOCH is five maps; `off`, every day is one map). Server only: the secret is the key to every player's cookie.
-// Sign-in (docs/sign-in-design.md) adds two: SIGN_IN, its switch (only `on` turns it on; unset, sign-in stays dark), and
+// Sign-in (docs/sign-in-design.md) adds two: SIGN_IN, its switch (on unless it is `off`), and
 // RESEND_API_KEY, the key the sign-in emails are sent with, another secret.
 //
 // All of them are checked when the server starts (src/instrumentation.ts), so a server without them fails at start-up, not
@@ -15,7 +15,7 @@
 import "server-only";
 import { dailyNumber, isLocalDate } from "../game/dates";
 import { DEV_OUTBOX_KEY } from "./devflag";
-import { SIGN_IN_ON, signInOn } from "./signin-flag";
+import { SIGN_IN_OFF, SIGN_IN_ON, signInOn } from "./signin-flag";
 
 /** The fewest characters the secret may have. */
 export const MIN_SECRET_LENGTH = 32;
@@ -81,7 +81,7 @@ export function fiveMapDay(env: Record<string, string | undefined> = process.env
 }
 
 // SIGN_IN_ON and signInOn live in src/server/signin-flag.ts, so the proxy can read the switch too.
-export { SIGN_IN_ON, signInOn };
+export { SIGN_IN_OFF, SIGN_IN_ON, signInOn };
 
 /** The fewest characters a Resend API key may have, its `re_` included; a real one is far longer. */
 const MIN_RESEND_KEY_LENGTH = 16;
@@ -101,16 +101,14 @@ export function resendApiKey(env: Record<string, string | undefined> = process.e
   return value;
 }
 
-/** The value of SIGN_IN that keeps sign-in dark, as leaving it unset does. */
-export const SIGN_IN_OFF = "off";
-
 /** Variables Railway sets on every deployment, any one of which says the server is a deployed site. */
 const DEPLOYED_MARKS = ["RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_PROJECT_ID", "RAILWAY_SERVICE_ID"];
 
 /**
  * The start-up check of sign-in's settings: SIGN_IN is unset, empty, `on` or `off`; a key, when set, is shaped like
- * one; and sign-in is on only with a key. Any other SIGN_IN (`ON`, `true`) stops the start, so a mistyped switch fails
- * the deploy, and the previous one keeps serving, rather than leaving sign-in dark while it looks on.
+ * one; and sign-in, on unless SIGN_IN is `off`, is on only with a key. Any other SIGN_IN (`ON`, `true`, `of`) stops the
+ * start, so a mistyped switch fails the deploy, and the previous one keeps serving, rather than leaving sign-in on
+ * while it looks off.
  */
 export function checkSignIn(env: Record<string, string | undefined> = process.env): void {
   const value = env.SIGN_IN;
@@ -125,6 +123,6 @@ export function checkSignIn(env: Record<string, string | undefined> = process.en
     throw new Error("RESEND_API_KEY is the browser tests' key, which a deployed site must never have");
   }
   if (signInOn(env) && key === null) {
-    throw new Error("SIGN_IN is on but RESEND_API_KEY is not set: sign-in cannot send its codes without it");
+    throw new Error("SIGN_IN is on but RESEND_API_KEY is not set: sign-in cannot send its codes without it (set SIGN_IN=off to run without sign-in)");
   }
 }

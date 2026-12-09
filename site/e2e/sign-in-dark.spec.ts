@@ -1,5 +1,5 @@
-// Sign-in while dark (docs/sign-in-design.md, section 12): the server Playwright starts has SIGN_IN unset
-// (playwright.config.ts), as the deployed site has until sign-in is switched on. Nothing of sign-in shows: the account
+// Sign-in switched off (docs/sign-in-design.md, section 12): the server Playwright starts has SIGN_IN=off
+// (playwright.config.ts), as a deployed site can be set to turn sign-in off. Nothing of sign-in shows: the account
 // page and every sign-in route answer 404, and no page links to them.
 import { expect, test } from "./fixtures";
 

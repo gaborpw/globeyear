@@ -90,7 +90,7 @@ describe("playwright.config.ts and DATABASE_URL", () => {
     const without = (env: Record<string, string> | undefined, keys: string[]) => Object.fromEntries(Object.entries(env ?? {}).filter(([k]) => !keys.includes(k)));
     expect(without(signIn.env, ["SIGN_IN", "RESEND_API_KEY"])).toEqual(without(plain.env, ["SIGN_IN"]));
     // the other two servers keep sign-in dark, whatever the tests' own environment says
-    for (const server of [plain, five]) expect(server.env?.SIGN_IN).toBe("");
+    for (const server of [plain, five]) expect(server.env?.SIGN_IN).toBe("off");
     expect(new URL(signIn.url!).port).toBe(String(Number(new URL(plain.url!).port) + 2));
     const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, p]));
     expect(projects["sign-in"].use?.baseURL).toBe(signIn.url);

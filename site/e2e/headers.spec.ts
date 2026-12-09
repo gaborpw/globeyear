@@ -266,9 +266,12 @@ test.describe("the fixed pages", () => {
   test("the foot line and its Credits link are in every page's HTML, the round's pages included", async ({ request }) => {
     for (const pagePath of ["/", "/random", "/credits", "/no-such-page"]) {
       const html = await (await request.get(pagePath)).text();
-      // The account link is rendered per request (src/app/layout.tsx, AccountLink), so its Suspense placeholder may
-      // follow; with sign-in dark it fills in nothing.
-      expect(html, pagePath).toMatch(new RegExp(`<footer class="foot">${FOOT} · <a href="/credits">Credits</a>(<!--\\$\\?--><template id="B:\\d+"></template><!--/\\$-->)?</footer>`));
+      // Then the Privacy link (React may mark the text join with an empty comment), and the account link, rendered per
+      // request (src/app/layout.tsx, AccountLink), so its Suspense placeholder may follow; with sign-in off, as on this
+      // server, it fills in nothing.
+      expect(html, pagePath).toMatch(
+        new RegExp(`<footer class="foot">${FOOT} · <a href="/credits">Credits</a> (<!-- -->)?· <a href="/privacy">Privacy</a>(<!--\\$\\?--><template id="B:\\d+"></template><!--/\\$-->)?</footer>`),
+      );
     }
   });
 });
@@ -314,6 +317,8 @@ test.describe("the development page in production", () => {
       NODE_ENV: "production",
       PLAYER_COOKIE_SECRET: randomBytes(32).toString("base64url"),
       DAILY_EPOCH: process.env.DAILY_EPOCH || new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10),
+      // sign-in is on by default and would need a Resend key to start; this server checks the development pages only
+      SIGN_IN: "off",
     };
     delete env.GLOBEYEAR_DEV_PAGES;
     const next = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
