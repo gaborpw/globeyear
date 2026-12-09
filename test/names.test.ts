@@ -187,9 +187,9 @@ describe.skipIf(!hasSources())("the real names", () => {
     expect(principal.get("netherlands")).toBe("A0:NLD");
     expect(principal.get("france")).toBe("A1:FRA:FR-33");
     expect(principalAtoms(periods, atoms, 1945).get("france")).toBe("A1:FRA:FR-GF");
-    // China's earliest row is now Tuva's 1880 floor (work item 9d-3b), until item 11 writes China's own 1880 rows; the 1945 maps read their
-    // names from 1945 on, where Xinjiang still stands for it.
-    expect(principal.get("china")).toBe("A1:RUS:RU-TY");
+    // China's earliest rows are now its own 1880 floor (work item 11), whose largest atom, Xinjiang, stands for it, as on the 1945 maps,
+    // which read their names from 1945 on.
+    expect(principal.get("china")).toBe("A1:CHN:CN-XJ");
     expect(principalAtoms(periods, atoms, 1945).get("china")).toBe("A1:CHN:CN-XJ");
     // The Soviet Union's earliest rows are those of its founding on 30 December 1922, whose largest atom is now Sakha (work item 9d-3b), as on
     // the 1945 maps, which read their names from 1945 on (compile.ts and clues.ts pass their first year).
