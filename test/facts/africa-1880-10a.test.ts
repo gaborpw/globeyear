@@ -98,24 +98,30 @@ describe.skipIf(!hasSources())("africa 1880 to 1944, slice 10a", () => {
     expect(of(1898, JUBA)).toEqual(under("sudan", "united-kingdom"));
   });
 
-  test("Libya: the Ottoman vilayet of Tripoli to the peace of October 1912, Italian, then British-occupied", () => {
+  test("Libya: the Ottoman vilayet of Tripoli to 1912, Italian to the rising of 1915, no single holder to 1930, Italian, then British-occupied", () => {
     expect(of(1880, TRIPOLI)).toEqual(own("ottoman-empire"));
     expect(holder(1880, TRIPOLI)?.name).toBe("Ottoman Empire");
     expect(of(1911, TRIPOLI)).toEqual(own("ottoman-empire"));
     expect(of(1912, TRIPOLI)).toEqual(under("libya", "italy"));
     expect(of(1913, TRIPOLI)).toEqual(under("libya", "italy"));
+    expect(of(1914, TRIPOLI)).toEqual(under("libya", "italy"));
+    // Peter's rule of 9 December 2026: from the rising of 1915 Italy held only the coast towns, and no single holder had most of the atom.
+    for (const year of [1915, 1920, 1930]) expect(of(year, TRIPOLI), String(year)).toBeUndefined();
+    expect(of(1931, TRIPOLI)).toEqual(under("libya", "italy"));
     expect(of(1942, TRIPOLI)).toEqual(under("libya", "italy"));
     expect(of(1943, TRIPOLI)).toEqual(occ("libya", "united-kingdom"));
     expect(of(1944, TRIPOLI)).toEqual(occ("libya", "united-kingdom"));
   });
 
-  test("Tunisia and Algeria: the Bey to 1881, then France; Tunisia under the Axis on 31 December 1942", () => {
+  test("Tunisia and Algeria: the Bey to 1881, then France; Tunisia under the Axis on 31 December 1942; Algeria French from about 1900", () => {
     expect(of(1880, TUNIS)).toEqual(own("tunisia"));
     expect(of(1881, TUNIS)).toEqual(under("tunisia", "france"));
     expect(of(1941, TUNIS)).toEqual(under("tunisia", "france"));
     expect(of(1942, TUNIS)).toEqual(occ("tunisia", "germany"));
     expect(of(1943, TUNIS)).toEqual(under("tunisia", "france"));
-    for (const year of [1880, 1900, 1942, 1944]) expect(of(year, ALGIERS), String(year)).toEqual(under("algeria", "france"));
+    // Peter's rule of 9 December 2026: France held most of Algeria's area only once it took the Saharan oases, about 1900.
+    for (const year of [1880, 1899]) expect(of(year, ALGIERS), String(year)).toBeUndefined();
+    for (const year of [1900, 1942, 1944]) expect(of(year, ALGIERS), String(year)).toEqual(under("algeria", "france"));
   });
 
   test("Morocco: the Sultanate to 1912, then the French and Spanish protectorates", () => {

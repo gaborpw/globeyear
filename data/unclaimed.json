@@ -97,6 +97,102 @@
       "start": "1880-01-01",
       "end": "1912-11-26",
       "why": "The coast south of the Wad Draa, the southern limit of Morocco (Foreign Office, Peace Handbook No. 122, Spanish Morocco, 1920, p. 1, https://archive.org/details/peace-handb-v20-spanish-italian/page/n16), was South Tekna nomad country with no recorded state until the Franco-Spanish treaty of 27 November 1912 extended Spain's protectorate to the Draa (Peace Handbook No. 124, Spanish Sahara, p. 14, https://archive.org/details/peace-handb-v20-spanish-italian/page/n117); the trading post at Cape Juby, from 1878, was a private company's, not a state's (same page)."
+    },
+    {
+      "atoms": ["A0:TCD"],
+      "start": "1880-01-01",
+      "end": "1909-06-01",
+      "why": "No single state held most of Chad: Wadai, Bagirmi and Rabih's state each held a part, and the Saharan north, Borku, Ennedi and Tibesti, about half the atom, had no recorded state; the French defeated Rabih at Kousseri in 1900 (Library of Congress, Chad: A Country Study, 1990, p. 11, https://archive.org/details/DTIC_ADA226715/page/n31) but held most of the atom only once Wadai was taken in June 1909 (Encyclopaedia Britannica, 11th ed., vol. 28, Wadai, p. 226, https://archive.org/details/encyclopaediabri28chisrich/page/n248). Peter's rule of 9 December 2026: the holder of most of the atom on 31 December."
+    },
+    {
+      "atoms": ["A1:CMR:CM-AD", "A1:CMR:CM-CE", "A1:CMR:CM-EN", "A1:CMR:CM-ES", "A1:CMR:CM-LT", "A1:CMR:CM-NO", "A1:CMR:CM-NW", "A1:CMR:CM-OU", "A1:CMR:CM-SU", "A1:CMR:CM-SW"],
+      "start": "1880-01-01",
+      "end": "1884-07-11",
+      "why": "No state held most of Cameroon before the German protectorate was declared by Nachtigal on 12 July 1884 (Foreign Office, Peace Handbook No. 111, Cameroon, 1920, p. 13, https://archive.org/details/peace-handb-v18-german-african-poss/page/n93); the Fulani emirate of Adamawa in the north and the coastal chiefs held smaller parts."
+    },
+    {
+      "atoms": ["A0:CAF"],
+      "start": "1880-01-01",
+      "end": "1894-12-31",
+      "why": "No state held most of the land that became Ubangi-Shari before France took possession of the upper Ubangi from 1895 to 1897 (Encyclopaedia Britannica, 11th ed., vol. 11, French Congo, p. 101, https://archive.org/details/encyclopaediabrit11chisrich/page/n121); Dar al-Kuti and the Zande sultanates held smaller parts."
+    },
+    {
+      "atoms": ["A0:GNQ"],
+      "start": "1880-01-01",
+      "end": "1900-06-26",
+      "why": "The mainland, Rio Muni, the larger part of this atom, was claimed by both France and Spain and held by neither until the Convention of Paris of 27 June 1900 fixed the limits of Spanish Guinea on the mainland (Foreign Office, Peace Handbook No. 125, Spanish Guinea, 1920, p. 9, https://archive.org/details/peace-handb-v20-spanish-italian/page/n152; Peace Handbook No. 108, p. 23, https://archive.org/details/peace-handb-v17-french-african-poss/page/n501); Spain held Fernando Po, the smaller part, from 1778."
+    },
+    {
+      "atoms": ["A0:COD"],
+      "start": "1880-01-01",
+      "end": "1884-12-31",
+      "why": "No state held most of the Congo basin before Leopold II assumed sovereignty over the Congo Free State in 1885 (Foreign Office, Peace Handbook No. 99, Belgian Congo, 1920, p. 21, https://archive.org/details/peace-handbooks-v16-brit-poss2/page/n377); the International Association's posts and the Arab traders' stations held small parts."
+    },
+    {
+      "atoms": ["A0:KEN"],
+      "start": "1880-01-01",
+      "end": "1895-06-30",
+      "why": "No state held most of Kenya before the East Africa Protectorate was established on 1 July 1895 (Library of Congress, Kenya: A Country Study, 1984, pp. 13-14, https://archive.org/details/DTIC_ADA147503/page/n40); the Sultan of Zanzibar held the coastal strip and the Imperial British East Africa Company a few posts from 1888, both small parts."
+    },
+    {
+      "atoms": ["A0:UGA"],
+      "start": "1880-01-01",
+      "end": "1895-12-31",
+      "why": "No single state held most of Uganda: the kingdom of Buganda, under a British protectorate from 18 June 1894, held about a quarter of the atom, and Unyoro, Toro and Ankole the rest, until the Uganda Protectorate was extended over Unyoro in 1896 (Foreign Office, Peace Handbook No. 96, Kenya, Uganda and Zanzibar, 1920, p. 38, https://archive.org/details/peace-handbooks-v16-brit-poss2/page/n52)."
+    },
+    {
+      "atoms": ["A0:TZA"],
+      "start": "1880-01-01",
+      "end": "1884-12-31",
+      "why": "No state held most of mainland Tanzania before the German protectorate of 1885 (Library of Congress, Tanzania: A Country Study, 1978, p. 34, https://archive.org/details/DTIC_ADA064121/page/n53); the Sultan of Zanzibar held the islands and the coast, a small part of this atom."
+    },
+    {
+      "atoms": ["A0:ZMB"],
+      "start": "1880-01-01",
+      "end": "1891-06-10",
+      "why": "No single state held most of Zambia: the Lozi kingdom held the west, the smaller part, before the Anglo-Portuguese treaty of 11 June 1891 left the land north of the Zambezi to the British South Africa Company (Hertslet, The Map of Africa by Treaty, 3rd ed., vol. 3, pp. 1017-1018, https://archive.org/details/mapofafricabytre03hert/page/n225)."
+    },
+    {
+      "atoms": ["A0:MWI"],
+      "start": "1880-01-01",
+      "end": "1891-05-13",
+      "why": "No state held most of Malawi before the British Protectorate over Nyasaland was announced on 14 May 1891 (Hertslet, The Map of Africa by Treaty, 2nd ed., vol. 1, p. 186, https://archive.org/details/mapofafricabytre01hert/page/n237)."
+    },
+    {
+      "atoms": ["A0:BWA"],
+      "start": "1880-01-01",
+      "end": "1885-09-29",
+      "why": "No single state held most of Botswana: the Tswana chiefdoms each held a part, until the proclamation of 30 September 1885 established a British Protectorate over Bechuanaland and the Kalahari (Hertslet, The Map of Africa by Treaty, 2nd ed., vol. 1, p. 335, https://archive.org/details/mapofafricabytre01hert/page/n427)."
+    },
+    {
+      "atoms": ["A0:NAM"],
+      "start": "1880-01-01",
+      "end": "1884-08-15",
+      "why": "No state held most of Namibia before the German Protectorate over the coast of Namaqualand and Damaraland was proclaimed on 16 August 1884 (Hertslet, The Map of Africa by Treaty, 3rd ed., vol. 2, p. 691, https://archive.org/details/mapofafricabytre02hert/page/n339); the Herero and Nama chiefdoms each held a part, and the Cape held Walvis Bay, a small part."
+    },
+    {
+      "atoms": ["A0:COM"],
+      "start": "1880-01-01",
+      "end": "1886-06-25",
+      "why": "Grand Comoro, Anjouan and Moheli were held by their own sultans, none over 3,000 km2, until a French notification of 26 June 1886 placed them under French protection (Hertslet, The Map of Africa by Treaty, 3rd ed., vol. 2, pp. 646-647, https://archive.org/details/mapofafricabytre02hert/page/n283)."
+    },
+    {
+      "atoms": ["A0:ATF"],
+      "start": "1880-01-01",
+      "end": "1893-01-01",
+      "why": "No state held Kerguelen, the largest of these islands, until the French aviso Eure took formal possession of it in the name of France in 1893 (Terres australes et antarctiques francaises, https://taaf.fr/collectivites/presentation-des-territoires/les-iles-australes/); TAAF's own news dates the act to 2 January 1893."
+    },
+    {
+      "atoms": ["A0:DZA"],
+      "start": "1880-01-01",
+      "end": "1899-12-31",
+      "why": "French Algeria, the north of the atom, was its smaller part: about two thirds of the atom lies in the Sahara south of 30 N (measured on the atom), where no state was recorded until France occupied the Tuat, Gurara and Tidikelt oases from December 1899 to March 1901 (Encyclopaedia Britannica, 11th ed., vol. 27, Tuat, p. 353, https://archive.org/details/encyclopaediabri27chisrich/page/n376). Peter's rule of 9 December 2026: the holder of most of the atom on 31 December."
+    },
+    {
+      "atoms": ["A0:LBY"],
+      "start": "1915-07-15",
+      "end": "1930-12-31",
+      "why": "From the rising of 1914-15 Italy held only the coast towns (Foreign Office, Peace Handbook No. 127, Italian Libya, 1920, p. 26, https://archive.org/details/peace-handb-v20-spanish-italian/page/n270) and its forces were still confined to the coastal enclaves at the end of the First World War; no single holder had most of the atom: Britain and Italy recognised Idris as amir of interior Cyrenaica in 1917 and the 1920 accord his virtual independence in the interior, a republic was called into being at Misrata in 1919, and the Fezzan was pacified by Italy only gradually after 1923 (Library of Congress, Libya: A Country Study, 1989, pp. 25-28, https://archive.org/details/DTIC_ADA207424/page/n48). Approximate: Italy is drawn again from 1931, when Al Kufrah fell. Peter's rule of 9 December 2026: the holder of most of the atom on 31 December."
     }
   ]
 }
