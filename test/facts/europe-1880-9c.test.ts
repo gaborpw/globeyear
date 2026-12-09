@@ -68,6 +68,8 @@ describe.skipIf(!hasSources())("europe-ussr 1880 to 1944, slice 9c", () => {
   test("1913: the Western European states and their dependencies", () => {
     expect(of(1913, PARIS)).toEqual(own("france"));
     expect(of(1913, "A1:FRA:FR-GF")).toEqual(ruled("french-guiana", "france"));
+    // a colony until the law of 19 March 1946 made it a department (Peter, 9 December 2026)
+    expect(of(1945, "A1:FRA:FR-GF")).toEqual(ruled("french-guiana", "france"));
     expect(of(1913, "A1:FRA:FR-RE")).toEqual(ruled("reunion", "france"));
     for (const atom of [BOLZANO, "A1:ITA:IT-TN", TRIESTE, GORIZIA]) expect(of(1913, atom), atom).toEqual(own("austria-hungary"));
     expect(of(1913, ROME)).toEqual(own("italy"));

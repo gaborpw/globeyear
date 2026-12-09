@@ -18,9 +18,10 @@ import { LAT_STEP, LON_STEP, repaired, simplified, simplifiedTo } from "../src/l
 import { SIMPLIFY_INTERVAL_M, buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
 import type { Compiled, Layer } from "../src/compile.ts";
 import type { Period } from "../src/periods.ts";
-import { asReleasedCodes, hasSources, realAtoms, realCollections, realGeo, realPeriods, realPins, unclaimedIds } from "../src/real.ts";
+import { asReleasedCodes, hasSources, noStateEntries, realAtoms, realCollections, realGeo, realPeriods, realPins, realReleased, unclaimedIds } from "../src/real.ts";
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
+import { noStateOn } from "../src/unclaimed.ts";
 import { worldAt } from "../src/world.ts";
 import { allParts, axisParts, checkPlay, flashesAtHorizon, suspectParts, wrongPainters } from "./horizon.ts";
 
@@ -120,6 +121,34 @@ describe("occupied land", () => {
   });
 });
 
+describe("a layer that reaches back past the seam", () => {
+  // An empire holds AAA and BBB to 1944; from 1945 Aland and Bland hold them, as in the 1945 table. Cland holds CCC throughout.
+  const periods = [
+    P("empire", "1940-01-01", "1944-12-31", ["A0:AAA", "A0:BBB"], null, "Empire"),
+    P("aland", "1945-01-01", null, ["A0:AAA"], null, "Aland"),
+    P("bland", "1945-01-01", null, ["A0:BBB"], "aland", "Bee Colony"),
+    P("cland", "1940-01-01", null, ["A0:CCC"], null, "Cland"),
+  ];
+
+  test("draws the maps from 1945 byte for byte as a layer that starts in 1945, and colours the earlier maps on their own", async () => {
+    const early = await prepare(smallGeo, smallAtoms, periods, ["A0:UUU"], 1940, 1950);
+    const modern = await prepare(smallGeo, smallAtoms, periods, ["A0:UUU"], 1945, 1950);
+    for (const year of [1945, 1950]) {
+      const a = compileMap("m0123456789ab", year, early);
+      const b = compileMap("m0123456789ab", year, modern);
+      expect(JSON.stringify(a.play)).toBe(JSON.stringify(b.play));
+      expect(JSON.stringify(a.reveal)).toBe(JSON.stringify(b.reveal));
+    }
+    expect(early.colours).toEqual(modern.colours);
+    expect(early.colours.has("empire")).toBe(false);
+    const before = compileMap("m0123456789ab", 1944, early);
+    const geometries = (before.play as Topology).objects.w.geometries!;
+    const at = (name: string) => before.reveal.names.findIndex(n => n.name === name);
+    expect(before.reveal.names[at("Empire")]).toEqual({ name: "Empire", ruler: null });
+    expect(geometries[at("Empire")].properties!.c).not.toBe(geometries[at("Cland")].properties!.c);
+  });
+});
+
 test("an atom with no holder that is not unclaimed is an error", async () => {
   // A0:UUU has no holder and is not listed as unclaimed, so no map can be drawn; the error names the atom and the year.
   const layer = await prepare(smallGeo, smallAtoms, smallPeriods, [], 1945, 1950);
@@ -214,8 +243,9 @@ describe.skipIf(!hasSources())("the real build", () => {
     const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: { modern: Span[] } };
     // The occupations got their occupier as ruler (PR 31, test/spans.test.ts): each year from 1945 to 1954 is still its own span, under a new id.
     const renamed: Record<string, string> = {
-      m215f3157fab6: "m9d794937eeec",
-      m6b014de973ac: "md29810af3d8a",
+      // 1945 and 1946 were renamed again by the seam fix (Peter, 9 December 2026); each old id goes straight to today's
+      m215f3157fab6: "m0c4b4ebb9fc9",
+      m6b014de973ac: "m4bdfe4625842",
       mf98b51964af7: "mddb0ff31f1d7",
       m271e424183b2: "mf44c115bf658",
       m8beb970758df: "m0b09736e01a6",
@@ -228,12 +258,47 @@ describe.skipIf(!hasSources())("the real build", () => {
     const old = v020.eras.modern;
     expect(old).toHaveLength(46);
     expect(index.aliases).toEqual(
-      old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+      expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
     );
-    expect(index.aliases).toHaveLength(10);
+    // those ten, and the two v0.3.0 ids of 1945 and 1946 that the seam fix renamed (the next test)
+    expect(index.aliases).toHaveLength(12);
     for (const s of old) {
       for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
     }
+  });
+
+  test("every day of data release v0.3.0 still finds its map: 1945 and 1946, renamed by the seam fix, through an alias, every other one as itself", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
+    const v030 = JSON.parse(readFileSync(new URL("./fixtures/v0.3.0-spans.json", import.meta.url), "utf8")) as { eras: { modern: Span[] } };
+    // Peter, 9 December 2026: Libya, Eritrea and Italian Somaliland stay British-occupied and the Marshall Islands United States-occupied
+    // until 1947, and the four old French colonies are colonies until 19 March 1946, so the maps of 1945 and 1946 changed holder.
+    const renamed: Record<string, string> = { m9d794937eeec: "m0c4b4ebb9fc9", md29810af3d8a: "m4bdfe4625842" };
+    const old = v030.eras.modern;
+    expect(old).toHaveLength(46);
+    expect(index.aliases).toEqual(
+      expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
+    );
+    for (const s of old) {
+      for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
+    }
+  });
+
+  test("every id of every recorded release (data/released-ids.json) still finds a map at each of its years, itself or through an alias", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
+    const released = realReleased();
+    expect(released.releases).toContain("v0.3.0");
+    const lost: string[] = [];
+    let checked = 0;
+    for (const [id, ranges] of Object.entries(released.eras.modern)) {
+      for (const [from, to] of ranges) {
+        for (let year = from; year <= Math.min(to, lastFullYear()); year++) {
+          checked++;
+          if (resolve(index.maps, index.aliases, id, year) === undefined) lost.push(`${id} ${year}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(lost).toEqual([]);
   });
 
   test("each distinct map has exactly a play and a reveal file, and nothing else is written", async () => {
@@ -384,7 +449,8 @@ describe.skipIf(!hasSources())("the real build", () => {
     let layer: Layer;
     const periods = () => realPeriods();
     beforeAll(async () => {
-      layer = await prepare(realGeo(), realAtoms(), periods(), unclaimedIds(), FIRST_YEAR, lastFullYear());
+      // The no-state entries too, as buildAll passes them: from 1880 some land (Kenya in 1880) had no recorded state.
+      layer = await prepare(realGeo(), realAtoms(), periods(), unclaimedIds(), FIRST_YEAR, lastFullYear(), undefined, noStateEntries());
     }, 180_000);
 
     test("neighbouring shapes share a colour only when they share an owner", () => {
@@ -431,7 +497,9 @@ describe.skipIf(!hasSources())("the real build", () => {
       for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
         const out = compileMap(id, years.get(id)!, layer);
         const world = worldAt(realPeriods(), `${years.get(id)!}-12-31`);
-        const expected = everyAtom.filter(a => world.has(a) || unclaimed.has(a)).sort();
+        // land with no recorded state that day (before 1945) is drawn too, as neutral land
+        const none = noStateOn(noStateEntries(), `${years.get(id)!}-12-31`);
+        const expected = everyAtom.filter(a => world.has(a) || unclaimed.has(a) || none.has(a)).sort();
         const accounted = [...out.groups.flatMap(g => g.atoms), ...out.leftOut.flatMap(l => l.atoms)].sort();
         expect(expected.length).toBeGreaterThan(0);
         expect(new Set(accounted).size, `an atom twice on ${id}`).toBe(accounted.length);

@@ -2,10 +2,11 @@
 import type { Region } from "./regions.ts";
 
 /**
- * The first year the build writes maps for. The table has been extended back to 1880 (docs/1880-1944-plan.md), region by region, and all
- * four regions are in REGIONS_FROM_EARLIEST; this stays 1945 until the release change (item 15) flips it, so the build output does not move.
+ * The first year the build writes maps for, and the first 31 December the whole-world coverage gate checks. The table reaches back to 1880 in
+ * all four regions (docs/1880-1944-plan.md, item 15), so the build draws 1880 to the last full year. The maps from SEAM_YEAR on are drawn as
+ * before the earlier years came in (src/compile.ts, prepare; src/clues.ts, clueEra).
  */
-export const FIRST_YEAR = 1945;
+export const FIRST_YEAR = 1880;
 
 /** The earliest year the table may reach: no row starts before 1 January of it. */
 export const EARLIEST_YEAR = 1880;

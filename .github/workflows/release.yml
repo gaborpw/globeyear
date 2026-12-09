@@ -96,6 +96,11 @@ jobs:
           {
             echo "Release $TAG"
             echo
+            # The release's own notes, when docs/releases/<tag>.md exists (the tag was checked above: vN.N.N only).
+            if [[ -f "docs/releases/$TAG.md" ]]; then
+              cat "docs/releases/$TAG.md"
+              echo
+            fi
             echo "Compiled map files for the Globeyear game: the modern maps (index.json, maps/), the three older eras (eras/), and the LICENSE."
             echo
             echo "The older eras are built from Cliopatria (CC BY 4.0; its licence is eras/LICENSE.md):"

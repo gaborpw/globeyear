@@ -108,6 +108,14 @@ describe.skipIf(!hasSources())("americas and oceania 1880 to 1944", () => {
     expect(of(1943, "A0:NRU")).toEqual(occ("nauru", "japan"));
     expect(of(1943, "A0:MHL")).toEqual(under("marshall-islands", "japan"));
     expect(of(1944, "A0:MHL")).toEqual(occ("marshall-islands", "united-states"));
+    // still United States-occupied, not Japan's again, until the trusteeship of 18 July 1947 (Peter, 9 December 2026)
+    expect(of(1945, "A0:MHL")).toEqual(occ("marshall-islands", "united-states"));
+    expect(of(1946, "A0:MHL")).toEqual(occ("marshall-islands", "united-states"));
+    // the rest of the South Seas Mandate too: Japan had ceased to exercise any authority there (the trusteeship agreement's preamble)
+    for (const [atom, polity] of [["A0:PLW", "palau"], ["A0:FSM", "micronesia"], ["A0:MNP", "northern-mariana-islands"]] as const) {
+      expect(of(1945, atom)).toEqual(occ(polity, "united-states"));
+      expect(of(1947, atom)).toEqual(under(polity, "united-states"));
+    }
     expect(of(1944, "A0:MNP")).toEqual(under("northern-mariana-islands", "japan"));
   });
 });

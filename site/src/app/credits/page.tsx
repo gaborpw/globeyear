@@ -44,6 +44,14 @@ export default function Credits() {
           is built by joining its countries and provinces
           {before ? ", cut along older borders where they do not follow them" : ""}.
         </li>
+        {before ? (
+          <li>
+            Some borders of {before.from} to {before.to} follow lines from{" "}
+            <a href="https://www.openhistoricalmap.org/">OpenHistoricalMap</a> contributors, dedicated to the public
+            domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>); the other lines are
+            traced from public-domain maps and treaty texts.
+          </li>
+        ) : null}
         <li>
           Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., &quot;Cliopatria - A
           geospatial database of world-wide political entities from 3400BCE to 2024CE&quot;, Scientific Data 12, 247,
@@ -72,7 +80,8 @@ export default function Credits() {
         <li>
           {before ? `From ${RECOGNISED_FROM}, wartime` : "Wartime"} occupations are not drawn: an occupied country is
           still shown as itself. The Allied occupations after
-          the Second World War are the exception. Germany to 1949, Austria to 1955 and Japan to 1952 are each one shape
+          the Second World War are the exception, and so are the wartime occupations that ran on past 1944: Libya,
+          Eritrea and Italian Somaliland stay British-occupied to 1947, and Japan&apos;s former Pacific mandate American-occupied to 1947. Germany to 1949, Austria to 1955 and Japan to 1952 are each one shape
           with its own name and the occupier in brackets, such as Germany (Allied occ.), drawn in a lighter tint of its
           own colour. Korea to 1948 is drawn in its two zones, Korea (U.S. occ.) and Korea (U.S.S.R. occ.), in a lighter
           tint of each occupier&apos;s colour. The zones of Germany and Austria are not drawn.

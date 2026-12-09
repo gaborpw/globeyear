@@ -50,8 +50,8 @@ describe.skipIf(!hasSources())("east and southeast asia facts", () => {
     expect(holder(1945, "A0:JPN")).toEqual({ polity: "japan", name: "Japan", ruler: "allies", occupied: true });
     expect(label(1951, "A0:JPN")).toEqual({ name: "Japan", ruler: "Allied Powers", occupied: true });
     expect(label(1952, "A0:JPN")).toEqual({ name: "Japan", ruler: null });
-    // Japan still rules the South Seas Mandate while it is occupied, and is named for it
-    expect(label(1946, "A0:PLW")).toEqual({ name: "South Seas Mandate", ruler: "Japan" });
+    // since the seam fix (Peter, 9 December 2026) the South Seas Mandate is United States-occupied from the surrender to the trusteeship, not Japan's
+    expect(label(1946, "A0:PLW")).toEqual({ name: "South Seas Mandate", ruler: "United States", occupied: true });
   });
 
   test("Korea: occupied in two zones, then two states", () => {

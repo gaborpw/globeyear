@@ -13,7 +13,7 @@ import type { Period } from "../src/periods.ts";
 import { compileMap, prepare } from "../src/compile.ts";
 import { hasSources, realAtoms, realCollections, realCuts, realGeo, realPeriods, splitCodes } from "../src/real.ts";
 import { checkCoverage, worldAt } from "../src/world.ts";
-import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
+import { SEAM_YEAR, lastFullYear } from "../src/years.ts";
 
 const square = (x0: number, y0: number, x1: number, y1: number): Geometry => ({ type: "Polygon", coordinates: [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]] });
 const atomFeature = (id: string, g: Geometry): Feature => ({ type: "Feature", properties: { id, name: id.slice(3), parent: id.slice(3, 6) }, geometry: g });
@@ -658,7 +658,7 @@ describe.skipIf(!hasSources())("the real cuts", () => {
     const cuts = realCuts();
     expect(cuts.length).toBeGreaterThan(0);
     const wrong: string[] = [];
-    for (let year = FIRST_YEAR; year <= lastFullYear(); year++) {
+    for (let year = SEAM_YEAR; year <= lastFullYear(); year++) {
       const world = worldAt(periods, `${year}-12-31`);
       for (const c of cuts) {
         const [piece, rest] = [world.get(c.id), world.get(c.atom)];

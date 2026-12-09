@@ -109,10 +109,30 @@ export function polityNameAt(polity: string, date: string, periods: Period[], pr
   return best ? best.name : null;
 }
 
-/** The reveal's entry for a holder on `date`: its name, its ruler's name (a ruler with no name then is a data error, never a blank), and the occupied mark. */
+/**
+ * The label of the largest atom a polity holds on `date` under any row, ruled or not, else null. For a ruler that is itself ruled then:
+ * before 1907 New Zealand was a British colony and already ruled Niue and the Cook Islands, so their reveal says "Niue (New Zealand)".
+ */
+export function heldNameAt(polity: string, date: string, periods: Period[], atoms: Atom[]): string | null {
+  const area = new Map(atoms.map(a => [a.id, a.areaKm2]));
+  let best: { km2: number; id: string; name: string } | undefined;
+  for (const p of periods) {
+    if (p.polity !== polity || !covers(p, date)) continue;
+    for (const id of p.atoms) {
+      const km2 = area.get(id) ?? 0;
+      if (!best || km2 > best.km2 || (km2 === best.km2 && id < best.id)) best = { km2, id, name: p.name };
+    }
+  }
+  return best ? best.name : null;
+}
+
+/**
+ * The reveal's entry for a holder on `date`: its name, its ruler's name (a ruler with no name then is a data error, never a blank), and the occupied mark.
+ * A ruler that is itself ruled on `date` (a colony ruling a colony) is named by the land it holds (heldNameAt).
+ */
 export function labelOf(holder: Holder, date: string, periods: Period[], principal: Map<string, string>, atoms: Atom[]): Label {
   if (holder.ruler === null) return { name: holder.name, ruler: null };
-  const ruler = polityNameAt(holder.ruler, date, periods, principal, atoms);
+  const ruler = polityNameAt(holder.ruler, date, periods, principal, atoms) ?? heldNameAt(holder.ruler, date, periods, atoms);
   if (ruler === null) throw new Error(`ruler ${holder.ruler} of ${holder.name} has no name on ${date}`);
   return holder.occupied ? { name: holder.name, ruler, occupied: true } : { name: holder.name, ruler };
 }
