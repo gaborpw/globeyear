@@ -14,6 +14,7 @@
 // The errors name the variable and the rule, never the value, and give no length beyond "under 32 characters".
 import "server-only";
 import { dailyNumber, isLocalDate } from "../game/dates";
+import { DEV_OUTBOX_KEY } from "./devflag";
 import { SIGN_IN_OFF, SIGN_IN_ON, signInOn } from "./signin-flag";
 
 /** The fewest characters the secret may have. */
@@ -100,6 +101,9 @@ export function resendApiKey(env: Record<string, string | undefined> = process.e
   return value;
 }
 
+/** Variables Railway sets on every deployment, any one of which says the server is a deployed site. */
+const DEPLOYED_MARKS = ["RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_PROJECT_ID", "RAILWAY_SERVICE_ID"];
+
 /**
  * The start-up check of sign-in's settings: SIGN_IN is unset, empty, `on` or `off`; a key, when set, is shaped like
  * one; and sign-in, on unless SIGN_IN is `off`, is on only with a key. Any other SIGN_IN (`ON`, `true`, `of`) stops the
@@ -112,6 +116,12 @@ export function checkSignIn(env: Record<string, string | undefined> = process.en
     throw new Error("SIGN_IN must be on or off, or unset");
   }
   const key = resendApiKey(env);
+  // The browser tests' key sends nothing and keeps the codes for /dev/outbox (src/server/dev-outbox.ts) wherever the
+  // development pages are on: never on a deployed site, which Railway marks with its own RAILWAY_* variables (any one
+  // of these is enough; docs/deploy.md).
+  if (key === DEV_OUTBOX_KEY && DEPLOYED_MARKS.some((name) => (env[name] ?? "") !== "")) {
+    throw new Error("RESEND_API_KEY is the browser tests' key, which a deployed site must never have");
+  }
   if (signInOn(env) && key === null) {
     throw new Error("SIGN_IN is on but RESEND_API_KEY is not set: sign-in cannot send its codes without it (set SIGN_IN=off to run without sign-in)");
   }

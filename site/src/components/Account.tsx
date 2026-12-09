@@ -7,14 +7,15 @@
 // (section 6.3); on sign-out, that the browser starts afresh (section 7); before deletion, what goes and what stays
 // (section 9). The server never says whether an address has an account, so the sign-in screen says both cases.
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiFailure, TOO_MANY } from "@/lib/api";
 import { askDeleteCode, askSignInCode, deleteAccount, signIn, signOut, signOutEverywhere, whoAmI } from "@/lib/auth";
 import styles from "./Account.module.css";
 
-/** What the page says for a failed call. */
-function problem(e: unknown): string {
+/** What the page says for a failed call; `typed` is whether the call sent an address the player typed. */
+function problem(e: unknown, typed = false): string {
   const code = e instanceof ApiFailure ? e.code : null;
   switch (code) {
     case "too_many":
@@ -22,7 +23,7 @@ function problem(e: unknown): string {
     case "wrong_code":
       return "That code is wrong or has expired. Ask for a new one if it keeps failing.";
     case "bad_request":
-      return "That does not look like an email address. Check it and try again.";
+      return typed ? "That does not look like an email address. Check it and try again." : "That could not be sent as it is. Reload the page and try again.";
     case "signed_out":
       return "You are signed out. Sign in again to go on.";
     case "not_found":
@@ -50,6 +51,9 @@ export function Account() {
   const [view, setView] = useState<View>({ at: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The footer's "Sign in" / "Account" link is drawn by the server per request; after a sign-in, sign-out or deletion
+  // it is drawn again, so it does not keep saying the old state on later pages.
+  const router = useRouter();
 
   useEffect(() => {
     let live = true;
@@ -61,18 +65,29 @@ export function Account() {
     };
   }, []);
 
-  /** Runs one call with the page busy, and shows its failure; a signed_out failure goes back to the sign-in form. */
-  async function act(run: () => Promise<void>) {
+  /**
+   * Runs one call with the page busy, and shows its failure; a signed_out failure goes back to the sign-in form.
+   * Resolves to whether the call succeeded. `typed` says the call sent an address the player typed.
+   */
+  async function act(run: () => Promise<void>, typed = false): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await run();
+      return true;
     } catch (e) {
-      setError(problem(e));
+      setError(problem(e, typed));
       if (e instanceof ApiFailure && e.code === "signed_out") setView({ at: "email" });
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Shows `next` after a change of who is signed in, and has the server draw the footer's link again. */
+  function changed(next: View) {
+    setView(next);
+    router.refresh();
   }
 
   const common = { busy, error };
@@ -85,7 +100,7 @@ export function Account() {
       return <EmailStep {...common} onSubmit={(email) => act(async () => {
         await askSignInCode(email);
         setView({ at: "code", email });
-      })} />;
+      }, true)} />;
     case "code":
       return (
         <CodeStep
@@ -93,7 +108,7 @@ export function Account() {
           email={view.email}
           onSubmit={(code) => act(async () => {
             const done = await signIn(view.email, code);
-            setView({ at: "welcome", email: view.email, ...done });
+            changed({ at: "welcome", email: view.email, ...done });
           })}
           onResend={() => act(() => askSignInCode(view.email))}
           onBack={() => {
@@ -119,7 +134,7 @@ export function Account() {
         </>
       );
     case "account":
-      return <Menu {...common} email={view.email} act={act} setView={setView} />;
+      return <Menu {...common} email={view.email} act={act} setView={setView} changed={changed} />;
     case "delete":
       return (
         <DeleteStep
@@ -128,7 +143,7 @@ export function Account() {
           onAsk={() => act(askDeleteCode)}
           onDelete={(code, confirm) => act(async () => {
             await deleteAccount(code, confirm);
-            setView({ at: "deleted" });
+            changed({ at: "deleted" });
           })}
           onCancel={() => {
             setError(null);
@@ -173,13 +188,19 @@ function Problem({ error }: { error: string | null }) {
   );
 }
 
-function Field({ label, children, hint }: { label: string; children: (id: string) => ReactNode; hint?: string }) {
+/** A labelled field; the input gets the label's id, and the hint's id when there is a hint, for aria-describedby. */
+function Field({ label, children, hint }: { label: string; children: (id: string, hintId: string | undefined) => ReactNode; hint?: string }) {
   const id = useId();
+  const hintId = hint === undefined ? undefined : `${id}-hint`;
   return (
     <p className={styles.field}>
       <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {hint !== undefined && <span className={styles.hint}>{hint}</span>}
+      {children(id, hintId)}
+      {hint !== undefined && (
+        <span id={hintId} className={styles.hint}>
+          {hint}
+        </span>
+      )}
     </p>
   );
 }
@@ -205,6 +226,8 @@ function EmailStep({ busy, error, onSubmit }: Common & { onSubmit: (email: strin
             autoComplete="email"
             inputMode="email"
             maxLength={254}
+            // each step puts the focus in its first field, so it is not lost when the step before goes
+            autoFocus
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -245,6 +268,7 @@ function CodeStep({ busy, error, email, onSubmit, onResend, onBack }: Common & {
             inputMode="numeric"
             pattern="[0-9 \-]*"
             maxLength={9}
+            autoFocus
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -276,7 +300,12 @@ function CodeStep({ busy, error, email, onSubmit, onResend, onBack }: Common & {
   );
 }
 
-function Menu({ busy, error, email, act, setView }: Common & { email: string; act: (run: () => Promise<void>) => Promise<void>; setView: (v: View) => void }) {
+function Menu({ busy, error, email, act, setView, changed }: Common & {
+  email: string;
+  act: (run: () => Promise<void>) => Promise<boolean>;
+  setView: (v: View) => void;
+  changed: (v: View) => void;
+}) {
   return (
     <>
       <p>
@@ -288,13 +317,13 @@ function Menu({ busy, error, email, act, setView }: Common & { email: string; ac
       <p className="plain-actions">
         <button type="button" className="plain-retry" disabled={busy} onClick={() => act(async () => {
           await signOut();
-          setView({ at: "signed-out", everywhere: false });
+          changed({ at: "signed-out", everywhere: false });
         })}>
           Sign out
         </button>
         <button type="button" className={styles.link} disabled={busy} onClick={() => act(async () => {
           await signOutEverywhere();
-          setView({ at: "signed-out", everywhere: true });
+          changed({ at: "signed-out", everywhere: true });
         })}>
           Sign out everywhere
         </button>
@@ -316,7 +345,12 @@ function Menu({ busy, error, email, act, setView }: Common & { email: string; ac
   );
 }
 
-function DeleteStep({ busy, error, email, onAsk, onDelete, onCancel }: Common & { email: string; onAsk: () => void; onDelete: (code: string, confirm: string) => void; onCancel: () => void }) {
+function DeleteStep({ busy, error, email, onAsk, onDelete, onCancel }: Common & {
+  email: string;
+  onAsk: () => Promise<boolean>;
+  onDelete: (code: string, confirm: string) => void;
+  onCancel: () => void;
+}) {
   const [code, setCode] = useState("");
   const [confirm, setConfirm] = useState("");
   const [asked, setAsked] = useState(false);
@@ -331,9 +365,9 @@ function DeleteStep({ busy, error, email, onAsk, onDelete, onCancel }: Common & 
         To be sure it is you, we email a code to <strong>{email}</strong>. Then type the code and the word DELETE.
       </p>
       <p className="plain-actions">
-        <button type="button" className="plain-retry" disabled={busy} onClick={() => {
-          setAsked(true);
-          onAsk();
+        <button type="button" className="plain-retry" disabled={busy} onClick={async () => {
+          // the code and DELETE fields show only once a code is on its way
+          if (await onAsk()) setAsked(true);
         }}>
           {asked ? "Send a new code" : "Email me a code"}
         </button>
@@ -350,16 +384,18 @@ function DeleteStep({ busy, error, email, onAsk, onDelete, onCancel }: Common & 
                 inputMode="numeric"
                 pattern="[0-9 \-]*"
                 maxLength={9}
+                autoFocus
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
             )}
           </Field>
-          <Field label="Type DELETE">
-            {(id) => (
+          <Field label="Type DELETE" hint="Delete my account works once DELETE is typed, in capitals.">
+            {(id, hintId) => (
               <input
                 id={id}
+                aria-describedby={hintId}
                 className={styles.input}
                 type="text"
                 autoComplete="off"

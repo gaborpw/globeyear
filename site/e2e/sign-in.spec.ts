@@ -4,7 +4,17 @@
 // the same account again, and deletes it with a fresh code and DELETE typed.
 import { randomBytes } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, test as base } from "./fixtures";
+
+// Each test gets a client address of its own for this run, 10.250.x.y at random, not the fixtures' counted one: the
+// sign-in limits are kept in Postgres (src/server/login-code.ts), and the local database keeps them from one run to
+// the next, so a counted address used again would soon be refused as too many.
+const test = base.extend({
+  clientAddress: async ({}, provide) => {
+    const [x, y] = randomBytes(2);
+    await provide(`10.250.${x}.${y}`);
+  },
+});
 
 /** A new address for this run, so runs against the same database never meet. */
 const newAddress = () => `e2e-${randomBytes(6).toString("hex")}@example.com`;

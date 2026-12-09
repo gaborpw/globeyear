@@ -24,7 +24,6 @@ import { DELETE_COUNTED, SIGN_IN_COUNTED, limitKey } from "./login-code";
 /** What deleteAccount works with; the database defaults to the real one. */
 export type DeleteDeps = { db?: Db; secret: string };
 
-
 /**
  * Deletes the account `accountId` and everything of it (see the top of this file), in one transaction. Returns the
  * address it had, for the confirmation email, or null when there was no such account (already deleted).

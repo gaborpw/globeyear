@@ -2,6 +2,7 @@
 // and the start-up check that reads them with the cookie secret (src/instrumentation.ts). The secret's own tests are in
 // test/player.test.ts.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { DEV_OUTBOX_KEY } from "../src/server/devflag";
 import { dailyEpoch, fiveMapDay, fiveMapFrom, resendApiKey, signInOn } from "../src/server/env";
 import { register } from "../src/instrumentation";
 
@@ -181,6 +182,24 @@ describe("the start-up check", () => {
     vi.stubEnv("SIGN_IN", "off");
     vi.stubEnv("RESEND_API_KEY", "not-a-resend-key-0123456789");
     await expect(register()).rejects.toThrow("RESEND_API_KEY does not look like a Resend API key");
+  });
+
+  test("refuses the browser tests' Resend key on a deployed site, which Railway marks, and takes it elsewhere", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
+    vi.stubEnv("DAILY_EPOCH", "2027-01-01");
+    vi.stubEnv("SIGN_IN", "on");
+    vi.stubEnv("RESEND_API_KEY", DEV_OUTBOX_KEY);
+    await expect(register()).resolves.toBeUndefined();
+    for (const mark of ["RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_PROJECT_ID", "RAILWAY_SERVICE_ID"]) {
+      vi.stubEnv(mark, "production");
+      await expect(register(), mark).rejects.toThrow("RESEND_API_KEY is the browser tests' key");
+      vi.stubEnv(mark, "");
+    }
+    // a real key on Railway is fine
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "production");
+    vi.stubEnv("RESEND_API_KEY", "re_TestKeyForTheTests_0123456789");
+    await expect(register()).resolves.toBeUndefined();
   });
 
   test("passes with SIGN_IN off, and fails on any other value than unset, empty, on or off, not repeating it", async () => {

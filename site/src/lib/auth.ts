@@ -20,7 +20,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!response.ok) {
     const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
-    throw new ApiFailure(typeof code === "string" ? code : null);
+    if (typeof code === "string") throw new ApiFailure(code);
+    // a bare 404 is how a sign-in route answers while sign-in is off
+    throw new ApiFailure(response.status === 404 ? "not_found" : null);
   }
   if (typeof body !== "object" || body === null) throw new ApiFailure(null);
   return body as T;
