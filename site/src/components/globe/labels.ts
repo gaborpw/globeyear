@@ -94,12 +94,21 @@ export function floorOf(dependent: boolean, disc: number, reference: number | nu
 /**
  * Printed globes' short forms for a ruler, in the colony's tag; a ruler not listed is printed in full. Occupied land adds
  * "occ." after its occupier's ("Germany (Allied occ.)", "Norway (Ger. occ.)"); the Allied Powers rule only occupied land.
+ * The keys are the names the reveal gives a ruler (its name on that day, polityNameAt in the data build's src/names.ts),
+ * not polity ids: the ids russian-empire and ussr are named Russia and Soviet Union, and france's rows from 1940 to
+ * 1942 name it Vichy France, which a colony's tag may then carry. The second group is the rulers and occupiers of the 1880 to 1944 rows (docs/1880-1944-plan.md,
+ * section 7), and the ones those years may still bring; a ruler a later row adds that is not here is printed in full.
  */
 export const RULER_TAG: ReadonlyMap<string, string> = new Map([
   ["United Kingdom", "Br."], ["France", "Fr."], ["Portugal", "Port."], ["Spain", "Sp."], ["Netherlands", "Neth."],
   ["Belgium", "Belg."], ["Italy", "It."], ["United States", "U.S."], ["Australia", "Austr."], ["New Zealand", "N.Z."],
   ["Denmark", "Den."], ["South Africa", "S. Afr."], ["Japan", "Jap."], ["Norway", "Nor."], ["Soviet Union", "U.S.S.R."],
   ["Germany", "Ger."], ["Allied Powers", "Allied"],
+  // 1880 to 1944
+  ["Ottoman Empire", "Ott."], ["Russia", "Russ."], ["Austria-Hungary", "Aus.-Hung."], ["Vichy France", "Fr."],
+  ["Nationalist Spain", "Sp."], ["Egypt", "Eg."], ["Bulgaria", "Bulg."], ["Romania", "Rom."], ["Hungary", "Hung."],
+  ["Greece", "Gr."], ["Serbia", "Serb."], ["Montenegro", "Mont."], ["Yugoslavia", "Yugo."],
+  ["Kingdom of Serbs, Croats and Slovenes", "S.C.S."], ["Finland", "Fin."], ["Turkey", "Turk."],
 ]);
 
 /** The only words a long name may be shortened by, and only when the full name can't fit at that zoom. */

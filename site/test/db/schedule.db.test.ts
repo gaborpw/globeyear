@@ -125,6 +125,37 @@ describe("ensureSchedule", () => {
     });
   });
 
+  // The release that moves the modern era back to 1880 (docs/1880-1944-plan.md, section 7, decision C1): one daily goes
+  // on, the stored days never change, and the maps of 1880 to 1944 join from the next cycle, not inside a stored one.
+  test("a release from 1880 keeps every stored day; its earlier maps join from the next cycle", async () => {
+    await withDb(async (db) => {
+      await ensureSchedule(10, { db, catalogue: FOUR, rng: seeded(7) });
+      const before = await rows(db);
+      expect(before).toHaveLength(12);
+      const [P, Q] = ["m1880000000f6", "m1914000000f7"];
+      const from1880: Catalogue = {
+        ...FOUR,
+        firstYear: 1880,
+        maps: [{ id: P, startYear: 1880, endYear: 1913, clues }, { id: Q, startYear: 1914, endYear: 1944, clues }, ...FOUR.maps],
+      };
+      // asking for a stored day again changes nothing, under the new catalogue too
+      await ensureSchedule(12, { db, catalogue: from1880, rng: seeded(8) });
+      expect(await rows(db)).toEqual(before);
+      await ensureSchedule(36, { db, catalogue: from1880, rng: seeded(9) });
+      const after = await rows(db);
+      expect(after.slice(0, 12)).toEqual(before);
+      expect(before.some((r) => r.mapId === P || r.mapId === Q || r.year < 1945)).toBe(false);
+      // whole cycles of the six maps from day 13, the first not repeating day 12
+      expect(after.map((r) => r.number)).toEqual(Array.from({ length: 36 }, (_, i) => i + 1));
+      for (let start = 12; start < 36; start += 6) {
+        expect(after.slice(start, start + 6).map((r) => r.mapId).sort(), `the cycle from day ${start + 1}`).toEqual([A, B, C, D, P, Q].sort());
+      }
+      expect(after[12].mapId).not.toBe(after[11].mapId);
+      for (const r of after.slice(12)) expect(spanFor(from1880, r.mapId, r.year), `day ${r.number}`).toBeDefined();
+      expect(after.slice(12).some((r) => r.year < 1945)).toBe(true);
+    });
+  });
+
   test("after a release renamed the last stored day's map, the next cycle does not start with its new id", async () => {
     await withDb(async (db) => {
       // Day 1 showed B, which the release renamed E (its holders changed) and aliased.

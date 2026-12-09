@@ -9,7 +9,7 @@
 // (postOnItsOwnConnection, below), which goes over node:http with no X-Forwarded-For, so the server counts it under the
 // one key every request without a client address shares.
 import { request } from "node:http";
-import { expect, test } from "./fixtures";
+import { expect, modernRange, test } from "./fixtures";
 
 const MAP_ID_ANYWHERE = /m[0-9a-f]{12}/;
 const ANSWER_WORDS = /year|span|map_?id|clue/i;
@@ -95,7 +95,7 @@ test.describe("the game API", () => {
     const daily = await fetch(dailyUrl);
     expect(daily.status).toBe(200);
     const view: PuzzleView = await daily.json();
-    expect(view).toMatchObject({ kind: "daily", result: null, range: { min: 1945 } });
+    expect(view).toMatchObject({ kind: "daily", result: null, range: modernRange() });
     expect(view.puzzleId).toMatch(UUID);
     expect(view.number).toBeGreaterThan(0);
     const text = JSON.stringify(view);
