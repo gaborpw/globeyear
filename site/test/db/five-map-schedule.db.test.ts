@@ -68,13 +68,14 @@ const keyOf = (c: Catalogue) => (r: { mapId: string; year: number }) => spanFor(
 /**
  * What every stored schedule holds: days numbered from `first` with no hole, each day but the last all five rounds,
  * every year inside a span of its map and never 0, every view in range; no map twice in a day; no map again within R
- * days (`r`, else the catalogue's own); the 5-place gap inside a day, and against the day before when `across`.
+ * days (`r`, else the catalogue's own); the 5-place gap inside a day, and against the day before when `across` (that gap
+ * `acrossGap` when given: 46 modern maps keep 2 to 3 places against the day before, not 5).
  * `history` is days before the first, as map ids, for the R rule.
  */
 function expectRules(
   stored: Row[],
   c: Catalogue,
-  opts: { first: number; gap: number; across: boolean; history?: string[][]; r?: number },
+  opts: { first: number; gap: number; across: boolean; acrossGap?: number; history?: string[][]; r?: number },
 ): Row[][] {
   const days = byDay(stored);
   expect(days.map((d) => d[0].number)).toEqual(range(days.length).map((i) => opts.first + i));
@@ -96,7 +97,7 @@ function expectRules(
   }
   if (opts.across) {
     for (let i = 1; i < complete.length; i++) {
-      for (const a of complete[i]) for (const b of complete[i - 1]) expect(Math.abs(place(a) - place(b)), `day ${a.number}`).toBeGreaterThanOrEqual(opts.gap);
+      for (const a of complete[i]) for (const b of complete[i - 1]) expect(Math.abs(place(a) - place(b)), `day ${a.number}`).toBeGreaterThanOrEqual(opts.acrossGap ?? opts.gap);
     }
   }
   const r = opts.r ?? repeatWindow(c.maps.length);
@@ -122,6 +123,8 @@ function expectWholeCycles(stored: Row[], c: Catalogue, n: number): void {
 }
 
 const MODERN = modernOf(46);
+/** The least gap 46 modern maps keep against the day before: the generator steps down from 5 (rule 4), usually to 3. */
+const MODERN_ACROSS = 2;
 const EARLY = olderOf("early-modern", 116);
 
 describe("FIVE_MAP_FROM", () => {
@@ -179,7 +182,7 @@ describe("ensureDaySchedule", () => {
       const stored = await rows(db, "modern");
       // one cycle of 46: 9 whole days and one round of the open day (18 to 27)
       expect(stored).toHaveLength(46);
-      expectRules(stored, MODERN, { first: 18, gap: DAY_GAP, across: false });
+      expectRules(stored, MODERN, { first: 18, gap: DAY_GAP, across: true, acrossGap: MODERN_ACROSS });
       expectWholeCycles(stored, MODERN, 46);
 
       await ensureDaySchedule("early-modern", 20, { db, catalogue: EARLY, rng: seeded(1), from: 19 });
@@ -198,7 +201,7 @@ describe("ensureDaySchedule", () => {
       }
       const stored = await rows(db, "modern");
       expect(repeatWindow(46)).toBe(4);
-      const days = expectRules(stored, MODERN, { first: 2, gap: DAY_GAP, across: false });
+      const days = expectRules(stored, MODERN, { first: 2, gap: DAY_GAP, across: true, acrossGap: MODERN_ACROSS });
       expect(days.length).toBeGreaterThan(100);
       expectWholeCycles(stored, MODERN, 46);
     });
@@ -249,7 +252,7 @@ describe("ensureDaySchedule", () => {
       await ensureDaySchedule("modern", open[0].number, { db, catalogue: MODERN, rng: seeded(8), from: 1 });
       const after = await rows(db, "modern");
       expect(after.slice(0, before.length)).toEqual(before);
-      expectRules(after, MODERN, { first: 1, gap: DAY_GAP, across: false });
+      expectRules(after, MODERN, { first: 1, gap: DAY_GAP, across: true, acrossGap: MODERN_ACROSS });
       expectWholeCycles(after, MODERN, 46);
     });
   });
@@ -275,9 +278,9 @@ describe("ensureDaySchedule", () => {
         ...asked.map((upTo, i) => ensureDaySchedule("modern", upTo, { db, catalogue: MODERN, rng: seeded(i + 1), from: 1 })),
         ...asked.map((upTo, i) => ensureDaySchedule("early-modern", upTo, { db, catalogue: EARLY, rng: seeded(i + 1), from: 1, dataDir: FIXTURE })),
       ]);
-      for (const [era, c, across] of [["modern", MODERN, false], ["early-modern", EARLY, true]] as const) {
+      for (const [era, c, across, acrossGap] of [["modern", MODERN, true, MODERN_ACROSS], ["early-modern", EARLY, true, DAY_GAP]] as const) {
         const stored = await rows(db, era);
-        const days = expectRules(stored, c, { first: stored[0].number, gap: DAY_GAP, across });
+        const days = expectRules(stored, c, { first: stored[0].number, gap: DAY_GAP, across, acrossGap });
         // every day asked for is complete, whichever request took the lock first
         for (const day of asked) expect(days.find((d) => d[0].number === day), `${era} day ${day}`).toHaveLength(DAY_MAPS);
       }
@@ -335,7 +338,7 @@ describe("the days before", () => {
       for (const seed of range(12)) {
         await db.delete(dayRound);
         await ensureDaySchedule("modern", 10, { db, catalogue: MODERN, rng: seeded(seed), from: 10 });
-        expectRules(await rows(db, "modern"), MODERN, { first: 10, gap: DAY_GAP, across: false, history: history.map((m) => [m.id]) });
+        expectRules(await rows(db, "modern"), MODERN, { first: 10, gap: DAY_GAP, across: true, acrossGap: MODERN_ACROSS, history: history.map((m) => [m.id]) });
       }
     });
   });
@@ -416,7 +419,7 @@ describe("never stops for the data", () => {
       expect(day6.map((r) => r.roundNo)).toEqual([1, 2, 4, 5]);
       expect(await ensureDaySchedule("modern", 30, { db, catalogue: MODERN, rng: seeded(2), from: 4 })).toBe(true);
       const stored = (await rows(db, "modern")).filter((r) => r.number > 6);
-      expectRules(stored, MODERN, { first: 7, gap: DAY_GAP, across: false });
+      expectRules(stored, MODERN, { first: 7, gap: DAY_GAP, across: true, acrossGap: MODERN_ACROSS });
     });
   });
 

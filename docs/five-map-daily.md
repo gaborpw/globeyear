@@ -98,12 +98,18 @@ cycles. Rules for each map placed, in order of importance:
 3. **Older eras (decision C):** the five maps of a day are each at least 5
    places apart in the era's list of spans, and each at least 5 places from
    every map of the day before.
-4. **Modern:** the same 5-place gap inside a day (not across days). Modern
-   maps one or two places apart differ by one change, and 34 of the 46 are
-   one-year spans, so map 2's reveal would give map 3's year. Across days
-   the rule does not fit 46 maps (the simulation found no such cycle in
-   2,000 tries);
-   it returns once the 1880 to 1944 maps land.
+4. **Modern:** the same 5-place gap inside a day, and since 9 December 2026
+   a gap against the day before as well (Peter, "yes add the gap", after
+   1979/1980 and 1967/1966 fell on back-to-back days). Modern maps one or
+   two places apart differ by one change, and 34 of the 46 are one-year
+   spans. With 46 maps a full 5-place gap across days does not fit, so the
+   generator steps down (5, 4, 3, 2, then 1, then no cross-day rule):
+   in the tests and in 400 simulated cycles back-to-back days always ended
+   at least 2 places apart, usually 3 (without the rule, 1). That is the
+   usual result, not a guarantee: if every try at 2 or more failed, a
+   neighbouring map could still follow on the next day. Days already
+   stored keep the order they were written with; the rule applies from the
+   next cycle the schedule writes.
 
 Why R is half the average and not more: with R near `maps / 5` the order
 freezes. For 46 maps and R = 8, the last eight days cover 40 maps, so only
