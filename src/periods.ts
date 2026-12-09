@@ -21,7 +21,7 @@ export type Period = {
 
 /**
  * Rulers that are not polities: a joint occupation by several powers, which holds no land of its own, so no row has it as its polity.
- * The value is the name the reveal gives it. Only the Allied Powers' occupations after the Second World War (Germany, Austria, Japan).
+ * The value is the name the reveal gives it. Only the Allied Powers' occupations: Allied-held Italy in 1943 and 1944, and Germany, Austria and Japan after the Second World War.
  */
 export const JOINT_RULERS: ReadonlyMap<string, string> = new Map([["allies", "Allied Powers"]]);
 
