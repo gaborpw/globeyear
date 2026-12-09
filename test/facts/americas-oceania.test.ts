@@ -75,7 +75,7 @@ describe.skipIf(!hasSources())("americas and oceania facts", () => {
   });
 
   test("the Pacific islands", () => {
-    expect(held(1946, "A0:PLW")).toEqual({ polity: "palau", ruler: "japan" });
+    expect(held(1946, "A0:PLW")).toEqual({ polity: "palau", ruler: "united-states" }); // occupied, since the seam fix (Peter, 9 December 2026)
     expect(held(1947, "A0:PLW")).toEqual({ polity: "palau", ruler: "united-states" });
     expect(held(1993, "A0:PLW")).toEqual({ polity: "palau", ruler: "united-states" });
     expect(held(1994, "A0:PLW")).toEqual({ polity: "palau", ruler: null });
