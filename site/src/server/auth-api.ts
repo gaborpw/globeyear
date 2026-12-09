@@ -57,11 +57,15 @@ function dark(): Response {
   return new Response(null, { status: 404, headers: { "Cache-Control": NO_STORE } });
 }
 
-/** The checks every sign-in POST starts with, in order: the switch is checked by the caller; then origin, then rate. */
-function admit(request: Request, deps: AuthDeps): void {
+/**
+ * The checks every sign-in POST starts with, in order: the switch is checked by the caller; then origin, then rate;
+ * then the body is read, at most 2 KB (readBody), even by the routes that need nothing in it. Returns the body.
+ */
+async function admit(request: Request, deps: AuthDeps): Promise<string> {
   checkSignInPost(request);
   const { max, windowMs } = AUTH_LIMIT;
   if (!(deps.limiter ?? { limit }).limit(`auth:ip:${clientIp(request.headers)}`, max, windowMs)) throw new ApiError("too_many");
+  return readBody(request);
 }
 
 /**
@@ -72,7 +76,7 @@ function admit(request: Request, deps: AuthDeps): void {
 export async function signOutPost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
+    await admit(request, deps);
     const jar = deps.cookies ?? (await requestCookies());
     await invalidateSession(jar.get(SESSION_COOKIE)?.value, { db: deps.db ?? defaultDb() });
     jar.set(SESSION_COOKIE, "", expiredSessionCookie());
@@ -90,7 +94,7 @@ export async function signOutPost(request: Request, deps: AuthDeps = {}): Promis
 export async function signOutEverywherePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
+    await admit(request, deps);
     const jar = deps.cookies ?? (await requestCookies());
     const database = deps.db ?? defaultDb();
     const found = await validateSession(jar.get(SESSION_COOKIE)?.value, { db: database, now: deps.now });
@@ -217,8 +221,7 @@ async function sendCode(request: Request, email: string, purpose: CodePurpose, c
 export async function codePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
-    const body = CODE_BODY.safeParse(parseJson(await readBody(request)));
+    const body = CODE_BODY.safeParse(parseJson(await admit(request, deps)));
     if (!body.success) throw new ApiError("bad_request");
     const email = addressOf(body.data.email);
     await sendCode(request, email, "sign-in", { kinds: SIGN_IN_COUNTED, subject: email }, deps, "POST /api/auth/code");
@@ -237,8 +240,7 @@ export async function codePost(request: Request, deps: AuthDeps = {}): Promise<R
 export async function verifyPost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
-    const body = VERIFY_BODY.safeParse(parseJson(await readBody(request)));
+    const body = VERIFY_BODY.safeParse(parseJson(await admit(request, deps)));
     if (!body.success) throw new ApiError("bad_request");
     const email = addressOf(body.data.email);
     const limits = deps.limits ?? SIGN_IN_LIMITS;
@@ -275,7 +277,7 @@ async function signedInAccount(deps: AuthDeps): Promise<{ accountId: string; ema
 export async function deleteCodePost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
+    await admit(request, deps);
     const { accountId, email } = await signedInAccount(deps);
     const counted = { kinds: DELETE_COUNTED, subject: accountId };
     if (!(await sendCode(request, email, "delete", counted, deps, "POST /api/auth/delete-code"))) throw new ApiError("too_many");
@@ -299,9 +301,9 @@ const DELETE_BODY = z.object({ code: z.string().max(16), confirm: z.literal("DEL
 export async function deleteAccountPost(request: Request, deps: AuthDeps = {}): Promise<Response> {
   if (!(deps.signIn ?? signInOn())) return dark();
   try {
-    admit(request, deps);
+    const text = await admit(request, deps);
     const me = await signedInAccount(deps);
-    const body = DELETE_BODY.safeParse(parseJson(await readBody(request)));
+    const body = DELETE_BODY.safeParse(parseJson(text));
     if (!body.success) throw new ApiError("bad_request");
     const limits = deps.limits ?? SIGN_IN_LIMITS;
     const secret = deps.secret ?? playerSecret();
