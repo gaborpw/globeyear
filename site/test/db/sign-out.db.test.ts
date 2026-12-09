@@ -98,6 +98,20 @@ describe("POST /api/auth/sign-out", () => {
     });
   });
 
+  test("refuses a body over 2 KB, as every sign-in POST does, and keeps the session", async () => {
+    await withDb(async (db) => {
+      const a = await newAccount(db, "a@example.com");
+      const here = await createSession(a.accountId, { db, now: () => NOW });
+      for (const handler of [signOutPost, signOutEverywherePost]) {
+        const { deps, set } = as(db, { [SESSION_COOKIE]: here.token });
+        const answer = await handler(post("/api/auth/sign-out", SITE, JSON.stringify({ pad: "x".repeat(2100) })), deps);
+        expect(answer.status).toBe(400);
+        expect(set).toEqual([]);
+      }
+      expect(await validateSession(here.token, { db, now: () => NOW })).not.toBeNull();
+    });
+  });
+
   test("answers 404 and does nothing while sign-in is dark", async () => {
     await withDb(async (db) => {
       const a = await newAccount(db, "a@example.com");
