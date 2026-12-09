@@ -36,13 +36,16 @@ export function ownerPairs(periods: Period[], atomNeighbours: Array<[string, str
 }
 
 /**
- * The rows that can be on a map built from `from` on: those that end on or after 1 January of `from` (or never), and every row of a polity
+ * The rows that can be on a map built from `from` on: those that end on or after 31 December of `from` (or never), and every row of a polity
  * that rules one of them. A polity that ended before the first year built is on no map, and colouring it would move the colours of the
- * polities after it in assignColours's order, so the 1945 maps would change when rows before 1945 come in.
+ * polities after it in assignColours's order, so the 1945 maps would change when rows before 1945 come in. A map is the world on 31 December, so a row that ends earlier in
+ * `from` (Korea under Japan to 14 August 1945, the seam's own rows) is on none of them either. Given `to` too, a row that starts
+ * after 31 December of it is left out the same way (the maps before 1945 are coloured on their own: src/compile.ts, prepare).
  */
-export function rowsFrom(periods: Period[], from: number): Period[] {
-  const first = `${from}-01-01`;
-  const reaches = (p: Period) => p.end === null || p.end >= first;
+export function rowsFrom(periods: Period[], from: number, to?: number): Period[] {
+  const first = `${from}-12-31`;
+  const last = to === undefined ? undefined : `${to}-12-31`;
+  const reaches = (p: Period) => (p.end === null || p.end >= first) && (last === undefined || p.start <= last);
   const rulers = new Set(periods.filter(reaches).flatMap(p => (p.ruler === null ? [] : [p.ruler])));
   return periods.filter(p => reaches(p) || rulers.has(p.polity));
 }

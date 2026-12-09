@@ -1,12 +1,12 @@
 // Tests for cluesFor: the short "why this map is from these years" lines shown after a guess, and which ones are worth showing.
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Atom } from "../src/atoms.ts";
-import { cluesFor } from "../src/clues.ts";
+import { clueEra, cluesFor } from "../src/clues.ts";
 import type { Period } from "../src/periods.ts";
 import { hasSources, realAtoms, realPeriods, realPins } from "../src/real.ts";
 import type { MapSpan } from "../src/spans.ts";
 import { distinctMaps } from "../src/spans.ts";
-import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
+import { FIRST_YEAR, SEAM_YEAR, lastFullYear } from "../src/years.ts";
 
 const P = (polity: string, start: string, end: string | null, atoms: string[], ruler: string | null = null, name: string = polity, note: string = ""): Period =>
   ({ polity, name, start, end, ruler, atoms, source: "https://a.org", sourceKind: "official", note });
@@ -166,4 +166,27 @@ test("an occupation's own years say it was occupied; a state that stays itself t
     P("aut", "1955-05-15", null, ["A0:AUT"], null, "Austria"),
   ];
   expect(cluesFor(span(1960), aut, [atom("A0:AUT", 84000)], { firstYear: 1940, lastYear: 2025 })).toEqual(["Austria (since 1945)"]);
+});
+
+describe("the 1880 floor and the seam", () => {
+  const ussr = [
+    P("russia", "1880-01-01", "1917-11-06", ["A0:RUS"], null, "Russia", "floor; x"),
+    P("russian-sfsr", "1917-11-07", "1922-12-29", ["A0:RUS"], null, "Russian SFSR"),
+    P("ussr", "1922-12-30", "1991-12-25", ["A0:RUS"], null, "Soviet Union"),
+  ];
+  const fra = [P("france", "1880-01-01", null, ["A0:FRA"], null, "France", "floor; x")];
+  const atoms = [atom("A0:RUS", 17_000_000), atom("A0:FRA", 550_000)];
+  const early = { firstYear: 1880, lastYear: 2025 };
+
+  test("a state on the 1880 floor prints until, or nothing when it never ends", () => {
+    expect(cluesFor(span(1900), [...ussr, ...fra], atoms, early)).toEqual(["Russia (until 1917)"]);
+    expect(cluesFor(span(1900), fra, atoms, early)).toEqual([]);
+  });
+
+  test("an earlier span reads from 1880, a span of the 1945 table keeps its 1945 era and so its clues", () => {
+    expect(clueEra(span(1913, 1914), 2025)).toEqual({ firstYear: FIRST_YEAR, lastYear: 2025 });
+    expect(clueEra(span(1945), 2025)).toEqual({ firstYear: SEAM_YEAR, lastYear: 2025 });
+    expect(clueEra(span(1960, 1961), 2025)).toEqual({ firstYear: SEAM_YEAR, lastYear: 2025 });
+    expect(cluesFor(span(1930), ussr, atoms, clueEra(span(1930), 2025))).toEqual(["Soviet Union (1922 to 1991)"]);
+  });
 });

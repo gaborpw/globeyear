@@ -11,7 +11,7 @@ import type { Topology } from "topojson-client";
 import { topology } from "topojson-server";
 import { aliasesFor } from "./aliases.ts";
 import type { Atom } from "./atoms.ts";
-import { cluesFor } from "./clues.ts";
+import { clueEra, cluesFor } from "./clues.ts";
 import { PALETTE_SIZE, assignColours, colourOf, ownerPairs, rowsFrom } from "./colours.ts";
 import { encode, repaired, simplified, simplifiedTo } from "./lattice.ts";
 import { labelOf, principalAtoms } from "./names.ts";
@@ -22,7 +22,7 @@ import { distinctMaps } from "./spans.ts";
 import type { MapSpan } from "./spans.ts";
 import type { NoState } from "./unclaimed.ts";
 import { noStateOn } from "./unclaimed.ts";
-import { FIRST_YEAR, lastFullYear } from "./years.ts";
+import { FIRST_YEAR, SEAM_YEAR, lastFullYear } from "./years.ts";
 import { worldAt } from "./world.ts";
 
 /** A play file must stay under this many bytes: the game fetches one on every round, often on a phone. */
@@ -61,8 +61,15 @@ export type Layer = {
   /** The simplified atom layer, one geometry per atom id; an atom that lost its whole shape has none. */
   simplified: Topology;
   geometryOf: Map<string, Shape>;
+  /** Colours and principal atoms of the maps from SEAM_YEAR on (or from the layer's first year, when that is later). */
   colours: Map<string, number>;
   principal: Map<string, string>;
+  /**
+   * The colours and principal atoms of the maps before SEAM_YEAR, when the layer reaches back past it; else undefined. They are worked out
+   * on their own, so the maps from 1945 are drawn byte for byte as before the earlier years came in, and the earlier maps still give
+   * neighbours different colours.
+   */
+  earlier?: { colours: Map<string, number>; principal: Map<string, string> };
 };
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -121,7 +128,13 @@ export async function prepare(
   tuning: Tuning = { intervalM: SIMPLIFY_INTERVAL_M },
   noState: NoState[] = [],
 ): Promise<Layer> {
-  const colours = assignColours(rowsFrom(periods, from), ownerPairs(periods, atomNeighbours(geo), from, to));
+  const pairs = atomNeighbours(geo);
+  const seam = from < SEAM_YEAR && to >= SEAM_YEAR;
+  const modernFrom = seam ? SEAM_YEAR : from;
+  const colours = assignColours(rowsFrom(periods, modernFrom), ownerPairs(periods, pairs, modernFrom, to));
+  const earlier = seam
+    ? { colours: assignColours(rowsFrom(periods, from, SEAM_YEAR - 1), ownerPairs(periods, pairs, from, SEAM_YEAR - 1)), principal: principalAtoms(periods, atoms, from) }
+    : undefined;
   const onLattice = await repaired(geo, "", "modern atoms");
   const flat = await repaired(await ("percent" in tuning ? simplified(onLattice, tuning.percent) : simplifiedTo(onLattice, tuning.intervalM)), "", "modern atoms, simplified");
   // No quantization: the points are already lattice points, and `encode` writes the integers at the end.
@@ -138,7 +151,7 @@ export async function prepare(
       throw new Error(`atom ${a.id} (${Math.round(a.areaKm2)} km2) has no shape after simplification`);
     }
   }
-  return { atoms, periods, unclaimed: new Set(unclaimed), noState, simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms, from) };
+  return { atoms, periods, unclaimed: new Set(unclaimed), noState, simplified: simplifiedTopology, geometryOf, colours, principal: principalAtoms(periods, atoms, modernFrom), earlier };
 }
 
 const keyOf = (polity: string | null, name: string | null, ruler: string | null, occupied: boolean) => JSON.stringify(occupied ? [polity, name, ruler, true] : [polity, name, ruler]);
@@ -149,6 +162,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
   const world = worldAt(layer.periods, date);
   const areaOf = new Map(layer.atoms.map(a => [a.id, a.areaKm2]));
   const noState = noStateOn(layer.noState, date);
+  const { colours, principal } = year < SEAM_YEAR && layer.earlier ? layer.earlier : layer;
   const byKey = new Map<string, Group & { key: string; km2: number; c: number; d: number }>();
   const add = (key: string, make: () => Omit<Group, "atoms"> & { c: number; d: number }, atom: string) => {
     let g = byKey.get(key);
@@ -162,7 +176,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
   for (const a of layer.atoms) {
     const holder = world.get(a.id);
     if (holder) {
-      add(keyOf(holder.polity, holder.name, holder.ruler, holder.occupied), () => ({ polity: holder.polity, name: holder.name, ruler: holder.ruler, occupied: holder.occupied, c: colourOf(holder, layer.colours), d: holder.ruler === null ? 0 : 1 }), a.id);
+      add(keyOf(holder.polity, holder.name, holder.ruler, holder.occupied), () => ({ polity: holder.polity, name: holder.name, ruler: holder.ruler, occupied: holder.occupied, c: colourOf(holder, colours), d: holder.ruler === null ? 0 : 1 }), a.id);
     } else if (layer.unclaimed.has(a.id) || noState.has(a.id)) {
       add("\u0000unclaimed", () => ({ polity: null, name: null, ruler: null, occupied: false, c: PALETTE_SIZE, d: 0 }), a.id);
     } else {
@@ -194,7 +208,7 @@ export function compileMap(id: string, year: number, layer: Layer): Compiled {
     id,
     year,
     play,
-    reveal: { names: kept.map(g => (g.polity === null || g.name === null ? { name: null, ruler: null } : labelOf({ polity: g.polity, name: g.name, ruler: g.ruler, occupied: g.occupied }, date, layer.periods, layer.principal, layer.atoms))) },
+    reveal: { names: kept.map(g => (g.polity === null || g.name === null ? { name: null, ruler: null } : labelOf({ polity: g.polity, name: g.name, ruler: g.ruler, occupied: g.occupied }, date, layer.periods, principal, layer.atoms))) },
     groups: kept.map(g => ({ polity: g.polity, name: g.name, ruler: g.ruler, occupied: g.occupied, atoms: g.atoms })),
     leftOut,
   };
@@ -238,7 +252,7 @@ export async function buildAll(outDir: string): Promise<{ maps: number; spans: n
     era: "modern",
     firstYear: FIRST_YEAR,
     lastYear: last,
-    maps: spans.map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, clues: cluesFor(s, periods, atoms) })),
+    maps: spans.map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, clues: cluesFor(s, periods, atoms, clueEra(s, last)) })),
     aliases: aliasesFor(realReleased().eras.modern, spans),
   };
   await writeFile(join(outDir, "index.json"), JSON.stringify(index));

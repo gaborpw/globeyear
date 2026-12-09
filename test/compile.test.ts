@@ -120,6 +120,34 @@ describe("occupied land", () => {
   });
 });
 
+describe("a layer that reaches back past the seam", () => {
+  // An empire holds AAA and BBB to 1944; from 1945 Aland and Bland hold them, as in the 1945 table. Cland holds CCC throughout.
+  const periods = [
+    P("empire", "1940-01-01", "1944-12-31", ["A0:AAA", "A0:BBB"], null, "Empire"),
+    P("aland", "1945-01-01", null, ["A0:AAA"], null, "Aland"),
+    P("bland", "1945-01-01", null, ["A0:BBB"], "aland", "Bee Colony"),
+    P("cland", "1940-01-01", null, ["A0:CCC"], null, "Cland"),
+  ];
+
+  test("draws the maps from 1945 byte for byte as a layer that starts in 1945, and colours the earlier maps on their own", async () => {
+    const early = await prepare(smallGeo, smallAtoms, periods, ["A0:UUU"], 1940, 1950);
+    const modern = await prepare(smallGeo, smallAtoms, periods, ["A0:UUU"], 1945, 1950);
+    for (const year of [1945, 1950]) {
+      const a = compileMap("m0123456789ab", year, early);
+      const b = compileMap("m0123456789ab", year, modern);
+      expect(JSON.stringify(a.play)).toBe(JSON.stringify(b.play));
+      expect(JSON.stringify(a.reveal)).toBe(JSON.stringify(b.reveal));
+    }
+    expect(early.colours).toEqual(modern.colours);
+    expect(early.colours.has("empire")).toBe(false);
+    const before = compileMap("m0123456789ab", 1944, early);
+    const geometries = (before.play as Topology).objects.w.geometries!;
+    const at = (name: string) => before.reveal.names.findIndex(n => n.name === name);
+    expect(before.reveal.names[at("Empire")]).toEqual({ name: "Empire", ruler: null });
+    expect(geometries[at("Empire")].properties!.c).not.toBe(geometries[at("Cland")].properties!.c);
+  });
+});
+
 test("an atom with no holder that is not unclaimed is an error", async () => {
   // A0:UUU has no holder and is not listed as unclaimed, so no map can be drawn; the error names the atom and the year.
   const layer = await prepare(smallGeo, smallAtoms, smallPeriods, [], 1945, 1950);

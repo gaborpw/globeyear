@@ -6,7 +6,7 @@ import type { NameRun } from "./names.ts";
 import type { Period } from "./periods.ts";
 import { MIN_VISIBLE_KM2 } from "./spans.ts";
 import type { MapSpan } from "./spans.ts";
-import { FIRST_YEAR, lastFullYear } from "./years.ts";
+import { FIRST_YEAR, SEAM_YEAR, lastFullYear } from "./years.ts";
 import { worldAt } from "./world.ts";
 
 export type Era = { firstYear: number; lastYear: number };
@@ -32,6 +32,15 @@ function text(run: NameRun): string {
 }
 
 /**
+ * The years a span's clues are picked in. A span of the 1945 table's years (from SEAM_YEAR) keeps the era it had before the 1880 to 1944
+ * rows came in, so its name runs stop at 1945 (the `from` of nameRun and principalAtoms, src/names.ts) and its clues read as they did:
+ * "Soviet Union (until 1991)", France none. An earlier span reads from FIRST_YEAR (1880), where a state on that floor gets "until" or no clue.
+ */
+export function clueEra(span: MapSpan, lastYear: number = lastFullYear()): Era {
+  return { firstYear: span.startYear >= SEAM_YEAR ? SEAM_YEAR : FIRST_YEAR, lastYear };
+}
+
+/**
  * Up to three clues for a span, in pick order. A state is a candidate when its principal atom's label reads the same on
  * every map of the span, it is not a floor state that never ends (says nothing), and its land is big enough to see.
  * Each pick must strictly narrow the years still possible, so a clue that adds nothing is left out.
@@ -40,7 +49,7 @@ export function cluesFor(
   span: MapSpan,
   periods: Period[],
   atoms: Atom[],
-  era: Era = { firstYear: FIRST_YEAR, lastYear: lastFullYear() },
+  era: Era = clueEra(span),
 ): string[] {
   const endDay = `${span.endYear}-12-31`;
   const startDay = `${span.startYear}-12-31`;

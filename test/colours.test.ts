@@ -131,7 +131,13 @@ describe("only the rows that reach the build's first year are coloured", () => {
   test("rows wholly before the first year are left out, rows that reach it are kept", () => {
     expect(rowsFrom([...modern, old], 1945)).toEqual(modern);
     expect(rowsFrom([...modern, old], 1880)).toEqual([...modern, old]);
-    expect(rowsFrom([P("late", "1880-01-01", "1945-01-01", ["A0:L"])], 1945)).toHaveLength(1);
+    // with a last year too, a row that starts after it is on no map of those years
+    const later = P("later", "1960-01-01", null, ["A0:LAT"]);
+    expect(rowsFrom([old, later], 1880, 1944)).toEqual([old]);
+    expect(rowsFrom([old, later], 1880)).toEqual([old, later]);
+    // a map is the world on 31 December, so a row must reach 31 December of the first year to be on one
+    expect(rowsFrom([P("late", "1880-01-01", "1945-12-31", ["A0:L"])], 1945)).toHaveLength(1);
+    expect(rowsFrom([P("seam", "1880-01-01", "1945-08-14", ["A0:L"])], 1945)).toHaveLength(0);
   });
 
   test("a ruler of a kept row keeps its rows, so its colonies can borrow its colour", () => {
