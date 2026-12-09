@@ -47,4 +47,11 @@ describe.skipIf(!hasSources())("the front of 31 December 1941", () => {
     expect(of(1940, "A1:RUS:UA-43~kerch-1941")).toEqual(own("ussr"));
     expect(of(1944, "A1:RUS:UA-43~kerch-1941")).toEqual(own("ussr"));
   });
+
+  test("Belgorod province, not cut, goes whole to its larger side: Soviet in 1941, German from July 1942 to August 1943", () => {
+    expect(of(1940, "A1:RUS:RU-BEL")).toEqual(own("ussr"));
+    expect(of(1941, "A1:RUS:RU-BEL")).toEqual(own("ussr"));
+    expect(of(1942, "A1:RUS:RU-BEL")).toEqual(occ("ussr", "germany"));
+    expect(of(1943, "A1:RUS:RU-BEL")).toEqual(own("ussr"));
+  });
 });
