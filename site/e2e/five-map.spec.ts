@@ -67,7 +67,7 @@ async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("After the fifth map you get your total out of 500, and your average, which is your day’s score.")).toBeVisible();
+  await expect(dialog.getByText("A guess inside the answer’s span of years scores 100. Your day’s score is the average of the five.")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   const answer = await day;
   const date = new URL(answer.url()).searchParams.get("date")!;

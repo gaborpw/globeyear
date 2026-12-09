@@ -456,6 +456,11 @@ mailbox (`site/e2e/sign-in.spec.ts`), and the production deploy log's start line
 the hub session on Peter's choice, 6 December 2026). The one live sign-in on the deployed site, with a real emailed
 code, is done right after the switch, then that test account is deleted through the deletion flow.
 
+**After switch-on (Peter, 9 December 2026).** A sign-in goes straight back to the game, and the sign-in screen no
+longer repeats what happens to the browser's games (section 6.3); the privacy page says it. A sign-in marks How to
+play seen on that browser, so it does not open by itself for a signed-in player (the ? button still opens it), and its
+text is cut to three short lines (one more for the older eras).
+
 ## 13. Peter's choices
 
 Asked one at a time on 4 December 2026; his answers, in his words where they are options.

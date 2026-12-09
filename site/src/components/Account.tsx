@@ -3,9 +3,9 @@
 // an emailed code, and once signed in the account menu: sign out, sign out everywhere, delete the account. It asks the
 // server who is signed in when it starts (GET /api/auth/me), so the page itself stays the same static HTML for everyone.
 //
-// What it says before it acts, as the design asks: before a code is checked, what happens to this browser's games
-// (section 6.3); on sign-out, that the browser starts afresh (section 7); before deletion, what goes and what stays
-// (section 9). The server never says whether an address has an account, so the sign-in screen says both cases.
+// What it says before it acts: on sign-out, that the browser starts afresh (section 7); before deletion, what goes and
+// what stays (section 9). A sign-in goes straight back to the game, and the sign-in screen does not repeat what
+// happens to this browser's games (section 6.3): the privacy page says it (Peter, 9 December 2026).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
@@ -13,6 +13,7 @@ import type { FormEvent, ReactNode } from "react";
 import { ApiFailure, TOO_MANY } from "@/lib/api";
 import { askDeleteCode, askSignInCode, deleteAccount, signIn, signOut, signOutEverywhere, whoAmI } from "@/lib/auth";
 import styles from "./Account.module.css";
+import { markSeen } from "./HowToPlay";
 
 /** What the page says for a failed call; `typed` is whether the call sent an address the player typed. */
 function problem(e: unknown, typed = false): string {
@@ -38,7 +39,6 @@ type View =
   | { at: "unavailable"; message: string }
   | { at: "email" }
   | { at: "code"; email: string }
-  | { at: "welcome"; email: string; created: boolean; joined: number }
   | { at: "account"; email: string }
   | { at: "delete"; email: string }
   | { at: "signed-out"; everywhere: boolean }
@@ -107,8 +107,13 @@ export function Account() {
           {...common}
           email={view.email}
           onSubmit={(code) => act(async () => {
-            const done = await signIn(view.email, code);
-            changed({ at: "welcome", email: view.email, ...done });
+            await signIn(view.email, code);
+            // a signed-in player has played before: How to play stays shut on this browser (the ? button still opens it)
+            markSeen();
+            // straight back to the game, signed in (Peter, 9 December 2026); the round there asks the server afresh,
+            // and the refresh has the footer's link drawn again as "Account"
+            router.push("/");
+            router.refresh();
           })}
           onResend={() => act(() => askSignInCode(view.email))}
           onBack={() => {
@@ -116,22 +121,6 @@ export function Account() {
             setView({ at: "email" });
           }}
         />
-      );
-    case "welcome":
-      return (
-        <>
-          <p role="status" className={styles.done}>
-            Signed in as <strong>{view.email}</strong>.{" "}
-            {view.created
-              ? view.joined > 0
-                ? `Added ${view.joined} ${view.joined === 1 ? "game" : "games"} from this browser to your new account.`
-                : "Your new account is ready."
-              : "This browser now plays as your account."}
-          </p>
-          <p className="plain-back">
-            <Link href="/" prefetch={false}>Play today&apos;s puzzle</Link>
-          </p>
-        </>
       );
     case "account":
       return <Menu {...common} email={view.email} act={act} setView={setView} changed={changed} />;
@@ -275,15 +264,6 @@ function CodeStep({ busy, error, email, onSubmit, onResend, onBack }: Common & {
           />
         )}
       </Field>
-      <div className={styles.warning}>
-        <p>Before you sign in, what happens to the games played on this browser without an account:</p>
-        <ul>
-          <li>If this address has no account yet, they join your new account.</li>
-          <li>
-            If it already has one, they are deleted, and this browser plays as your account from then on.
-          </li>
-        </ul>
-      </div>
       <Problem error={error} />
       <p className="plain-actions">
         <button type="submit" className="plain-retry" disabled={busy}>

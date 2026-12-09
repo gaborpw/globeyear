@@ -94,7 +94,7 @@ export default function Privacy() {
       <p>
         When you first sign in on a device, the games you played there without an account join your new account. If the
         account already exists, the games played on that device without an account are deleted, and the device plays as
-        your account; the sign-in screen says so before you sign in.
+        your account.
       </p>
 
       <h2>Cookies</h2>

@@ -23,12 +23,11 @@ test.use({ timezoneId: "UTC", ...large });
 
 /** The five-map text, line by line, and the one-map lines a five-map player must never see. */
 const FIVE_MAP_LINES = [
-  "Five maps a day. Guess the year of each: one guess per map, scored out of 100.",
-  "The answer is a span of years: the borders stayed the same all through it. A guess inside the span scores 100.",
-  "After the fifth map you get your total out of 500, and your average, which is your day’s score.",
-  "A new day of five comes at midnight. Random maps come in sets of five, any time.",
+  "Five maps a day. Guess the year of each from its borders, scored out of 100.",
+  "A guess inside the answer’s span of years scores 100. Your day’s score is the average of the five.",
+  "A new day comes at midnight. Random maps come in sets of five.",
 ];
-const ONE_MAP = /A new daily map comes at midnight|You get one guess, scored|Random years are there any time/;
+const ONE_MAP = /One guess, scored|A new map comes at midnight/;
 
 /** Holds every request for a map file until `release` is called, once `from` of them have gone through. */
 async function holdMaps(page: Page, from: number): Promise<{ release: () => void; held: () => number }> {
