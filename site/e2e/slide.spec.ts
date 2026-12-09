@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { devices } from "@playwright/test";
 import type { Locator, Page, Response } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, modernRange, test } from "./fixtures";
 import { endLabels, lineText, slideGeometry, yearsLabel } from "../src/game/slide";
 import type { SlideGeometry } from "../src/game/slide";
 
@@ -23,6 +23,8 @@ const large = { ...phone, viewport: { width: 402, height: 874 } };
 const desktop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent };
 
 const HAS_ERAS = existsSync(join(process.cwd(), "data", "eras", "classical-ancient", "index.json"));
+/** The modern era's years in the data: 1945 to 2025 today, from 1880 after the 1880 release. */
+const MODERN = modernRange();
 const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
 const isGuess = (r: Response) => r.url().endsWith("/api/guess");
 
@@ -160,7 +162,7 @@ test.describe("the slide", () => {
     expect(took).toBeGreaterThan(500);
     expect(took).toBeLessThan(3000);
     // the guess keeps its tick; the dot ends against the band's left edge
-    await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1968, endYear: 1969 }, 1961));
+    await expectSettled(line, slideGeometry(MODERN, { startYear: 1968, endYear: 1969 }, 1961));
     await expect(page.getByText("It was 1968 to 1969. You guessed 1961.", { exact: true })).toHaveCount(1);
     // and after the span, it comes back from the right to the band's right edge
     await page.getByRole("button", { name: "Play again", exact: true }).click();
@@ -169,7 +171,7 @@ test.describe("the slide", () => {
     await guess(page, "2001");
     await expect(line).toHaveAttribute("data-done", "true");
     await expect(line.getByTestId("slide-count")).toHaveText("32 years");
-    await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1968, endYear: 1969 }, 2001));
+    await expectSettled(line, slideGeometry(MODERN, { startYear: 1968, endYear: 1969 }, 2001));
     await expect(page.getByText("It was 1968 to 1969. You guessed 2001.", { exact: true })).toHaveCount(1);
   });
 
@@ -181,7 +183,7 @@ test.describe("the slide", () => {
     const line = page.getByTestId("slide");
     await expect(line.getByTestId("slide-count")).toHaveText("Spot on");
     expect((await counts(page)).map((s) => s.text)).toEqual(["Spot on"]);
-    await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1985, endYear: 1995 }, 1990));
+    await expectSettled(line, slideGeometry(MODERN, { startYear: 1985, endYear: 1995 }, 1990));
     await expect(page.getByText("It was 1985 to 1995. You guessed 1990.", { exact: true })).toHaveCount(1);
   });
 });
@@ -198,7 +200,7 @@ test.describe("with reduced motion", () => {
     await expect(line).toHaveAttribute("data-done", "true");
     // the very first label drawn is the last
     expect(await counts(page)).toEqual([expect.objectContaining({ text: "7 years", done: "true" })]);
-    await expectSettled(line, slideGeometry({ min: 1945, max: 2025 }, { startYear: 1968, endYear: 1969 }, 1961));
+    await expectSettled(line, slideGeometry(MODERN, { startYear: 1968, endYear: 1969 }, 1961));
   });
 });
 
@@ -251,8 +253,8 @@ for (const [name, device] of [["phone, 320 by 568", narrow], ["phone, 375 by 667
     test("the line fits in the reveal, nothing cut off, and Share and Play a random year stay on screen", async ({ page }) => {
       await openRandom(page);
       // the line at its widest labels: a guess at one end of the era, the span at the other
-      await answerWith(page, { guess: 1945, span: { startYear: 2024, endYear: 2025 }, distance: 79 });
-      await guess(page, "1945");
+      await answerWith(page, { guess: MODERN.min, span: { startYear: MODERN.max - 1, endYear: MODERN.max }, distance: MODERN.max - 1 - MODERN.min });
+      await guess(page, String(MODERN.min));
       const reveal = page.getByRole("region", { name: "Your result" });
       const line = reveal.getByTestId("slide");
       await expect(line).toHaveAttribute("data-done", "true");
@@ -260,7 +262,7 @@ for (const [name, device] of [["phone, 320 by 568", narrow], ["phone, 375 by 667
       const { width, height } = page.viewportSize()!;
       // the line, its labels and its dot inside the panel's sides, and not taller than about three lines of text
       await line.scrollIntoViewIfNeeded();
-      for (const item of [line, line.getByTestId("slide-count"), line.getByTestId("slide-dot"), line.getByText("1945", { exact: true }), line.getByText("2025", { exact: true })]) {
+      for (const item of [line, line.getByTestId("slide-count"), line.getByTestId("slide-dot"), line.getByText(String(MODERN.min), { exact: true }), line.getByText(String(MODERN.max), { exact: true })]) {
         const box = (await item.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(panel.x);
         expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);

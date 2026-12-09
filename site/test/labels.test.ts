@@ -4,7 +4,7 @@
 import { geoArea, geoContains } from "d3-geo";
 import { describe, expect, test } from "vitest";
 import { PALETTES } from "../src/game/palette";
-import { LABEL, REFERENCE_RADIUS, SHORT, drawLabels, floorOf, labelsFor, scaledFont } from "../src/components/globe/labels";
+import { LABEL, REFERENCE_RADIUS, RULER_TAG, SHORT, drawLabels, floorOf, labelsFor, scaledFont } from "../src/components/globe/labels";
 import type { Label, Names, Place, Placed } from "../src/components/globe/labels";
 import type { View } from "../src/components/globe/view";
 import { MARGIN, projectionFor, radiusOf, unit as unitOf } from "../src/components/globe/view";
@@ -151,6 +151,41 @@ describe("labelsFor", () => {
   test("a ruler not in the table is printed in full", () => {
     const labels = labelsFor([features[COLONY]], [{ name: "Colonia", ruler: "Ruritania" }], fixedMeasure);
     expect(labels[0].tag?.text).toBe("(Ruritania)");
+    // an occupier not in the table too, still with occ., and the name itself is unchanged
+    const [occupied] = labelsFor([features[COLONY]], [{ name: "Colonia", ruler: "Ruritania", occupied: true }], fixedMeasure);
+    expect(occupied.tag?.text).toBe("(Ruritania occ.)");
+    expect(occupied.variants[0].text).toBe("Colonia");
+    expect(occupied.dependent).toBe(true);
+  });
+
+  // The rulers and occupiers of the 1880 to 1944 rows (docs/1880-1944-plan.md, section 7): the reveal names a ruler by
+  // its name on that day (polityNameAt in the data build's src/names.ts), so the keys are names, not polity ids.
+  test("the 1880 to 1944 rulers and occupiers have printed short forms", () => {
+    const tagOf = (ruler: string, occupied = false) =>
+      labelsFor([features[COLONY]], [{ name: "Colonia", ruler, ...(occupied ? { occupied: true } : {}) }], fixedMeasure)[0].tag?.text;
+    const colonies: Array<[string, string]> = [
+      ["United Kingdom", "(Br.)"], ["France", "(Fr.)"], ["Germany", "(Ger.)"], ["Italy", "(It.)"], ["Belgium", "(Belg.)"],
+      ["Portugal", "(Port.)"], ["Spain", "(Sp.)"], ["Netherlands", "(Neth.)"], ["United States", "(U.S.)"], ["Japan", "(Jap.)"],
+      ["Ottoman Empire", "(Ott.)"], ["Russia", "(Russ.)"], ["Austria-Hungary", "(Aus.-Hung.)"], ["Egypt", "(Eg.)"],
+      ["Vichy France", "(Fr.)"], ["Nationalist Spain", "(Sp.)"],
+    ];
+    for (const [ruler, tag] of colonies) expect(tagOf(ruler), ruler).toBe(tag);
+    const occupiers: Array<[string, string]> = [
+      ["Germany", "(Ger. occ.)"], ["Japan", "(Jap. occ.)"], ["Italy", "(It. occ.)"], ["Austria-Hungary", "(Aus.-Hung. occ.)"],
+      ["Russia", "(Russ. occ.)"], ["Ottoman Empire", "(Ott. occ.)"], ["Bulgaria", "(Bulg. occ.)"], ["Romania", "(Rom. occ.)"],
+      ["Hungary", "(Hung. occ.)"], ["Greece", "(Gr. occ.)"], ["Serbia", "(Serb. occ.)"], ["Montenegro", "(Mont. occ.)"],
+      ["Yugoslavia", "(Yugo. occ.)"], ["Kingdom of Serbs, Croats and Slovenes", "(S.C.S. occ.)"], ["Soviet Union", "(U.S.S.R. occ.)"],
+      ["Finland", "(Fin. occ.)"], ["Turkey", "(Turk. occ.)"], ["France", "(Fr. occ.)"], ["United Kingdom", "(Br. occ.)"],
+      ["Allied Powers", "(Allied occ.)"],
+    ];
+    for (const [ruler, tag] of occupiers) expect(tagOf(ruler, true), ruler).toBe(tag);
+  });
+
+  test("every short form is shorter than its name and ends in a full stop, but Allied", () => {
+    for (const [ruler, tag] of RULER_TAG) {
+      expect(tag.length, ruler).toBeLessThan(ruler.length);
+      if (ruler !== "Allied Powers") expect(tag.endsWith("."), ruler).toBe(true);
+    }
   });
 
   test("a name of four long words has a shorter printed form that changes only the listed words", () => {

@@ -7,9 +7,14 @@
 // Cliopatria's licence (CC BY 4.0, its LICENSE.md) asks for appropriate credit to the authors and the source, a link
 // to the licence and a note of the changes made, which that line gives; Cliopatria asks for no wording of its own.
 // Its addresses are links.
+// The modern era's first year is the data index's (src/lib/credits.ts): "from 1945" in today's data, "from 1880" once
+// the 1880 to 1944 rows are released, with a line on how those years are drawn (docs/1880-1944-plan.md, sections 5
+// and 7). The index is read when the page is built, from the same data/ the image serves (site/Dockerfile).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageColours } from "@/components/PageColours";
+import { RECOGNISED_FROM, creditsFor } from "@/lib/credits";
+import { loadCatalogue } from "@/server/catalogue";
 
 export const metadata: Metadata = {
   title: "Credits · Globeyear",
@@ -17,6 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default function Credits() {
+  const { firstYear, before } = creditsFor(loadCatalogue().firstYear);
   return (
     <main className="plain">
       <PageColours />
@@ -34,8 +40,9 @@ export default function Credits() {
         <li>
           <a href="https://www.naturalearthdata.com/">Natural Earth</a>, version 5.1.2, is in the public domain. Its{" "}
           <a href="https://www.naturalearthdata.com/about/terms-of-use/">terms of use</a> make it free for personal,
-          educational and commercial use, with no permission or credit needed. Every border from 1945 to today is
-          built by joining its countries and provinces.
+          educational and commercial use, with no permission or credit needed. Every border from {firstYear} to today
+          is built by joining its countries and provinces
+          {before ? ", cut along older borders where they do not follow them" : ""}.
         </li>
         <li>
           Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., &quot;Cliopatria - A
@@ -54,9 +61,17 @@ export default function Credits() {
 
       <h2>How the borders are drawn</h2>
       <ul>
-        <li>The map shows recognised borders, not front lines.</li>
+        {before ? (
+          <li>
+            From {before.from} to {before.to} the map shows who held most of each country on 31 December of the year,
+            occupations included: occupied land keeps its own name, with its occupier in brackets, such as Norway (Ger.
+            occ.), in a lighter tint of the occupier&apos;s colour. The dates of those years are approximate in places.
+          </li>
+        ) : null}
+        <li>{before ? `From ${RECOGNISED_FROM} the map` : "The map"} shows recognised borders, not front lines.</li>
         <li>
-          Wartime occupations are not drawn: an occupied country is still shown as itself. The Allied occupations after
+          {before ? `From ${RECOGNISED_FROM}, wartime` : "Wartime"} occupations are not drawn: an occupied country is
+          still shown as itself. The Allied occupations after
           the Second World War are the exception. Germany to 1949, Austria to 1955 and Japan to 1952 are each one shape
           with its own name and the occupier in brackets, such as Germany (Allied occ.), drawn in a lighter tint of its
           own colour. Korea to 1948 is drawn in its two zones, Korea (U.S. occ.) and Korea (U.S.S.R. occ.), in a lighter
