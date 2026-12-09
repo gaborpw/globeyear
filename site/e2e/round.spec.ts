@@ -305,7 +305,7 @@ test.describe("a round on a phone", () => {
     await page.goto("/");
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("one guess");
+    await expect(dialog).toContainText("One guess");
     // focus starts inside and stays inside however far Tab goes, both ways
     const focusInside = () => page.evaluate(() => !!document.activeElement?.closest("dialog"));
     expect(await focusInside()).toBe(true);
