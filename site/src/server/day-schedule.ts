@@ -13,7 +13,8 @@
 //    repeatWindow(n / k); with distinct ids that is the plan's R for every map.
 // 3. Older eras (decision C): the places of a day are at least DAY_GAP apart, and each at least DAY_GAP from every place
 //    of the day before.
-// 4. Modern: the same gap inside a day, not across days (`acrossDays` false), until the 1880 to 1944 maps land.
+// 4. Modern: the same as rule 3 since 9 December 2026 (Peter: "yes add the gap"): the stored schedule passes
+//    `acrossDays` true for every era. Days already stored keep the order they were written with.
 //
 // Built as spacedCycle (src/server/schedule.ts) is: a shuffle, then one mending pass, tried up to TRIES times, stepping
 // down when no cycle is found: first the gap across days, then the gap inside a day, then R, then a shuffle that keeps
@@ -52,7 +53,7 @@ function below(n: number, rng: () => number): number {
 export type DayCycleOptions = {
   /** The map id of each place, when one world can come back at two places; by default each place is its own map. */
   ids?: readonly string[];
-  /** Rule 3: keep the gap against the day before as well (older eras). Off for modern (rule 4). */
+  /** Rule 3: keep the gap against the day before as well. The stored schedule turns it on for every era (rule 4). */
   acrossDays?: boolean;
   /**
    * The complete days before, oldest first, as places; at least the last repeatWindow(maps) of them. They may be

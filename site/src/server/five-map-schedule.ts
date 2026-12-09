@@ -163,7 +163,8 @@ export async function ensureDaySchedule(era: Era, upTo: number, deps: DaySchedul
   const centres = new Map<string, { lon: number; lat: number } | null>();
   if (era !== "modern") for (const p of places) if (!centres.has(p.id)) centres.set(p.id, await eraCentre(p.id, era, deps.dataDir));
 
-  const options = { ids: places.map((p) => p.id), acrossDays: era !== "modern" };
+  // Every era keeps the gap against the day before too (rule 3; for modern since 9 December 2026, Peter: "yes add the gap").
+  const options = { ids: places.map((p) => p.id), acrossDays: true };
   /** The days of history the generator reads: R, the most any map keeps back. */
   const window = repeatWindow(n);
   const rowFor = (number: number, roundNo: number, place: number) => {
