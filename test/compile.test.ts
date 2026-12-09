@@ -18,9 +18,10 @@ import { LAT_STEP, LON_STEP, repaired, simplified, simplifiedTo } from "../src/l
 import { SIMPLIFY_INTERVAL_M, buildAll, compileMap, prepare, shuffled, yearOfMap } from "../src/compile.ts";
 import type { Compiled, Layer } from "../src/compile.ts";
 import type { Period } from "../src/periods.ts";
-import { asReleasedCodes, hasSources, realAtoms, realCollections, realGeo, realPeriods, realPins, realReleased, unclaimedIds } from "../src/real.ts";
+import { asReleasedCodes, hasSources, noStateEntries, realAtoms, realCollections, realGeo, realPeriods, realPins, realReleased, unclaimedIds } from "../src/real.ts";
 import { distinctMaps } from "../src/spans.ts";
 import { FIRST_YEAR, lastFullYear } from "../src/years.ts";
+import { noStateOn } from "../src/unclaimed.ts";
 import { worldAt } from "../src/world.ts";
 import { allParts, axisParts, checkPlay, flashesAtHorizon, suspectParts, wrongPainters } from "./horizon.ts";
 
@@ -430,7 +431,8 @@ describe.skipIf(!hasSources())("the real build", () => {
     let layer: Layer;
     const periods = () => realPeriods();
     beforeAll(async () => {
-      layer = await prepare(realGeo(), realAtoms(), periods(), unclaimedIds(), FIRST_YEAR, lastFullYear());
+      // The no-state entries too, as buildAll passes them: from 1880 some land (Kenya in 1880) had no recorded state.
+      layer = await prepare(realGeo(), realAtoms(), periods(), unclaimedIds(), FIRST_YEAR, lastFullYear(), undefined, noStateEntries());
     }, 180_000);
 
     test("neighbouring shapes share a colour only when they share an owner", () => {
@@ -477,7 +479,9 @@ describe.skipIf(!hasSources())("the real build", () => {
       for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
         const out = compileMap(id, years.get(id)!, layer);
         const world = worldAt(realPeriods(), `${years.get(id)!}-12-31`);
-        const expected = everyAtom.filter(a => world.has(a) || unclaimed.has(a)).sort();
+        // land with no recorded state that day (before 1945) is drawn too, as neutral land
+        const none = noStateOn(noStateEntries(), `${years.get(id)!}-12-31`);
+        const expected = everyAtom.filter(a => world.has(a) || unclaimed.has(a) || none.has(a)).sort();
         const accounted = [...out.groups.flatMap(g => g.atoms), ...out.leftOut.flatMap(l => l.atoms)].sort();
         expect(expected.length).toBeGreaterThan(0);
         expect(new Set(accounted).size, `an atom twice on ${id}`).toBe(accounted.length);
