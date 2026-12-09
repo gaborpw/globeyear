@@ -185,8 +185,8 @@
     {
       "atoms": ["A0:IOA"],
       "start": "1880-01-01",
-      "end": "1888-12-31",
-      "why": "Christmas Island in the Indian Ocean had no settled people and no administration until it was placed under the Straits Settlements in 1889 (Statesman's Year-Book 1921, p. 164, https://archive.org/details/statesmansyearbo1921londuoft/page/n215). approximate: the year only."
+      "end": "1887-12-31",
+      "why": "Christmas Island in the Indian Ocean had no settled people and no administration until the United Kingdom annexed it and settlement began in 1888 (Australian Parliament, Indian Ocean Territories governance inquiry, chapter 2, https://www.aph.gov.au/Parliamentary_Business/Committees/Joint/Completed_Inquiries/ncet/iotgovernance/chapter2); it was placed under the Straits Settlements in 1889 (Statesman's Year-Book 1921, p. 164, https://archive.org/details/statesmansyearbo1921londuoft/page/n215). approximate: the year only."
     },
     {
       "atoms": ["A0:FSM", "A0:PLW"],
