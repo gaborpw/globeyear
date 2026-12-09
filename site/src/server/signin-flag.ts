@@ -7,8 +7,9 @@ export const SIGN_IN_ON = "on";
 
 /**
  * Whether sign-in is on: SIGN_IN from `env` (the process's environment by default) is exactly `on`. Unset, empty or
- * `off` keeps it dark (and checkSignIn stops the start for any other value): its routes answer 404 and the pages show nothing of it, so it can be merged and deployed
- * piece by piece and switched on once the whole flow works (docs/sign-in-design.md, section 12).
+ * `off` keeps it dark (and checkSignIn stops the start for any other value): its routes answer 404 and the pages show
+ * nothing of it, so it can be merged and deployed piece by piece and switched on once the whole flow works
+ * (docs/sign-in-design.md, section 12).
  */
 export function signInOn(env: Record<string, string | undefined> = process.env): boolean {
   return env.SIGN_IN === SIGN_IN_ON;

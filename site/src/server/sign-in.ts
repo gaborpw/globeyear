@@ -89,7 +89,15 @@ export async function completeSignIn(email: string, deps: SignInDeps = {}): Prom
       }
     }
 
-    let [existing] = await tx.select({ id: account.id, playerId: account.playerId }).from(account).where(eq(account.email, email)).limit(1);
+    // Held FOR SHARE until the session is made: a deletion of this account (deleteAccount, FOR UPDATE) waits for this
+    // sign-in, or this waits for it and then finds no account and makes a new one, rather than failing on the
+    // session's foreign key after the code was spent.
+    let [existing] = await tx
+      .select({ id: account.id, playerId: account.playerId })
+      .from(account)
+      .where(eq(account.email, email))
+      .for("share")
+      .limit(1);
     let created = false;
     let joined = 0;
 
@@ -113,7 +121,12 @@ export async function completeSignIn(email: string, deps: SignInDeps = {}): Prom
       } else {
         // Lost the race: the other sign-up's account stands, and this one's player is not needed.
         await tx.delete(player).where(eq(player.id, fresh.id));
-        [existing] = await tx.select({ id: account.id, playerId: account.playerId }).from(account).where(eq(account.email, email)).limit(1);
+        [existing] = await tx
+          .select({ id: account.id, playerId: account.playerId })
+          .from(account)
+          .where(eq(account.email, email))
+          .for("share")
+          .limit(1);
         if (!existing) throw new Error("the account of a sign-up that won the race is not there");
       }
     }

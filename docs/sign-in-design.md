@@ -442,7 +442,11 @@ request, is not there. After the feature's security review, a session also signs
 `site/src/server/identity.ts`), so `SIGN_IN=off` turns sign-in off for those already signed in too, rather than
 leaving them signed in with sign-out and deletion answering 404; their cookies stay, and switching back on signs them
 in again. Writes other than guesses (a new random puzzle or set) still use the session read at the request's start,
-as section 7 asks only of guesses; a request in flight during sign-out can add at most an unplayed puzzle.
+as section 7 asks only of guesses; a request in flight during sign-out can add at most an unplayed puzzle. A browser
+that plays while sign-in is off gets an anonymous player of its own; when sign-in is back on, its session wins again,
+and the games played meanwhile stay with that anonymous player on that browser, not in the account. A sign-in takes
+the account's row `FOR SHARE` until its session is made, so a deletion of that account and a sign-in to it take turns
+(a review of PRs 59 and 64).
 
 ## 13. Peter's choices
 
