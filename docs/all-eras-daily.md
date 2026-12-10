@@ -1,11 +1,14 @@
 # The All eras daily: a design
 
-Status: design, 10 December 2026. Nothing is built. Peter's decision, the same
-day, in his words: "all eras so they stay within their era for a guess so its
-not too hard but it can be modern or ancient or the other ones we have". So a
-new daily sits beside the four there are: five maps a day, each from one of
-the four eras, and each guessed inside its own era. The Modern daily and the
-three era dailies stay exactly as they are (`docs/five-map-daily.md`).
+Status: design, 10 December 2026; Peter answered every decision the same day
+(section 10). Nothing is built. His decision, in his words: "all eras so they
+stay within their era for a guess so its not too hard but it can be modern or
+ancient or the other ones we have". So a new daily joins the four there are:
+five maps a day, each from one of the four eras, and each guessed inside its
+own era. It becomes the home page when it ships, and the Modern daily moves
+to an address of its own, `/era/modern` (his answer C, section 5). The Modern
+daily and the three era dailies otherwise stay as they are
+(`docs/five-map-daily.md`).
 
 The counts of places come from the v0.5.0 release index (the latest release;
 SHA-256 `22a22e68…fcce`, checked): modern 104 (104 map ids, 1880 to 2025),
@@ -25,11 +28,11 @@ rules below over 20,000 days.
 - The day's total is out of 500 and its score is the mean of the five,
   rounded, as on the other dailies. Its number is every daily's number for
   that date ("Daily #12"), counted from `DAILY_EPOCH`.
-- It has its own page, stats, streak, share text and spread (sections 4
-  and 5). The era picker gains one entry; nothing else on the other dailies
-  changes.
-- At most two maps from one era is Peter's default (10 December 2026), so a
-  day is never all Ancient. It is adjustable: decision B, section 9.
+- It has its own page, the home page, and its own stats, streak, share text
+  and spread (sections 4 to 6). The era picker gains it as its first entry.
+- At most two maps from one era (Peter, 10 December 2026, his default, kept
+  in his answer B), so a day is never all Ancient. The rule is the
+  generator's alone, so changing it later needs no migration.
 
 ## 2. Drawing a day
 
@@ -169,34 +172,120 @@ players have such ids, and only for the minutes of the switch.
 write as the previous version does, migrate, run its statements again; and
 each new check refuses a bad row.
 
-## 4. Page and address
+## 4. The All eras page
 
-- **Address**: `/all`, a page of its own (`site/src/app/all/page.tsx`,
-  `<Round kind="daily" era="all" />`). The Modern daily stays the home page
-  and the era dailies stay at `/era/<era>`. If Peter names the mode otherwise
-  (decision A), the address follows the name.
+- **Address**: `/`, the home page, from the day it ships (section 5):
+  `site/src/app/page.tsx` renders `<Round kind="daily" era="all" />`.
 - **Switching**: "All eras" is the first entry of the era picker, with its
-  Daily link (and Random, if decision D adds it) and the line "Five maps a
-  day, each from one era." A player switches with Change era, as now; on
-  `/all` the entry is marked as the current page. It is offered only when the
-  data holds at least two eras, as the picker itself is.
+  Daily link and the line "Five maps a day, each from one era." A player
+  switches with Change era, as now; on `/` the entry is marked as the current
+  page.
 - **Header**: the era line reads "All eras · Daily #12 · Map 3 of 5 ·
   Medieval (500–1491)": the map on screen names its era and years. On a phone
   "Map 3 of 5 · Medieval (500–1491)" takes the line of its own the progress
   has now, and the years give way on the narrowest phones, as they do now.
   The globe's label for land with no name follows the map's era.
 - **Slider and box, per map**: each round brings its era and range (section
-  8, PR 3), and every map starts with no year, the slider resting in the
+  9, PR 3), and every map starts with no year, the slider resting in the
   middle of its own era. On an Ancient map the box takes "200 BC" with the
   full keyboard; on the others, digits. A year outside the map's era gets the
   box's message ("Pick a year from 500 to 1491"), and the server checks it
   against the puzzle's own era already (`guess` in `rounds.ts`).
-- **How to play** on `/all` adds: "Each map says which era it is from. Guess a
-  year in that era."
-- **Play random** on `/all` opens `/random`, the modern era's, until decision
-  D says otherwise.
+- **How to play** on `/` adds: "Each map says which era it is from. Guess a
+  year in that era.", and on the first visit after the switch the line about
+  Modern in section 5.
+- **Play random** on `/` opens Modern's random sets (`/era/modern/random`)
+  until All eras has its own (section 7).
 
-## 5. Stats, streak, share and spread
+## 5. The home page, and Modern's own address
+
+Peter, 10 December 2026, answer C: "All eras is home". All eras becomes the
+home page when it ships, so the Modern daily needs an address of its own.
+
+- **`/`** plays All eras.
+- **`/all`** has no page: it redirects permanently (308) to `/`
+  (`redirects()` in `site/next.config.ts`). Recommended over a second copy of
+  the page: one address per page keeps every share text and preview card on
+  one og:url, and `/all` was only ever in this design, so nobody holds a link
+  to it; the redirect costs a line and catches anyone who learnt it here.
+- **Modern's daily moves to `/era/modern`**, matching the older eras'
+  `/era/<era>` (`site/src/app/era/[era]/page.tsx`), rather than a new
+  `/modern`: the route, its preview card and the proxy's era check exist
+  already, and take Modern by going from `OLDER_ERAS` and `isOlderEra` to
+  `ERAS` and `isEra` (in `isUnknownEra`, `site/src/proxy.ts`, too). Modern's
+  random sets move with it, to `/era/modern/random`. `/random` redirects
+  there temporarily (307), so it stays free for All eras' own random sets if
+  they come (section 7), with no permanent redirect cached in browsers.
+- **The paths**: `dailyPath("modern")` is `/era/modern`, `randomPath("modern")`
+  is `/era/modern/random`, and `dailyPath("all")` is `/`. The
+  `era === "modern" ? "" : dailyPath(era)` in `DayCard.tsx`, `Reveal.tsx` and
+  `Stats.tsx` becomes `dailyPath(era)`.
+
+**What assumes `/` is Modern, and what changes** (checked on `main` at
+`84a7179`):
+
+- **Share texts**: every daily now names itself and links to its own page.
+  Modern's day reads `🌍 Modern · Dec 10, 2026 🌍` and ends with
+  `https://globeyear.com/era/modern`; a Modern random set's,
+  `🌍 Modern · Random set 🌍` with `/era/modern/random`. A Modern round's
+  text ("Globeyear Modern #12") and Modern stats' ("Globeyear Modern stats")
+  name it already, and now link `/era/modern`. Modern's texts left its name
+  out as the home page's daily; with All eras at home that would make an old
+  Modern text and a new All eras one look alike. All eras' text names itself
+  too and links `https://globeyear.com` (section 6).
+- **Stats sheet**: its headings named only the older eras ("Daily puzzle" for
+  Modern). Every daily now names itself: "Modern daily", "All eras daily",
+  "Your stats: Modern (1880–2025)".
+- **Link preview cards** (`site/src/lib/page-metadata.ts`): `/` keeps the
+  title "Globeyear" and its og:url, now for All eras; `/era/modern` gets
+  "Globeyear, modern daily" and `/era/modern/random` "Globeyear, modern random
+  year", in the older eras' pattern. The description ("Guess the year of a
+  world map.") and the picture (`opengraph-image.tsx`: a globe with no map
+  and no year) are true of every page and stay. `e2e/link-preview.spec.ts`
+  checks the new pages.
+- **Sitemap, robots, canonical**: the site has none (no `sitemap.ts`,
+  `robots.ts`, `public/` folder or `alternates`). og:url is its only address
+  tag, and each page gives its own. Nothing to change.
+- **Links to `/`** (the title, and "Play today's daily" or "Play today's
+  puzzle" on not found, the error pages, Credits, Privacy and Account, and
+  sign-in's return) stay `/`: the site's daily, now All eras. Their words stay
+  true.
+- **The era picker**: All eras first, then Modern, Ancient, Medieval and
+  Early modern, each with Daily and Random.
+- **Data with the modern era alone** (a data folder with no `eras/`, as in
+  some tests and local setups): All eras needs two eras, so `/` gets
+  `not_found` for it and plays the Modern daily in its place.
+- **Tests**: 13 Playwright specs open `/` or `/random` today. Those that
+  mean the Modern daily or its random sets move to `/era/modern` and
+  `/era/modern/random`; those that only need a page (headers, the client's
+  address, sign-in) stay on `/`. The frame specs frame `/`, now All eras.
+- **Docs**: `site/README.md` and the design spec's section 17.
+
+**What an old link opens.** A `globeyear.com` link shared before the switch
+(every Modern day's, round's and stats' text) opens today's All eras day.
+Nothing in the address says it meant Modern, so it cannot be sent there;
+Change era is one tap away. `globeyear.com/random` opens Modern's random sets
+(the redirect), and `/era/<era>` links are unchanged. If petergabor.com frames
+`globeyear.com/`, its frame shows All eras from the switch; to keep Modern
+there, its frame's address becomes `https://globeyear.com/era/modern`. That
+is Peter's site and his change; this repository cannot see which address it
+frames.
+
+**What a Modern player sees the day it ships.**
+
+- globeyear.com opens today's All eras day at map 1 of 5, with How to play
+  open once, under a new seen key (`gy_seen_howto_all`), so everyone sees it
+  once more: "Five maps a day, each from one era. Your Modern daily, with its
+  streak, is under Change era, at globeyear.com/era/modern."
+- Their Modern streak, stats and calendar are untouched at `/era/modern`:
+  stats are kept per era on the server. A Modern day started before the
+  switch resumes there.
+- The Stats sheet on `/` shows All eras' own, starting from none.
+- A tab left open on `/` from before the deploy keeps playing Modern (its
+  page asks the API with no era, which stays Modern) until it is reloaded.
+- A bookmark of globeyear.com opens All eras.
+
+## 6. Stats, streak, share and spread
 
 - **Stats and streak of its own**, apart from Modern's and each era's: All
   eras is a daily of its own, as each era's is, and its days mix four eras'
@@ -212,14 +301,14 @@ each new check refuses a bad row.
   in place of "Map 1": "Ancient", "Medieval", "Early modern" (on two lines at
   320 px), "Modern". A screen reader hears "Map 1, Medieval: 84".
 - **Share text**: Peter's look of 10 December 2026, with "All eras" before the
-  date, an era mark before each square, and the page's address:
+  date, an era mark before each square, and the home page's address:
 
   ```
   🌍 All eras · Dec 10, 2026 🌍
   🔥 5 | Avg. Score: 78
   🏺🟩 🏰🟨 🏰🟧 ⛵🟩 🏢🟥 = 372
 
-  https://globeyear.com/all
+  https://globeyear.com
   #globeyear
   ```
 
@@ -237,25 +326,24 @@ each new check refuses a bad row.
   copied to their other four. `getSpread` gets a branch for the new kind that
   groups by `all_eras_day`, with no era filter.
 
-## 6. Random sets
+## 7. Random sets
 
-Peter's to decide (decision D). The recommendation is not in the first build:
-the daily is the request, and each era keeps its random sets meanwhile. What
-it would take: a set whose era is "all" (`random_set`'s era check widened in
-a migration of its own), five rounds drawn by a day's rules, and the guess's
-set check reading the set's own era, since it asks `latestSet(player,
-row.era)` today, which would be the map's era. One pull request after the
-page (section 8, PR 5).
+Peter, 10 December 2026, answer D: "Later, if players ask". Not built now;
+each era keeps its random sets, Modern's at `/era/modern/random`. What it
+would take, when asked for: a set whose era is "all" (`random_set`'s era check
+widened in a migration of its own), five rounds drawn by a day's rules, and
+the guess's set check reading the set's own era, since it asks
+`latestSet(player, row.era)` today, which would be the map's era. Its page
+would be `/random`, which the redirect of section 5 keeps free.
 
-## 7. Edge cases
+## 8. Edge cases
 
 - **An era the data does not hold**: the day is drawn from the held eras, the
   cap rising to what five maps need (three with two eras). With the modern
-  era alone, `GET /api/day?era=all` answers `not_found` and the picker has no
-  entry: it would be the Modern daily under another name. A stored round of
-  an era a later release drops is `puzzle_retired`, as a round whose map is
-  gone is now, and that day cannot be finished. No release has dropped an
-  era.
+  era alone, `GET /api/day?era=all` answers `not_found` and `/` plays the
+  Modern daily instead (section 5). A stored round of an era a later release
+  drops is `puzzle_retired`, as a round whose map is gone is now, and that
+  day cannot be finished. No release has dropped an era.
 - **A data release renaming maps**: a stored round keeps its id; `spanFor`
   follows the release's aliases to play it and, in the draw, to count it as
   shown (rules 2 to 4). R and the gap follow each era's current count.
@@ -276,20 +364,24 @@ page (section 8, PR 5).
   guess before it, and map and names only for a player's next or played round
   (`mayView`) all apply to the new kind. A browser that blocks cookies cannot
   load the maps, as on the other five-map dailies.
+- **The API's default era** stays Modern: a request that names no era (an old
+  tab, `curl`, the deploy checks in `docs/deploy.md`) gets Modern, as now.
+  Only the page at `/` changes what it asks for.
 - **Rate limits**: one more daily, so at most 25 guesses a day over the five,
   well inside a player's 30 a minute.
 
-## 8. Pull requests, in order
+## 9. Pull requests, in order
 
-Each can merge and deploy on its own; nothing is visible until PR 4.
+Each can merge and deploy on its own; nothing a player sees changes until
+PR 4, and All eras appears only with PR 5.
 
-1. **The draw** (S, about 350 lines with tests): a pure module,
+1. **The draw** (S, about 400 lines with tests): a pure module,
    `site/src/server/all-eras-day.ts`: the era orders and their cap, rules 1 to
    4 with the gap across era joins, the step-down. Tests: the cap; every order
-   equally likely over 60,000 days; each rule; R per count; history on both
-   sides; a renamed or missing place passed over; never throws for 1 to 4
-   eras of 0 to 12 places; seeded runs repeat; 20,000 days in under 2
-   seconds. Live after it: nothing.
+   about equally likely; each rule; R per count; history on both sides; a
+   renamed or missing place passed over; never throws for 1 to 4 eras of 0 to
+   12 places; seeded runs repeat; 20,000 days in under 2 seconds. Live after
+   it: nothing.
 2. **Storage** (M, about 450): migration `0010_all-eras-daily`, `schema.ts`,
    `ensureAllErasDay` and its lock. Tests: the previous version's statements
    after 0010; each new check; two requests at once write one day; the eras'
@@ -303,18 +395,38 @@ Each can merge and deploy on its own; nothing is visible until PR 4.
    and names refused to others; stats and spread over finished days only; the
    Modern daily's stats and spread untouched by an All eras day. Live after
    it: the API answers; no page links to it.
-4. **Page** (L, about 800): `/all`, the round over five eras (range, slider,
-   box and header per map), the day card's era labels, the share text, the
-   Stats sheet, How to play, the era picker's entry, Play random. Playwright
-   at 375 by 667 and 1280 by 800, the header and day card at 320 px: a whole
-   day with an Ancient and a Modern map, a reload after map 2, Share's exact
-   text. Section 17 of the design spec gets an item for the mode and Peter's
-   answers. Live after it: All eras, in the picker. Peter can hold this merge
-   until the day he wants it out.
-5. **Random sets** (M, about 450; only if decision D says so): migration
-   0011, the set's draw, `/all/random`, its share text.
+4. **Modern's own address** (M, about 350 with tests): `/era/modern` and
+   `/era/modern/random` (the era routes and the proxy take every era), the
+   307 from `/random`, `dailyPath` and `randomPath`, every share text and the
+   Stats sheet naming Modern and linking its page, the preview cards, the
+   specs that open `/random`. `/` still plays Modern. Live after it: Modern at
+   both `/` and `/era/modern`, its share texts linking `/era/modern`. Safe on
+   its own, at any time before PR 5.
+5. **All eras at home** (L, about 1,000): `/` plays All eras and `/all`
+   redirects to it; the round over five eras (range, slider, box and header
+   per map), the day card's era labels, the share text, the Stats sheet, How
+   to play with its new key and the Modern line, the era picker with All eras
+   first, Play random, the fallback to Modern with one era. The Playwright
+   specs that open `/` for Modern move to `/era/modern`; new ones at 375 by
+   667 and 1280 by 800, and the header and day card at 320 px: a whole day
+   with an Ancient and a Modern map, a reload after map 2, Share's exact
+   text, How to play's first visit. Then `site/README.md` and section 17 of
+   the design spec. Live after it: All eras is the home page. Peter can hold
+   this merge until the day he wants it out.
 
-## 9. Decisions for Peter
+All eras random sets are not planned (section 7).
+
+## 10. Decisions for Peter
+
+**Peter's answers, 10 December 2026**, by the choices put to him:
+
+- A: "All eras", the name. Its address follows C: `/`, not `/all`.
+- B: "At most two", his default, kept.
+- C: "All eras is home": All eras becomes the home page when it ships, and
+  Modern moves to `/era/modern` (section 5).
+- D: "Later, if players ask" (section 7).
+
+The options as they were put to him:
 
 **A. The mode's name** (the picker, the header, the share text, the address)
 
@@ -348,8 +460,8 @@ Each can merge and deploy on its own; nothing is visible until PR 4.
 
 1. (Recommended) Later, if players ask. Gets the daily out a pull request
    sooner; costs no practice at the mix meanwhile (each era's sets stay).
-2. Yes, in this build (PR 5). Gets practice at `/all/random`; costs one more
-   pull request and a migration.
+2. Yes, in this build. Gets practice at `/all/random`; costs one more pull
+   request and a migration.
 
 ## Sources
 
@@ -361,8 +473,11 @@ Each can merge and deploy on its own; nothing is visible until PR 4.
   `spread-count.ts`, `day-order.ts`, `api.ts`, `env.ts`, `db/schema.ts` and
   `drizzle/0004_five-map-daily.sql`, on `main` at `84a7179`.
 - `site/src/game/eras.ts`, `score.ts`, `years.ts`, `share.ts`, `day.ts`;
-  `site/src/components/Round.tsx`, `DayCard.tsx`, `Eras.tsx`,
-  `YearPicker.tsx`; `site/src/app/` (the pages and `api/day`).
+  `site/src/components/Round.tsx`, `DayCard.tsx`, `Reveal.tsx`, `Stats.tsx`,
+  `SetCard.tsx`, `HowToPlay.tsx`, `Eras.tsx`, `YearPicker.tsx`;
+  `site/src/app/` (every page, `layout.tsx`, `opengraph-image.tsx`, and
+  `api/day`); `site/src/lib/page-metadata.ts`; `site/src/proxy.ts`;
+  `site/next.config.ts`; `site/e2e/` (the specs that open `/`).
 - `docs/five-map-daily.md` (Peter's answers of 4 and 5 December 2026, the
   share look of 10 December 2026, the modern gap of 8).
 - Unicode's Emoji_Presentation property, read through Node 24's regular
