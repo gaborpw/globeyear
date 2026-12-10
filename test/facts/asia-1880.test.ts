@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { hasSources } from "../../src/real.ts";
 import { REGIONS_FROM_EARLIEST, coverageFrom } from "../../src/years.ts";
 import { describeProblems } from "../../src/world.ts";
-import { holder, regionCoverage } from "./helpers.ts";
+import { holder, label, regionCoverage } from "./helpers.ts";
 
 const of = (year: number, atom: string) => {
   const h = holder(year, atom);
@@ -116,7 +116,7 @@ describe.skipIf(!hasSources())("asia and the middle east 1880 to 1944, item 11",
     expect(of(1938, BEIJING)).toEqual(occ("china", "japan"));
     expect(of(1902, SHENYANG)).toEqual(occ("china", "russian-empire"));
     expect(of(1931, SHENYANG)).toEqual(occ("china", "japan"));
-    expect(of(1935, SHENYANG)).toEqual(under("manchukuo", "japan"));
+    expect(of(1935, SHENYANG)).toEqual(own("manchukuo"));
     expect(of(1944, CHONGQING)).toEqual(own("china"));
     expect(of(1900, LHASA)).toEqual(under("tibet", "china"));
     expect(of(1920, LHASA)).toEqual(own("tibet"));
@@ -125,6 +125,24 @@ describe.skipIf(!hasSources())("asia and the middle east 1880 to 1944, item 11",
     expect(of(1920, ULAANBAATAR)).toEqual(occ("mongolia", "china"));
     expect(of(1930, ULAANBAATAR)).toEqual(own("mongolia"));
     expect(of(1941, HONG_KONG)).toEqual(occ("hong-kong", "japan"));
+  });
+
+  test("Manchukuo, a puppet state, is its own polity with no ruler from 1932 to 1944", () => {
+    // docs/conventions.md, "Puppet and client states": Manchukuo is named there as its own polity with no ruler.
+    const CHANGCHUN = "A1:CHN:CN-JL";
+    const HARBIN = "A1:CHN:CN-HL";
+    expect(of(1931, SHENYANG)).toEqual(occ("china", "japan"));
+    expect(of(1931, CHANGCHUN)).toEqual(occ("china", "japan"));
+    expect(of(1931, HARBIN)).toEqual(own("china"));
+    expect(holder(1931, HARBIN)?.name).toBe("Republic of China");
+    for (const year of [1932, 1933, 1938, 1944]) {
+      for (const atom of [SHENYANG, CHANGCHUN, HARBIN]) {
+        expect(of(year, atom)).toEqual(own("manchukuo"));
+        expect(holder(year, atom)?.name).toBe("Manchukuo");
+      }
+    }
+    expect(label(1935, SHENYANG)).toEqual({ name: "Manchukuo", ruler: null });
+    expect(of(1945, SHENYANG)).toEqual(own("china"));
   });
 
   test("Korea, Taiwan and Japan", () => {
