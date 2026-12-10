@@ -310,6 +310,46 @@ test.describe("a half-played day", () => {
   });
 });
 
+// The modern days from 10 December 2026 are drawn again once, played or not (the next pull request): a tab left open
+// on the day holds rounds the server no longer has. Played on, it asks for the day again rather than saying it cannot
+// reach the server. Here the server still has the day, so the not_found is made up, once, by the test; asked again,
+// the day opens as the server has it.
+test.describe("a round the server no longer has", () => {
+  test.use(phone);
+  const NOT_FOUND = JSON.stringify({ error: "Not found.", code: "not_found", requestId: "00000000-0000-4000-8000-000000000000" });
+
+  test("its guess opens the day again, as the server has it, and play goes on", async ({ page }) => {
+    await openDay(page);
+    await guess(page, YEARS[0]);
+    await page.getByRole("button", { name: "Next map (2 of 5)" }).click();
+    await expect(progress(page)).toHaveText("Map 2 of 5");
+
+    await page.route("**/api/guess", (route) => route.fulfill({ status: 404, contentType: "application/json", body: NOT_FOUND }), { times: 1 });
+    const again = page.waitForResponse(isDay);
+    await page.getByRole("textbox", { name: "Year" }).fill(YEARS[1]);
+    await page.getByRole("button", { name: "Guess" }).click();
+    const view: DayView = await (await again).json();
+    expect(view.next?.round).toBe(2);
+    await expect(progress(page)).toHaveText("Map 2 of 5");
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
+    await expect(page.getByText("Can't reach Globeyear", { exact: false })).toHaveCount(0);
+    expect((await guess(page, YEARS[1])).next?.round).toBe(3);
+  });
+
+  test("its next map opens the day again, as the server has it, rather than saying the era is not here", async ({ page }) => {
+    await openDay(page);
+    // the next map's file, fetched while the reveal is read and once more on Next map
+    await page.route(/\/api\/puzzle\/[^/]+\/map$/, (route) => route.fulfill({ status: 404, contentType: "application/json", body: NOT_FOUND }), { times: 2 });
+    await guess(page, YEARS[0]);
+    const again = page.waitForResponse(isDay);
+    await page.getByRole("button", { name: "Next map (2 of 5)" }).click();
+    expect((await (await again).json()).next?.round).toBe(2);
+    await expect(progress(page)).toHaveText("Map 2 of 5");
+    await expect(page.getByText("This era is not here yet.")).toHaveCount(0);
+    expect((await guess(page, YEARS[1])).next?.round).toBe(3);
+  });
+});
+
 // Peter, 5 December 2026: "Shuffle per player". Everyone plays the day's five maps, each in an order of their own, so
 // two friends' "Map 3" are not the same map; the share text's rows go in the day's common order, so row 3 is.
 test.describe("two players on the same day", () => {

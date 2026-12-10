@@ -33,7 +33,10 @@
 // card (DayCard.tsx) shows the five scores, their total and average, and Share. The next map's id comes in the guess's answer,
 // and its map is fetched while the reveal is read. A reload, or a visit later that day, opens on the next unplayed
 // map, or on the day card once all five are played. Every guess of the day carries the date it was started on, so a
-// day started before midnight can still be finished after it.
+// day started before midnight can still be finished after it. Nothing of a day is kept in the browser between visits:
+// every visit asks the server. A round the server no longer has (not_found on its guess or its next map: the next pull
+// request draws the modern days from 10 December 2026 again, played or not, Peter's decision of that day) asks for the
+// day again, which opens it as the server now has it, rather than saying the server cannot be reached.
 //
 // Random sets (docs/five-map-daily.md, section 5, "Random sets"; Peter's answer C2). A random page asks
 // GET /api/random/set first. Before the switch (`maps` 1) it plays one random map at a time, exactly as before. Once
@@ -366,8 +369,9 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
       }
     } catch (e) {
       if (current.current !== round.puzzle.puzzleId) return;
-      if (inSet && codeOf(e) === "not_found") {
-        // a newer set replaced this one (in another tab): it takes no more guesses, so open the set now open
+      if ((inSet || (round.puzzle.kind === "daily" && fiveDay !== null)) && codeOf(e) === "not_found") {
+        // a newer set replaced this one (in another tab), or the day was drawn again and this round is gone: it takes
+        // no more guesses, so open the set now open, or the day as the server now has it
         reload();
       } else if (retiredOrNot(e) === "retired") {
         setRound(null);
@@ -417,6 +421,11 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
       setText("");
     } catch (e) {
       if (current.current !== round.puzzle.puzzleId) return;
+      if (codeOf(e) === "not_found") {
+        // the next map's round is gone (the day was drawn again): ask for the day as the server now has it
+        reload();
+        return;
+      }
       // "Try again" asks for the day again, which opens on this same next map
       current.current = null;
       setRound(null);
