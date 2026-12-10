@@ -31,12 +31,15 @@ earlier than `DAILY_EPOCH`, checked at start the same way. Sign-in is on unless 
 `npm run build` needs none of them, and the browser tests (`npm run test:e2e`) make a random secret and an epoch seven days
 back for their server when they are not set.
 
-The player cookie is `__Host-gy_player`: HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain, which the `__Host-`
-prefix makes the browser enforce. Chrome takes such a cookie from `http://localhost` and `http://127.0.0.1` as well
-as over HTTPS (the browser tests check Chromium on `http://127.0.0.1`), so `npm run dev` keeps its player there; a
-browser that refuses it plays every request as a new player, as with cookies blocked. Until the prefix was added the
-cookie was `gy_player`; a browser that still sends that name keeps its player, moved to the new name on its next
-request (`src/server/player.ts`).
+The player cookie is `__Host-gy_anon`: HttpOnly, Secure, SameSite=None, Partitioned, Path=/ and no Domain, which the
+`__Host-` prefix makes the browser enforce. SameSite=None and Partitioned let the game play in a frame on
+petergabor.com (below); `checkPost` in `src/server/http.ts` does against cross-site posts what SameSite=Lax used to.
+Chrome takes such a cookie from `http://localhost` and `http://127.0.0.1` as well as over HTTPS (the browser tests
+check Chromium on `http://127.0.0.1`), so `npm run dev` keeps its player there; a browser that refuses it plays every
+request as a new player, as with cookies blocked. The cookie had two older names: `gy_player`, until the prefix was
+added, then `__Host-gy_player` (SameSite=Lax, not partitioned) until 10 December 2026. A browser that still sends
+either keeps its player, moved to the new name on its next request, and the old name is expired
+(`src/server/player.ts`, which says why the name changed and not only its attributes).
 
 ## Database
 
@@ -400,20 +403,19 @@ refused, a subdomain of petergabor.com and plain http among them. There is no `X
 and `SAMEORIGIN`, would refuse petergabor.com too, and a browser that knows `frame-ancestors` follows it instead.
 `e2e/frame.spec.ts` frames the site from both origins and from three that must be refused.
 
-Inside that frame the site is a third party, and that limits what plays there (measured in Chromium on 9 December 2026):
+Inside that frame the site is a third party, and that shapes what plays there:
 
-- **No cookie is kept.** The player cookie and the session cookie are `SameSite=Lax`, so the browser neither sends nor
-  stores them in a frame under another site. Every request is a new anonymous player.
-- **The one-map daily plays**, since its puzzle id is the key to a round. **The five-map daily and random sets do
-  not:** their maps and guesses answer only the player the cookie names, so the daily shows "Can't reach Globeyear",
-  and a random set's guess answers 404.
-- **Sign-in cannot work**: the session cookie is never stored there. A player who wants an account uses globeyear.com
-  itself.
+- **The player cookie is kept, apart.** It is SameSite=None and Partitioned (CHIPS), so the browser keeps it in the
+  frame under the top-level site petergabor.com: a player in the frame is a player of its own, not joined to the one
+  on globeyear.com. The five-map daily and random sets, whose rounds belong to that player, play there
+  (`e2e/frame-five-map.spec.ts`). Chrome, Edge and Firefox partition cookies. Safari does only from 26.2; an older
+  Safari blocks the cookie in the frame, so there the five-map daily shows "Can't reach Globeyear" and a random set's
+  guess answers 404, as every browser did before 10 December 2026. Only the one-map daily, keyed by its puzzle id,
+  plays without a cookie.
+- **Sign-in does not work there**: the session cookie stays SameSite=Lax and unpartitioned, so the browser never stores
+  it in the frame. A player who wants an account uses globeyear.com itself.
 - **Storage is kept apart** per top-level site (theme, How to play seen), so the frame starts as a first visit.
 - Share inside the frame needs the parent to delegate it: `allow="clipboard-write; web-share"` on the `<iframe>`.
-
-Making the five-map daily play in the frame needs a change to the player cookie (for example a second, partitioned
-`SameSite=None` cookie), which is a decision of its own and not made here.
 
 `/credits` names the sources of the borders and their licences (for Cliopatria, the data build's credit line word for
 word: Cliopatria's licence, CC BY 4.0, asks for appropriate credit to the authors and the source, a link to the

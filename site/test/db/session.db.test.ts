@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { Db } from "../../src/server/db/client";
 import { account, player, session } from "../../src/server/db/schema";
 import { getPlayer } from "../../src/server/identity";
-import { PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, getOrCreatePlayer, readPlayer, signPlayer } from "../../src/server/player";
+import { PLAYER_COOKIE, getOrCreatePlayer, readPlayer, signPlayer } from "../../src/server/player";
 import {
   SESSION_COOKIE,
   SESSION_IDLE_MS,
@@ -347,7 +347,8 @@ describe("getPlayer: the player a request plays as", () => {
         accountId: a.accountId,
         sessionToken: token,
       });
-      expect(set).toEqual([{ name: SESSION_COOKIE, value: token, options: { ...PLAYER_COOKIE_OPTIONS, maxAge: 90 * 86_400 } }]);
+      // SameSite=Lax and not partitioned, unlike the player cookie: a session never signs in a frame under another site
+      expect(set).toEqual([{ name: SESSION_COOKIE, value: token, options: { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 90 * 86_400 } }]);
     });
   });
 
