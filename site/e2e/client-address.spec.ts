@@ -58,7 +58,8 @@ test.describe("each test's own client address", () => {
 
     // The page's own call for the daily puzzle carries this test's address, and is answered.
     const puzzle = page.waitForResponse((r) => r.url().includes("/api/daily?"));
-    await page.goto("/");
+    // the Modern daily's own page, which asks /api/daily (the home page, All eras, asks /api/day)
+    await page.goto("/era/modern");
     const answer = await puzzle;
     expect(answer.status()).toBe(200);
     expect(await answer.request().headerValue("x-forwarded-for")).toBe(forwardedFor(clientAddress));

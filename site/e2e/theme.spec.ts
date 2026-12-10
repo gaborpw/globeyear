@@ -29,7 +29,7 @@ const DEVICE_BAR = [`(prefers-color-scheme: light) ${PALETTES.light.paper}`, `(p
 const themeButton = (page: Page) => page.locator("header").getByRole("button", { name: "Dark theme", exact: true });
 
 async function openRound(page: Page, path = "/") {
-  await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+  await page.addInitScript(() => (localStorage.setItem("gy_seen_howto", "1"), localStorage.setItem("gy_seen_howto_all", "1")));
   await page.goto(path);
   await expect(page.getByRole("textbox", { name: "Year" })).toBeVisible();
 }

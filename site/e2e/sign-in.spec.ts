@@ -57,8 +57,8 @@ async function signIn(page: Page, email: string): Promise<void> {
 test("sign up, sign out, sign in again, and delete the account", async ({ page }) => {
   const email = newAddress();
 
-  // a daily played without an account
-  await page.goto("/");
+  // a daily played without an account, the Modern one at its own page
+  await page.goto("/era/modern");
   const help = page.getByRole("dialog", { name: "How to play" });
   await help.getByRole("button", { name: "Close" }).click();
   await page.getByRole("textbox", { name: "Year" }).fill("1990");
@@ -66,9 +66,11 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
   await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
   await expect(page.locator("footer").getByRole("link", { name: "Sign in" })).toBeVisible();
 
-  // sign up: back on the game, signed in, and today's daily, played before, is the account's
+  // sign up: back on the game (the home page, the All eras daily), signed in, and today's Modern daily, played before,
+  // is the account's
   await signIn(page, email);
   expect((await (await page.request.get("/api/auth/me")).json()).email).toBe(email);
+  await page.goto("/era/modern");
   await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
 
   // the account menu
@@ -79,13 +81,18 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
   await expect(page.getByRole("status")).toContainText("Signed out.");
   expect((await (await page.request.get("/api/auth/me")).json()).email).toBeNull();
 
-  // sign in again, on a browser that has not seen How to play: it stays shut after the sign-in
-  await page.evaluate(() => localStorage.removeItem("gy_seen_howto"));
+  // sign in again, on a browser that has not seen How to play: it stays shut after the sign-in, on the home page too
+  await page.evaluate(() => {
+    localStorage.removeItem("gy_seen_howto");
+    localStorage.removeItem("gy_seen_howto_all");
+  });
   await signIn(page, email);
-  await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+  await expect(page.getByTestId("era-line")).toContainText("All eras");
   await expect(page.getByRole("dialog", { name: "How to play" })).toHaveCount(0);
   expect((await (await page.request.get("/api/auth/me")).json()).email).toBe(email);
+  await page.goto("/era/modern");
   await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "How to play" })).toHaveCount(0);
 
   // delete: a fresh code and DELETE typed
   await page.goto("/account");
@@ -108,7 +115,7 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
 // theme button, in the palette menu's place (Peter: "get rid of the color change, we should just add a dark mode theme.
 // round sign in button works"): four round 44 px buttons beside the title, nothing crowding or wrapping, down to 320 px.
 test("the header's Sign in button: 44 px in the title's row at 320, 375, 402 and 414 px, clear of the rest, and back from the account page the round is as it was", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+  await page.addInitScript(() => (localStorage.setItem("gy_seen_howto", "1"), localStorage.setItem("gy_seen_howto_all", "1")));
   const header = page.locator("header");
   const button = header.getByRole("link", { name: "Sign in", exact: true });
   const box = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;

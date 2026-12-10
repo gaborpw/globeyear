@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { daySummary } from "../src/game/day";
-import { dayShareText, forShareSheet, scoreBand, scoreSquare, shareDate, shareText, statsShareText } from "../src/game/share";
+import { ERA_MARKS, dayShareText, forShareSheet, scoreBand, scoreSquare, shareDate, shareText, statsShareText } from "../src/game/share";
 import { shareDataFor } from "../src/lib/share";
 
 // The plan's four cases (Task 9), as exact strings, with the score-band emoji of Task 10b on the third line. The plan's
@@ -279,6 +279,46 @@ describe("dayShareText", () => {
     // an older era's own address is found the same way
     const eraUrl = "https://globeyear.com/era/medieval";
     expect(forShareSheet(dayShareText({ ...daySummary(peter), date: "2026-12-10", era: "medieval", daily }, eraUrl)).url).toBe(eraUrl);
+  });
+});
+
+// The All eras daily's text (docs/all-eras-daily.md, section 6): Peter's look with "All eras" before the date, each
+// map's era mark before its square, the pairs in the day's common order, and the home page's address.
+describe("dayShareText on the All eras daily", () => {
+  const site = "https://globeyear.com";
+  const peter = [95, 84, 61, 92, 40];
+  const eras = ["classical-ancient", "medieval", "medieval", "early-modern", "modern"] as const;
+  const daily = { streak: 5, average: 78 };
+
+  test("the design's example, exactly", () => {
+    expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", era: "all", eras, daily }, site)).toBe(
+      ["🌍 All eras · Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🏺🟩 🏰🟨 🏰🟧 ⛵🟩 🏢🟥 = 372", "", "https://globeyear.com", "#globeyear"].join("\n"),
+    );
+  });
+
+  test("each mark goes with its own map's square, in the day's common order", () => {
+    // `common` is the player's map numbers in the day's own order: the day's round 1 was their map 2, round 2 their map 4
+    const common = [2, 4, 1, 5, 3];
+    const line = dayShareText({ ...daySummary(peter), date: "2026-12-10", era: "all", eras, common, daily }, site).split("\n")[2];
+    expect(line).toBe("🏰🟨 ⛵🟩 🏺🟩 🏢🟥 🏰🟧 = 372");
+  });
+
+  test("the marks are four emoji that show as emoji by default, one per era", () => {
+    expect(Object.keys(ERA_MARKS).sort()).toEqual(["classical-ancient", "early-modern", "medieval", "modern"]);
+    expect(new Set(Object.values(ERA_MARKS)).size).toBe(4);
+    for (const mark of Object.values(ERA_MARKS)) expect(mark, mark).toMatch(/^\p{Emoji_Presentation}$/u);
+  });
+
+  test("without each map's era (or a wrong count of them), the squares go alone, as on any day", () => {
+    for (const bad of [null, undefined, eras.slice(0, 4)]) {
+      expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", era: "all", eras: bad, daily }, site).split("\n")[2]).toBe("🟩🟨🟧🟩🟥 = 372");
+    }
+  });
+
+  test("the stats' text names the All eras daily and links the home page", () => {
+    expect(statsShareText({ current: 2, best: 4, played: 6, average: 71, era: "all", days: true }, site)).toBe(
+      ["Globeyear All eras stats", "Streak 2 🔥 (best 4)", "Played 6 days · average 71", site].join("\n"),
+    );
   });
 });
 

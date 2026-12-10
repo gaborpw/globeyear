@@ -5,7 +5,17 @@
 // Runs in the five-map project (playwright.config.ts), against the server whose FIVE_MAP_FROM is today. The parent
 // page is answered by Playwright, as in e2e/frame.spec.ts, and Chrome's Local Network Access check is off for the
 // same reason: a public page may not otherwise frame a server on 127.0.0.1.
+import type { FrameLocator } from "@playwright/test";
 import { expect, test } from "./fixtures";
+
+/**
+ * A year inside the era of the map on screen: the frame shows the home page, the All eras daily, each map of its own era.
+ * The slider's first place is the era's first year (a BC year is a negative place, written "200 BC").
+ */
+async function yearOnScreen(game: FrameLocator): Promise<string> {
+  const min = Number(await game.getByRole("slider", { name: "Year" }).getAttribute("min"));
+  return min < 0 ? `${-min} BC` : String(min);
+}
 
 test.use({ launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] } });
 
@@ -24,7 +34,7 @@ test("the five-map daily plays in a frame on petergabor.com, with a player cooki
 
   const reveal = game.getByRole("region", { name: "Your result" });
   for (const k of [1, 2]) {
-    await game.getByRole("textbox", { name: "Year" }).fill("1990");
+    await game.getByRole("textbox", { name: "Year" }).fill(await yearOnScreen(game));
     await game.getByRole("button", { name: "Guess" }).click();
     await expect(reveal).toContainText("/ 100");
     await reveal.getByRole("button", { name: `Next map (${k + 1} of 5)`, exact: true }).click();

@@ -155,6 +155,18 @@
   display: none;
 }
 
+/* On the All eras daily (docs/all-eras-daily.md, section 4), the map's own era and years, which the slider and the box
+   take: on a line of its own under "Map 3 of 5" on a phone, in ink as the count is; after a dot on a wide screen's
+   single header line. On a phone the line has no room for the years beside the two buttons ("Ancient (1000 BC–AD 499)"
+   ran off a 375 px screen), so below 600 px the era's name stands alone: its years are in the era picker, in the
+   message for a year outside them, and on the reveal's line. */
+.row .mapEra {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .pill {
   flex: none;
   min-width: 44px;
@@ -189,6 +201,14 @@
   .row p {
     font-size: 11px;
     letter-spacing: 0.04em;
+  }
+}
+
+/* The map's era stands alone below 600 px (.mapEra above): from there the line beside the buttons has room for its
+   years, "Early modern (1492–1879)" the longest. */
+@media (max-width: 599px) {
+  .row .mapEra .years {
+    display: none;
   }
 }
 
@@ -538,6 +558,10 @@ a.action {
   .row .progress {
     display: inline;
     font-size: 12px;
+  }
+
+  .row .mapEra {
+    display: inline;
   }
 
   .row .sep {

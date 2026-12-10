@@ -13,7 +13,7 @@ import type { FormEvent, ReactNode } from "react";
 import { ApiFailure, TOO_MANY } from "@/lib/api";
 import { askDeleteCode, askSignInCode, deleteAccount, signIn, signOut, signOutEverywhere, whoAmI } from "@/lib/auth";
 import styles from "./Account.module.css";
-import { markSeen } from "./HowToPlay";
+import { SEEN_ALL_KEY, markSeen } from "./HowToPlay";
 
 /** What the page says for a failed call; `typed` is whether the call sent an address the player typed. */
 function problem(e: unknown, typed = false): string {
@@ -108,8 +108,10 @@ export function Account() {
           email={view.email}
           onSubmit={(code) => act(async () => {
             await signIn(view.email, code);
-            // a signed-in player has played before: How to play stays shut on this browser (the ? button still opens it)
+            // a signed-in player has played before: How to play stays shut on this browser (the ? button still opens it),
+            // on the All eras daily the sign-in goes back to as well
             markSeen();
+            markSeen(SEEN_ALL_KEY);
             // straight back to the game, signed in (Peter, 9 December 2026); the round there asks the server afresh,
             // and the refresh has the footer's link drawn again as "Account"
             router.push("/");

@@ -13,10 +13,14 @@
 // line out. The card shows the maps in the player's own order, as they played them; the share text's squares go in
 // the day's common order (`common`), so the third square is the same map for everyone (docs/five-map-daily.md, "Order
 // per player").
+//
+// On the All eras daily (docs/all-eras-daily.md, section 6) each column is labelled with its map's era in place of
+// "Map 1" ("Early modern" on two lines on a narrow phone), a screen reader hears "Map 1, Medieval: 84", and the share
+// text puts each map's era mark before its square and links the home page, the All eras daily's own.
 import { useEffect, useRef, useState } from "react";
 import { daySummary } from "../game/day";
-import { dailyPath } from "../game/eras";
-import type { Era } from "../game/eras";
+import { ERA_NAMES, dailyPath } from "../game/eras";
+import type { Daily } from "../game/eras";
 import { dayShareText } from "../game/share";
 import type { PlayedRound } from "../lib/api";
 import { RevealDaily } from "./RevealDaily";
@@ -28,7 +32,8 @@ type Props = {
   played: PlayedRound[];
   /** The player's map numbers in the day's common order (DayView's `common`), for the share text; null when not known. */
   common: number[] | null;
-  era: Era;
+  /** The daily: an era's, or "all" for the All eras daily, whose rounds each name their own era. */
+  era: Daily;
   /**
    * The player's local date the day was started on (YYYY-MM-DD): the countdown runs to the midnight ending it, and the
    * share text gives it as the day's date.
@@ -53,12 +58,15 @@ export function DayCard({ played, common, era, day, streak, dailyAverage, onRand
     if (justFinished) scoreRef.current?.focus();
   }, [justFinished]);
 
-  // the share links to the era's own daily; the streak line only once both numbers
-  // are in, read when Share is pressed
+  // each map's era, on the All eras daily (each of its rounds names one); null on an era's own day
+  const eras = era === "all" && played.every((p) => p.era !== undefined) ? played.map((p) => p.era!) : null;
+
+  // the share links to the daily's own page (the home page, the site's address alone, for All eras); the streak line
+  // only once both numbers are in, read when Share is pressed
   const share = () =>
     dayShareText(
-      { ...summary, date: day, common, era, daily: streak !== null && dailyAverage !== null ? { streak, average: dailyAverage } : null },
-      window.location.origin + dailyPath(era),
+      { ...summary, date: day, common, era, eras, daily: streak !== null && dailyAverage !== null ? { streak, average: dailyAverage } : null },
+      window.location.origin + (era === "all" ? "" : dailyPath(era)),
     );
 
   return (
@@ -88,10 +96,10 @@ export function DayCard({ played, common, era, day, streak, dailyAverage, onRand
               <span className={styles.mapTrack} aria-hidden="true">
                 <span className={styles.mapBar} style={{ height: `${Math.max(2, score)}%` }} />
               </span>
-              <span className={styles.mapLabel} aria-hidden="true">
-                Map {i + 1}
+              <span className={eras ? `${styles.mapLabel} ${styles.mapEra}` : styles.mapLabel} aria-hidden="true">
+                {eras ? ERA_NAMES[eras[i]] : `Map ${i + 1}`}
               </span>
-              <span className={styles.hidden}>{`Map ${i + 1}: ${score}`}</span>
+              <span className={styles.hidden}>{eras ? `Map ${i + 1}, ${ERA_NAMES[eras[i]]}: ${score}` : `Map ${i + 1}: ${score}`}</span>
             </li>
           ))}
         </ol>

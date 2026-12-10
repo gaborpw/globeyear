@@ -7,17 +7,20 @@
 // spread's addresses, and the guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as
 // the API requires, with a body even when it has nothing to say (`{}`).
 import type { PlayFile } from "../components/globe/draw";
-import type { Era } from "../game/eras";
+import type { Daily, Era } from "../game/eras";
 import type { Names } from "../components/globe/labels";
 import type { SetState, SetView } from "../server/random-set";
-import type { DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult } from "../server/rounds";
+import type { AllErasDayView, DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult } from "../server/rounds";
 import type { Spread } from "../server/spread";
 import type { Stats } from "../server/stats";
 
-export type { DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult, SetState, SetView, Spread, Stats };
+export type { AllErasDayView, DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult, SetState, SetView, Spread, Stats };
 
-/** `&era=<era>` for an older era, nothing for the modern one, whose addresses are as they always were. */
-const eraQuery = (era: Era) => (era === "modern" ? "" : `&era=${encodeURIComponent(era)}`);
+/**
+ * `&era=<era>` for an older era or the All eras daily (`all`), nothing for the modern one, whose addresses are as they
+ * always were.
+ */
+const eraQuery = (era: Daily) => (era === "modern" ? "" : `&era=${encodeURIComponent(era)}`);
 
 /**
  * What the page says when the API refuses a call as too many (too_many: past a player's 60 new puzzles a minute, say,
@@ -74,13 +77,18 @@ export function getDaily(date: string, era: Era = "modern"): Promise<PuzzleView>
 /**
  * GET /api/day: the player's day of the era's daily for their local date. On a five-map day (`maps` 5) the rounds
  * played with their results and the next round to play; on a one-map day (before FIVE_MAP_FROM, or with it unset) the
- * page plays the day through getDaily, as it always has.
+ * page plays the day through getDaily, as it always has. With `era` "all", the All eras daily's day: always five maps,
+ * each round naming its own era and range (not_found while the data holds fewer than two eras).
  */
-export async function getDay(date: string, era: Era = "modern"): Promise<DayView> {
-  const day = await call<DayView>(`/api/day?date=${encodeURIComponent(date)}${eraQuery(era)}`);
+export async function getDay(date: string, era: Daily = "modern"): Promise<DayView | AllErasDayView> {
+  const day = await call<DayView | AllErasDayView>(`/api/day?date=${encodeURIComponent(date)}${eraQuery(era)}`);
   // the page walks the rounds, so an answer in any other shape is no answer
   if ((day.maps !== 1 && day.maps !== 5) || !Array.isArray(day.played) || typeof day.number !== "number") throw new ApiFailure(null);
   if (day.maps === 5 && day.next === null && day.played.length === 0) throw new ApiFailure(null);
+  // an All eras round names its era and range, which the slider takes: one without them is no answer
+  if (day.era === "all" && [...day.played, ...(day.next ? [day.next] : [])].some((r) => typeof r.era !== "string" || typeof r.range !== "object")) {
+    throw new ApiFailure(null);
+  }
   return day;
 }
 
@@ -133,7 +141,7 @@ export function sendGuess(guess: { puzzleId: string; year: number; tookMs: numbe
 }
 
 /** GET /api/stats: this browser's player's stats in the era, counted up to the player's local date. */
-export async function getStats(date: string, era: Era = "modern"): Promise<Stats> {
+export async function getStats(date: string, era: Daily = "modern"): Promise<Stats> {
   const stats = await call<Stats>(`/api/stats?date=${encodeURIComponent(date)}${eraQuery(era)}`);
   // the sheet draws a bar per bucket, so an answer in any other shape is no answer
   if (typeof stats.daily !== "object" || stats.daily === null || typeof stats.random !== "object" || stats.random === null) {

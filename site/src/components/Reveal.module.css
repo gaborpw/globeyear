@@ -399,6 +399,12 @@
   white-space: nowrap;
 }
 
+/* On the All eras daily the label is the map's era (docs/all-eras-daily.md, section 6): "Early modern" may take two
+   lines in a narrow phone's column, so it wraps at its space. */
+.mapEra {
+  white-space: normal;
+}
+
 /* The day card's head: the total ("412 / 500") with Hide at its right, and the average on the line under the total,
    on every screen. Side by side, a wide font (CI's Linux one) pushed Hide off a 375 px phone. */
 .day .head {

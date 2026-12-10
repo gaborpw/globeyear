@@ -13,7 +13,8 @@ import type { APIResponse, Page } from "@playwright/test";
 import { EDGE_ADDRESS, expect, forwardedFor, test } from "./fixtures";
 
 const FOOT = "Borders are approximate, drawn for world scale";
-const PAGES = ["/", "/random", "/credits", "/no-such-page"];
+// /random redirects to /era/modern/random since the All eras daily took the home page: the page itself is checked
+const PAGES = ["/", "/era/modern", "/era/modern/random", "/credits", "/no-such-page"];
 
 /** Today's date in UTC as YYYY-MM-DD: the server takes it whatever the test machine's zone. */
 const today = () => new Date().toISOString().slice(0, 10);
@@ -162,7 +163,8 @@ test.describe("the game under the policy", () => {
   test("a full round, Share, Stats, How to play, a random year and Credits run with no policy violation and no error", async ({ page }) => {
     const troubles = await watchForTrouble(page);
 
-    await page.goto("/");
+    // the Modern daily's own page; the home page, the All eras daily, is visited at the end
+    await page.goto("/era/modern");
     const help = page.getByRole("dialog", { name: "How to play" });
     await expect(help).toBeVisible();
     await help.getByRole("button", { name: "Close" }).click();
@@ -210,9 +212,11 @@ test.describe("the game under the policy", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
+    // "Play today's puzzle" goes home, to the All eras daily, its How to play opening once more
     await page.getByRole("main").getByRole("link", { name: "Play today's puzzle" }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+    await expect(page.getByTestId("era-line")).toContainText("All eras");
+    await expect(help).toBeVisible();
 
     expect(await troubles()).toEqual([]);
   });
@@ -266,7 +270,7 @@ test.describe("the fixed pages", () => {
   // against the per-address rate limit (300 a minute). Each test now has an address of its own (e2e/fixtures.ts), but
   // the HTML is all this test needs.
   test("the foot line and its Credits link are in every page's HTML, the round's pages included", async ({ request }) => {
-    for (const pagePath of ["/", "/random", "/credits", "/no-such-page"]) {
+    for (const pagePath of ["/", "/era/modern/random", "/credits", "/no-such-page"]) {
       const html = await (await request.get(pagePath)).text();
       // Then the Privacy link (React may mark the text join with an empty comment), and the account link, rendered per
       // request (src/app/layout.tsx, AccountLink), so its Suspense placeholder may follow; with sign-in off, as on this

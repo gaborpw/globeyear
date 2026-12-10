@@ -497,3 +497,16 @@ These replace what the sections above say where they differ.
     This replaces the one-map-a-day rule for the daily only; random play
     stays one map at a time until random sets of five ship, a later
     change (`docs/five-map-daily.md`, section 7, pull request 5).
+14. **The All eras daily, at the home page (10 December 2026).** Peter:
+    "all eras so they stay within their era for a guess so its not too
+    hard but it can be modern or ancient or the other ones we have".
+    Five maps a day, the same for everyone, each from one of the eras,
+    at most two from one era, each guessed inside its own era and
+    scored on that era's curve (`docs/all-eras-daily.md`). His answers:
+    A, the name "All eras"; B, at most two maps from one era; C, "All
+    eras is home": it is the home page, and the Modern daily moved to
+    `/era/modern` (its random sets to `/era/modern/random`; `/random`
+    redirects there, `/all` to the home page); D, random sets for All
+    eras "Later, if players ask". It has its own stats, streak, share
+    text (an era mark before each square) and spread. This replaces the
+    Modern daily as the home page; the four era dailies are unchanged.
