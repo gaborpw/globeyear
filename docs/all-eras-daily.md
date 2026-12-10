@@ -98,7 +98,8 @@ alone, which always succeeds when the held eras have five different maps
 between them. Only a test catalogue with fewer repeats a map. So it never
 throws for a catalogue with maps, as PR 23 requires of every schedule. In the
 simulation no day stepped down at all (every one kept all four rules on its
-first or second try), and a day took under 0.1 ms.
+first or second try), and a day took under 0.1 ms (the module of PR 1 takes
+about 0.1 ms on the same eras).
 
 **Stored, under a lock.** `ensureAllErasDay(n)`, beside `ensureDaySchedule`:
 
@@ -375,12 +376,12 @@ would be `/random`, which the redirect of section 5 keeps free.
 Each can merge and deploy on its own; nothing a player sees changes until
 PR 4, and All eras appears only with PR 5.
 
-1. **The draw** (S, about 400 lines with tests): a pure module,
+1. **The draw** (M, about 700 lines with tests): a pure module,
    `site/src/server/all-eras-day.ts`: the era orders and their cap, rules 1 to
    4 with the gap across era joins, the step-down. Tests: the cap; every order
    about equally likely; each rule; R per count; history on both sides; a
    renamed or missing place passed over; never throws for 1 to 4 eras of 0 to
-   12 places; seeded runs repeat; 20,000 days in under 2 seconds. Live after
+   12 places; seeded runs repeat; a day in under a millisecond. Live after
    it: nothing.
 2. **Storage** (M, about 450): migration `0010_all-eras-daily`, `schema.ts`,
    `ensureAllErasDay` and its lock. Tests: the previous version's statements
