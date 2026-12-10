@@ -111,6 +111,25 @@ cycles. Rules for each map placed, in order of importance:
    stored keep the order they were written with; the rule applies from the
    next cycle the schedule writes.
 
+   **Since 10 December 2026 the modern gap is 8 places** (Peter: "Do 8
+   apart and can you update today's so it has the 1880 ones as well"),
+   inside a day and against the day before (`MODERN_DAY_GAP` in
+   `site/src/server/day-schedule.ts`); the older eras keep 5. With 1880 to
+   1944 in (data release v0.4.0) the modern era has 105 places, one a year
+   from 1880 to 1982 (93 places) and spans of several years after, and
+   Daily #8 showed five maps close in years. A simulation of the generator
+   on the v0.4.0 spans, a day's first year to its last: at 5 places, a
+   median of 87 years and 11% of days under 60 years; at 8, a median of
+   91.5 years and 4% under 60, every day's five at least 8 places apart.
+   Against the day before the generator asks for 8 and steps down a cycle
+   at a time to what a cycle can keep: on these spans 6 or 7, and 5 in
+   about one cycle in 60; no simulated cycle went under the old 5, though
+   the step-down could go lower if every try failed. A cycle takes about a
+   tenth of a second (the levels it steps down through). Random sets of
+   the modern era keep 8 too ("Random sets" below). A smaller catalogue
+   steps both gaps down as before and never stops; 46 modern maps keep 5
+   or more inside a day but only 1 or 2 against the day before.
+
 Why R is half the average and not more: with R near `maps / 5` the order
 freezes. For 46 maps and R = 8, the last eight days cover 40 maps, so only
 6 can come tomorrow, and a player keeping notes would know tomorrow's five.
@@ -244,6 +263,19 @@ Rules:
   day ahead. Days opened, and every day before them, stay as they were;
   the older eras' days are not touched. It is the one exception to
   stored days never changing.
+- **The modern days from day 8 are to be drawn again, at 8 places
+  apart** (Peter, 10 December 2026: "Do 8 apart and can you update
+  today's so it has the 1880 ones as well"; told it deletes today's
+  plays, his included, "Redraw today too"). Day 8 (10 December 2026,
+  "Daily #8") was one of the days 0008 kept, up to the last one opened
+  when it ran, so it has its 1945 to 2025 maps, and the days after it
+  were drawn at the old gap of 5. The gap of 8 holds for every day the
+  schedule writes from now on. The stored days from day 8 on are deleted,
+  played or not, and drawn again by a migration in the next pull request,
+  merged once this one is live, so that the version still serving while
+  it runs already draws at 8. A tab left open on a round the server no
+  longer has asks for the day again on its next guess or map, which then
+  opens as unplayed; nothing of a day is kept in the browser.
 - **Numbering**: day numbers do not change, so "Daily #N" carries on and
   every old result keeps its number and date.
 - **Stats** (Peter, B1): an old one-map day is a
@@ -349,8 +381,9 @@ Rules:
 ### Random sets (Peter, C2)
 
 - **Picked**: `POST /api/random/set` with the era draws five different
-  maps of it at random, with the same 5-place gap inside the set as a
-  day (rule 3 inside a day, all eras), each with a year from its spans
+  maps of it at random, with the same gap inside the set as a day (rules
+  3 and 4 inside a day: 5 places in the older eras, 8 in the modern era
+  since 10 December 2026), each with a year from its spans
   (`pickYear`) and a starting view, as a random round's are now. It never
   throws: the gap steps down as the schedule's does, and an era of fewer
   than five maps repeats maps.
@@ -410,14 +443,18 @@ Unit:
 - The generator: every map once per cycle; no map twice in a day; no
   repeat within R days, across cycles and across calls that start from
   stored history; older eras' gaps inside the day and against the day
-  before; modern's gap inside the day; R per count (46 gives 4, 80 gives
-  8, 116 gives 11, 151 gives 15); never throws for 0 to 12 maps, a world
-  that comes back, or a catalogue that grows from 46 to 80; seeded runs
-  repeat; 2,000 days of the largest era in under a second.
+  before; modern's gap inside the day (8 places on v0.4.0's 105 maps
+  since 10 December 2026) and at least 5 against the day before; R per
+  count (46 gives 4, 80 gives 8, 116 gives 11, 151 gives 15); never
+  throws for 0 to 12 maps (and sizes up to 46 at 8), a world that comes
+  back, or a catalogue that grows from 46 to 80; seeded runs repeat; 2,000
+  days of the largest era in under a second.
 - Day score and stats merging: rounding, one-map and five-map days
   together, the streak rule with an unfinished day (A1).
-- Random set picking: five different maps, the gap inside the set,
-  never throws for 0 to 12 maps; the set's share text.
+- Random set picking: five different maps, the gap inside the set (8
+  places for the modern era since 10 December 2026, 5 for the older
+  ones), never throws for 0 to 12 maps (0 to 40 at 8); the set's share
+  text.
 - Share: the day text above, exactly, for a modern day and an older
   era's; every colour band's edges (49, 50, 74, 75, 89, 90, 100); the
   common order; the streak and the average given, and the line left out

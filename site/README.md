@@ -67,10 +67,11 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
 - **Schedule.** `ensureDaySchedule` (`src/server/five-map-schedule.ts`) writes each era's five-map days, round by
   round, to the table `day_round`, from `FIVE_MAP_FROM`'s day on; for any earlier day, or with the variable `off`, it
   writes nothing and says the day is one map. It appends whole cycles of the generator in `src/server/day-schedule.ts`
-  (five different maps a day, at least 5 places apart in the era's list; in an older era also 5 from the day before;
-  no map again within R days, R = maps / 10), the last day of a cycle finished by the next. Its first cycle keeps away
-  from the one-map days before it; what was shown is read through the catalogue's aliases. It locks, starts and fills
-  backwards as the older eras' schedule does (`ensureEraSchedule`), and never stops for what is stored.
+  (five different maps a day, apart in the era's list by the era's gap, inside a day and from the day before: 5
+  places in an older era, 8 in the modern one since 10 December 2026; no map again within R days, R = maps / 10), the
+  last day of a cycle finished by the next. Its first cycle keeps away from the one-map days before it; what was shown
+  is read through the catalogue's aliases. It locks, starts and fills backwards as the older eras' schedule does
+  (`ensureEraSchedule`), and never stops for what is stored.
 - **Database.** Migration `0004_five-map-daily` adds `day_round`, and a puzzle kind `day_round` that names its day
   and round in two new columns, `round_day` and `round_no`, never in `daily_number` or `era_day`, so the one-a-day
   indexes and every statement of the previous version run as before (`test/db/schema.db.test.ts` checks).
@@ -83,6 +84,12 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
   eras' days stay. The next request starts a whole new cycle the day after the last kept one, keeping the rules
   against the days before it; the cycle the cut falls in is left short. It runs once, at the deploy that ships it,
   under the schedules' locks (`test/db/redraw-modern-days.db.test.ts`).
+- **The modern gap of 8 places (10 December 2026).** Peter: "Do 8 apart and can you update today's so it has the 1880
+  ones as well". The modern era's gap became 8 places (`MODERN_DAY_GAP`), inside a day and against the day before,
+  for every day the schedule writes from now on and for random sets. The stored modern days from day 8 (10 December
+  2026) on are deleted and drawn again by a migration in the next pull request ("Redraw today too", Peter, told it
+  deletes today's plays), merged once this one is live. A tab left open on a round the server no longer has asks for
+  the day again on its next guess or map (`e2e/five-map.spec.ts`).
 - **Server.** `GET /api/day` (below) gives a player's day: the rounds played with their results and the next round,
   so a reload resumes on the next unplayed map. A round's puzzle (kind `day_round`) is made from its `day_round` row
   when it is first asked for; the next round's id is sent only once the guess before it is stored, and a guess on
@@ -94,10 +101,10 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
 - **Random sets.** Once the server's UTC date reaches the first five-map day (`DAILY_EPOCH`'s with `FIVE_MAP_FROM`
   unset, never with it `off`), random play is in sets of five maps of one era, played in order as a five-map day is
   (`src/server/random-set.ts`). A set's five maps are drawn at random by `pickSet` (`src/server/set-pick.ts`): five
-  different maps, at least 5 places apart in the era's list as a day's are, stepping down when the era is too small,
-  never stopping. Migration `0006_random-sets` adds the table `random_set`
-  and two things to `puzzle`: `set_id` (the set, deleted with it) and the `round_no` the five-map daily added; a set's
-  five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
+  different maps, apart in the era's list by the era's gap as a day's are (5 places, 8 in the modern era since
+  10 December 2026), stepping down when the era is too small, never stopping. Migration `0006_random-sets` adds the
+  table `random_set` and two things to `puzzle`: `set_id` (the set, deleted with it) and the `round_no` the five-map
+  daily added; a set's five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
   guess on its rounds is `not_found`, so deleting a player deletes their sets, rounds and results with nothing of
   anyone else's. A single random round (`POST /api/random`, kept for old tabs) names no set and plays as before.
 - **Share.** After the fifth map the day card's Share sends `dayShareText` (`src/game/share.ts`), in the look Peter
