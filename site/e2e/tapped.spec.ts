@@ -42,7 +42,7 @@ async function openRandom(page: Page): Promise<Round> {
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   const play: PlayFile = await (await mapAnswer).json();
   const { names }: { names: Names } = await (await namesAnswer).json();
   await expect(page.locator("canvas")).toHaveAttribute("data-lon", /\d/);

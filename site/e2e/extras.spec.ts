@@ -41,7 +41,7 @@ async function openRound(page: Page, path: "/" | "/random"): Promise<PuzzleView>
   await expect(help).toBeVisible();
   await help.getByRole("button", { name: "Close" }).click();
   const view: PuzzleView = await (await puzzle).json();
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   return view;
 }
 

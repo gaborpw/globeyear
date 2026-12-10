@@ -46,7 +46,7 @@ async function open(page: Page, path: string): Promise<PuzzleView> {
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
   const view: PuzzleView = await (await puzzle).json();
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   return view;
 }
 
@@ -89,10 +89,16 @@ test.describe("with older eras in the data", () => {
       const view = await open(page, "/era/classical-ancient");
       const slider = page.getByRole("slider", { name: "Year" });
       const box = page.getByRole("textbox", { name: "Year" });
-      // the middle of 1000 BC to AD 499, written as the page writes it
-      await expect(box).toHaveValue("250 BC");
-      await expect(slider).toHaveAttribute("aria-valuetext", "250 BC");
+      // no year until one is picked (Peter's phone test, 9 December 2026): the box is empty and the slider says so
+      await expect(box).toHaveValue("");
+      await expect(slider).toHaveAttribute("aria-valuetext", "No year picked");
+      await expect(page.getByRole("button", { name: "Guess" })).toBeDisabled();
       await expect(box).toHaveAttribute("inputmode", "text");
+      // a step of the slider picks one, from where it rests in the middle of 1000 BC to AD 499 (250 BC), written as the
+      // page writes it
+      await slider.press("ArrowRight");
+      await expect(box).toHaveValue("249 BC");
+      await expect(slider).toHaveAttribute("aria-valuetext", "249 BC");
 
       // the slider has no place for year 0: one step up from 1 BC is AD 1
       await slider.fill("-1");
@@ -182,6 +188,25 @@ test.describe("with older eras in the data", () => {
       const nearest = Math.min(...held.map((s) => (geoDistance(geoCentroid(s), [view.view.lon, view.view.lat]) * 180) / Math.PI));
       expect(nearest, path).toBeLessThan(45);
     }
+  });
+
+  // Peter's phone test, 9 December 2026: a round started on the middle of its era, so Guess pressed without looking
+  // scored well. Every era's daily and random round starts with no year.
+  test("every era's daily and random round starts with no year, and Guess sends nothing until one is picked", async ({ page }) => {
+    test.skip(held.length === 0, "the data has no older era");
+    const sent: string[] = [];
+    page.on("request", (r) => { if (r.url().endsWith("/api/guess")) sent.push(r.url()); });
+    await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+    for (const path of held.flatMap((era) => [`/era/${era}`, `/era/${era}/random`])) {
+      await page.goto(path);
+      const box = page.getByRole("textbox", { name: "Year" });
+      await expect(box, path).toHaveValue("");
+      await expect(page.getByRole("slider", { name: "Year" }), path).toHaveAttribute("aria-valuetext", "No year picked");
+      await expect(page.getByRole("button", { name: "Guess" }), path).toBeDisabled();
+      await box.press("Enter");
+      await expect(page.locator("#year-message"), path).toHaveText("Pick a year first: slide or type one.");
+    }
+    expect(sent).toEqual([]);
   });
 
   test("the credits page carries the credit the eras' data carries, word for word", async ({ page }) => {

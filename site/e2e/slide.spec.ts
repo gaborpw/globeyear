@@ -34,7 +34,7 @@ async function openRandom(page: Page, path = "/random"): Promise<PuzzleView> {
   const puzzle = page.waitForResponse(isPuzzle);
   expect((await page.goto(path))?.status()).toBe(200);
   const view: PuzzleView = await (await puzzle).json();
-  await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   return view;
 }
 
@@ -233,7 +233,7 @@ test("a played daily opened again shows the line's end at once, with no slide", 
   await watchCount(page);
   await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   const result = await guess(page, "1950");
   const line = page.getByTestId("slide");
   await expect(line).toHaveAttribute("data-done", "true");

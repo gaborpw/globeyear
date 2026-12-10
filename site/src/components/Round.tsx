@@ -113,7 +113,13 @@ function resultOnly({ guess, distance, score, span, clues }: RoundResult): Round
   return { guess, distance, score, span, clues };
 }
 
-/** The year the slider starts on: the middle of the range, never year 0, which does not exist. */
+/**
+ * Guess before a year is picked: what it says (on a press, and to a screen reader as the reason it is unavailable).
+ * A round starts with no year (YearPicker.tsx), so Guess pressed without looking sends nothing.
+ */
+export const PICK_A_YEAR = "Pick a year first: slide or type one.";
+
+/** Where the slider rests before a year is picked: the middle of the range, never year 0, which does not exist. */
 function middleOf(range: { min: number; max: number }): number {
   const middle = Math.round((range.min + range.max) / 2);
   return middle === 0 ? 1 : middle;
@@ -240,6 +246,9 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         const { map, names } = await getPuzzleMap(puzzle.puzzleId);
         if (cancelled) return;
         const middle = middleOf(puzzle.range);
+        // The same puzzle again: the page shown again on going back to it (Next.js keeps it), which asks for its puzzle
+        // again while the round stays on screen. A year typed meanwhile is kept, not wiped as the answer comes.
+        const again = current.current === puzzle.puzzleId;
         startedAt.current = performance.now();
         current.current = puzzle.puzzleId;
         nextMap.current = null;
@@ -251,8 +260,10 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
         setJustGuessed(false);
         // a played daily opens on its reveal (or a finished day on its card), which shows the streak
         if (puzzle.kind === "daily" && puzzle.result) loadStats();
-        setYear(middle);
-        setText(yearText(middle, puzzle.range.min < 0));
+        if (!again) {
+          setYear(middle);
+          setText("");
+        }
         setStatus("ready");
       } catch (e) {
         // an older era's not_found is the data lacking the era; anything else not found is a failure, as before
@@ -300,6 +311,8 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
   }, [kind, era, inSet, reload, router]);
 
   const range = round?.puzzle.range;
+  // a year is picked once the box holds anything: the slider fills it, and so does typing; the box's text is the guess
+  const hasYear = text.trim() !== "";
   const onText = (value: string) => {
     setText(value);
     setMessage(null);
@@ -317,6 +330,10 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
     event.preventDefault();
     // the ref stops a second tap that lands before the button is disabled; the server keeps only one guess anyway
     if (!round || result || inFlight.current || settling) return;
+    if (!hasYear) {
+      setMessage(PICK_A_YEAR);
+      return;
+    }
     const parsed = parseYear(text, round.puzzle.range);
     if (!parsed.ok) {
       setMessage(parsed.message);
@@ -402,7 +419,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
       setPicked(null);
       setMessage(null);
       setYear(middle);
-      setText(yearText(middle, round.puzzle.range.min < 0));
+      setText("");
     } catch (e) {
       if (current.current !== round.puzzle.puzzleId) return;
       // "Try again" asks for the day again, which opens on this same next map
@@ -555,9 +572,19 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
               </p>
             ) : null}
             <YearPicker range={round.puzzle.range} text={text} year={year} onText={onText} onYear={onYear} messageId={message ? "year-message" : undefined} />
-            <button type="submit" className={styles.guess} disabled={sending || settling} aria-busy={sending}>
+            {/* Unavailable until a year is picked, but aria-disabled rather than disabled: it stays in the tab order and
+                says why to a screen reader, and a press (or Enter in the box) shows the same words over the bar. */}
+            <button
+              type="submit"
+              className={styles.guess}
+              disabled={sending || settling}
+              aria-disabled={hasYear ? undefined : true}
+              aria-describedby={hasYear ? undefined : "guess-why"}
+              aria-busy={sending}
+            >
               Guess
             </button>
+            {hasYear ? null : <span id="guess-why" className={styles.hidden}>{PICK_A_YEAR}</span>}
           </form>
         ) : null}
         {status === "ready" && result ? <p className={styles.after}>Turn the globe and tap a country to see its name.</p> : null}

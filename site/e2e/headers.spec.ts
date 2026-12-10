@@ -164,7 +164,7 @@ test.describe("the game under the policy", () => {
     const help = page.getByRole("dialog", { name: "How to play" });
     await expect(help).toBeVisible();
     await help.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     // the globe is drawn: the canvas has a picture
     await expect.poll(() => page.evaluate(() => {
       const c = document.querySelector("canvas");
@@ -201,7 +201,7 @@ test.describe("the game under the policy", () => {
 
     await page.getByRole("button", { name: "Play a random year" }).click();
     await expect(page).toHaveURL(/\/random$/);
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
 
     await page.getByRole("link", { name: "Credits" }).click();
     await expect(page).toHaveURL(/\/credits$/);

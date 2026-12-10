@@ -43,7 +43,7 @@ async function openRound(page: Page, path: "/" | "/random" = "/") {
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
   await puzzle;
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   await globeDrawn(page);
 }
 

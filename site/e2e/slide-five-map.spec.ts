@@ -26,7 +26,7 @@ test.use({ timezoneId: "UTC" });
 async function playFive(page: Page, last: string): Promise<void> {
   const reveal = page.getByRole("region", { name: "Your result" });
   for (let k = 1; k <= 5; k++) {
-    await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     // no line before the guess
     await expect(page.getByTestId("slide")).toHaveCount(0);
     await page.getByRole("textbox", { name: "Year" }).fill(YEARS[k - 1]);
@@ -95,7 +95,7 @@ test.describe("Next map pressed while the dot still slides", () => {
     const reveal = page.getByRole("region", { name: "Your result" });
     for (const [k, year] of [[1, "1945"], [2, "2025"]] as const) {
       await expect(page.getByTestId("day-progress")).toHaveText(`Map ${k} of 5`);
-      await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+      await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
       await page.getByRole("textbox", { name: "Year" }).fill(year);
       const answer = page.waitForResponse(isGuess);
       await page.getByRole("button", { name: "Guess", exact: true }).click();
@@ -107,7 +107,7 @@ test.describe("Next map pressed while the dot still slides", () => {
       await expect(reveal).toHaveCount(0);
     }
     await expect(page.getByTestId("day-progress")).toHaveText("Map 3 of 5");
-    await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     expect(errors).toEqual([]);
   });
 });

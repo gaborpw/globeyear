@@ -60,7 +60,7 @@ async function openNewSet(page: Page): Promise<SetView> {
   const set: SetView = await (await made).json();
   expect(set.played).toEqual([]);
   expect(set.next.round).toBe(1);
-  await expect(button(page, "Guess")).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   return set;
 }
 
@@ -97,7 +97,9 @@ async function playOn(page: Page, from: number, before: RoundResult[] = []): Pro
       expect(await onScreen(page, `Next map (${k + 1} of 5)`, reveal)).toBe(true);
       await next.click();
       await expect(reveal).toHaveCount(0);
-      await expect(button(page, "Guess")).toBeEnabled();
+      // the next map starts with no year either (Peter's phone test, 9 December 2026)
+      await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
+      await expect(button(page, "Guess")).toBeDisabled();
     } else {
       expect(answer.next).toBeNull();
       await expect(button(page, "Play again")).toBeVisible();
@@ -183,7 +185,7 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       expect(fresh.next.round).toBe(1);
       await expect(progress(page)).toHaveText("Map 1 of 5");
       await expect(page.getByRole("region", { name: "Your set" })).toHaveCount(0);
-      await expect(button(page, "Guess")).toBeEnabled();
+      await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     });
   });
 }
@@ -206,7 +208,7 @@ test.describe("a half-played set", () => {
     expect(resumed.played[0].puzzleId).toBe(set.next.puzzleId);
     expect(resumed.next.round).toBe(3);
     await expect(progress(page)).toHaveText("Map 3 of 5");
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
 
     const made = page.waitForResponse(isSetPost);
     await button(page, "New set").click();
@@ -214,7 +216,7 @@ test.describe("a half-played set", () => {
     expect(fresh.next.round).toBe(1);
     expect(fresh.next.puzzleId).not.toBe(set.next.puzzleId);
     await expect(progress(page)).toHaveText("Map 1 of 5");
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
 
     // the fresh set is the one a reload now resumes
     const again = page.waitForResponse(isSetGet);
@@ -240,7 +242,7 @@ test.describe("a set replaced in another tab", () => {
     expect((await refused).status()).toBe(404);
     expect(((await (await resumed).json()) as SetState).set?.next.puzzleId).toBe(fresh.next.puzzleId);
     await expect(progress(page)).toHaveText("Map 1 of 5");
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
   });
 });
