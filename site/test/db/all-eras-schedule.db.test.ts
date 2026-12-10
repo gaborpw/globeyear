@@ -7,7 +7,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Era, OlderEra } from "../../src/game/eras";
-import { ensureAllErasDay } from "../../src/server/all-eras-schedule";
+import { MAX_DAY, ensureAllErasDay } from "../../src/server/all-eras-schedule";
 import { MAX_PER_ERA } from "../../src/server/all-eras-day";
 import { spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
@@ -161,7 +161,9 @@ describe("ensureAllErasDay", () => {
         // the day before, stored under the old ids
         await db.insert(allErasRound).values(before.map((p, k) => rowAt(renamed, n - 1, k + 1, p, idOf("e", p))));
         await ensureAllErasDay(n, { db, catalogues: [renamed], rng: seeded(n), from: null });
-        for (const p of (await dayOf(db, n)).map(place)) {
+        const rows = await dayOf(db, n);
+        expectWholeDay(rows, [renamed], DAY_MAPS);
+        for (const p of rows.map(place)) {
           for (const q of before) expect(Math.abs(p - q), `day ${n}: ${p} after ${q}`).toBeGreaterThanOrEqual(dayGapOf("modern"));
         }
       }
@@ -205,11 +207,28 @@ describe("ensureAllErasDay", () => {
     });
   });
 
+  test("the last day the column holds is drawn, its history read up to it; a day past it is refused before any query", async () => {
+    await withDb(async (db) => {
+      // a day stored the day before: its maps are kept back, as any day before is
+      const before = [5, 30, 55, 80, 100];
+      await db.insert(allErasRound).values(before.map((p, k) => rowAt(MODERN, MAX_DAY - 1, k + 1, p)));
+      await ensureAllErasDay(MAX_DAY, { db, catalogues: [MODERN], rng: seeded(7), from: null });
+      const rows = await dayOf(db, MAX_DAY);
+      expectWholeDay(rows, [MODERN], DAY_MAPS);
+      const place = placeIn([MODERN]);
+      for (const p of rows.map(place)) for (const q of before) expect(p, `${p} after ${q}`).not.toBe(q);
+      // a database that throws on any use: the refusal comes first
+      const untouchable = new Proxy({}, { get: () => { throw new Error("the database was asked"); } }) as Db;
+      await expect(ensureAllErasDay(MAX_DAY + 1, { db: untouchable, catalogues: ALL, from: null })).rejects.toThrow(`from 1 to ${MAX_DAY}`);
+    });
+  });
+
   test("refuses a day that is not a whole number from 1, an era's catalogue given twice, and catalogues with no maps", async () => {
     await withDb(async (db) => {
       const deps = { db, catalogues: ALL, rng: seeded(6), from: null };
       await expect(ensureAllErasDay(0, deps)).rejects.toThrow("whole number from 1");
       await expect(ensureAllErasDay(1.5, deps)).rejects.toThrow("whole number from 1");
+      await expect(ensureAllErasDay(MAX_DAY + 1, deps)).rejects.toThrow("whole number from 1");
       await expect(ensureAllErasDay(5, { ...deps, catalogues: [MODERN, MODERN] })).rejects.toThrow("once");
       await expect(ensureAllErasDay(5, { ...deps, catalogues: [{ ...MODERN, maps: [] }] })).rejects.toThrow("no maps");
       expect(await db.select().from(allErasRound)).toEqual([]);

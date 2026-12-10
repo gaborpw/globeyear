@@ -892,10 +892,16 @@ describe("the All eras daily", () => {
         await db.execute(
           sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id, set_id, round_no) values ('random', ${MAP}, 1950, 1, 2, ${p}, ${s}, 1)`,
         );
-        await db.insert(result).values(aResult(p, round));
+        const [{ id: guessed }] = await db.execute<{ id: string }>(
+          sql`insert into result (player_id, puzzle_id, guess_year, distance, score, local_date, took_ms) values (${p}, ${round}, 1951, 1, 96, '2027-01-10', 5000) returning id`,
+        );
 
         await migrate(db, { migrationsFolder: MIGRATIONS });
 
+        // the guess written before the migration is there after it, as it was
+        expect(await db.select({ id: result.id, playerId: result.playerId, puzzleId: result.puzzleId, guessYear: result.guessYear }).from(result)).toEqual([
+          { id: guessed, playerId: p, puzzleId: round, guessYear: 1951 },
+        ]);
         const rows = await db.select({ kind: puzzle.kind, allErasDay: puzzle.allErasDay, roundNo: puzzle.roundNo }).from(puzzle).orderBy(puzzle.kind);
         expect(rows).toEqual([
           { kind: "daily", allErasDay: null, roundNo: null },
