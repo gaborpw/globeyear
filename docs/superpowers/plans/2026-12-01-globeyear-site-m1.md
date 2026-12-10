@@ -238,7 +238,7 @@ POST /api/guess  { puzzleId: uuid, year: integer, tookMs: integer 0..86400000, l
 - A daily date that the server accepts but that falls before `DAILY_EPOCH` is `bad_date`, never an error page.
 - Error codes: `bad_request` 400, `bad_date` 400, `not_found` 404 (unknown puzzle), `already_guessed` is not an error: a repeat guess answers 200 with the stored `RoundResult`, `puzzle_retired` 410, `too_many` 429, `internal` 500.
 - `fail(code, status, message)` and `internal(err, where)` in `errors.ts` write the one error shape and log with a request id.
-- `limit(key: string, max: number, windowMs: number, now?: number): boolean` in `ratelimit.ts`, in memory, with at most 10,000 keys kept. Limits per player and per IP: guesses 30 a minute, new puzzles 60 a minute.
+- `limit(key: string, max: number, windowMs: number, now?: number): boolean` in `ratelimit.ts`, in memory, with at most 10,000 keys kept. Limits per player and per IP: guesses 30 a minute, new puzzles 60 a minute. (Since 10 December 2026 the limits per IP are five times these, 150 and 300, so a classroom on one network can play together, and the key cap is 50,000: `site/src/server/ratelimit.ts`.)
 
 - [ ] **Step 1: Write the failing tests**
   - `limit`: the 31st call in a window is refused; the next window allows again; key count never exceeds the cap.

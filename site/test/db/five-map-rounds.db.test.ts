@@ -544,17 +544,19 @@ describe("GET /api/day", () => {
     });
   });
 
-  test("is counted with the new puzzles: 60 a minute per address", async () => {
+  // 301 requests: 30 seconds, for slower machines (here under a second)
+  test("is counted with the new puzzles: 300 a minute per address", async () => {
     await withDb(async (db) => {
       const limiter = createLimiter();
       const statuses: number[] = [];
-      for (let i = 0; i < 61; i++) statuses.push((await dayGet(at(`/api/day?date=${TODAY}`, "203.0.113.77"), { ...base(db), limiter })).status);
-      expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
-      expect(statuses[60]).toBe(429);
+      // each a new player (no cookie), so only the address's count is reached
+      for (let i = 0; i < 301; i++) statuses.push((await dayGet(at(`/api/day?date=${TODAY}`, "203.0.113.77"), { ...base(db), limiter })).status);
+      expect(statuses.slice(0, 300).every((s) => s === 200)).toBe(true);
+      expect(statuses[300]).toBe(429);
       // the old tab's daily shares the count
       expect((await dailyGet(at(`/api/daily?date=${TODAY}`, "203.0.113.77"), { ...base(db), limiter })).status).toBe(429);
     });
-  });
+  }, 30_000);
 });
 
 describe("FIVE_MAP_FROM off or unset", () => {

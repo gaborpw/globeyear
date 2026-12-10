@@ -385,36 +385,57 @@ describe("POST and GET /api/random/set", () => {
     });
   });
 
+  // 321 requests: 30 seconds, for slower machines (here well under one)
   test("a POST while sets are off is not_found and costs the address nothing", async () => {
     await withDb(async (db) => {
       const limiter = createLimiter();
       const off = base(db, { fiveMapFrom: null, limiter });
       for (let i = 0; i < 20; i++) expect((await randomSetPost(post("{}", "203.0.113.99"), off)).status).toBe(404);
-      // all 60 of the minute are still there: 20 refused sets charged 5 each would have taken 100
+      // all 300 of the address's minute are still there: 20 refused sets charged 5 each would have taken 100
       const statuses: number[] = [];
-      for (let i = 0; i < 61; i++) statuses.push((await randomSetGet(get("/api/random/set", "203.0.113.99"), off)).status);
-      expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
-      expect(statuses[60]).toBe(429);
+      for (let i = 0; i < 301; i++) statuses.push((await randomSetGet(get("/api/random/set", "203.0.113.99"), off)).status);
+      expect(statuses.slice(0, 300).every((s) => s === 200)).toBe(true);
+      expect(statuses[300]).toBe(429);
+    });
+  }, 30_000);
+
+  test("a set counts five against a player's 60 new puzzles a minute: 12 sets, then too_many, which writes nothing; a classmate on the address still gets one", async () => {
+    await withDb(async (db) => {
+      const limiter = createLimiter();
+      const first = cookieJar();
+      expect((await randomSetPost(post("{}", "203.0.113.77"), base(db, { limiter, cookies: first.jar }))).status).toBe(200);
+      const mine = cookieJar({ [PLAYER_COOKIE]: first.set.find((c) => c.name === PLAYER_COOKIE)!.value }).jar;
+      const statuses: number[] = [];
+      for (let i = 0; i < 12; i++) statuses.push((await randomSetPost(post("{}", "203.0.113.77"), base(db, { limiter, cookies: mine }))).status);
+      expect(statuses.slice(0, 11).every((s) => s === 200)).toBe(true);
+      expect(statuses[11]).toBe(429);
+      expect(await db.select().from(randomSet)).toHaveLength(12);
+      // the player's single calls share the count
+      expect((await randomSetGet(get("/api/random/set", "203.0.113.77"), base(db, { limiter, cookies: mine }))).status).toBe(429);
+      // the address has room for 300: another player there still gets a set
+      expect((await randomSetPost(post("{}", "203.0.113.77"), base(db, { limiter }))).status).toBe(200);
     });
   });
 
-  test("a set counts five against the 60 new puzzles a minute: 12 sets, then too_many, which writes nothing", async () => {
+  // 61 sets of five puzzles: 30 seconds, for slower machines (here under a second)
+  test("a set counts five against an address's 300 new puzzles a minute: 60 sets from a class, then too_many, which writes nothing", async () => {
     await withDb(async (db) => {
       const limiter = createLimiter();
       const statuses: number[] = [];
-      for (let i = 0; i < 13; i++) statuses.push((await randomSetPost(post("{}", "203.0.113.77"), base(db, { limiter }))).status);
-      expect(statuses.slice(0, 12).every((s) => s === 200)).toBe(true);
-      expect(statuses[12]).toBe(429);
-      expect(await db.select().from(randomSet)).toHaveLength(12);
+      // each a new player (no cookie), so only the address's count is reached
+      for (let i = 0; i < 61; i++) statuses.push((await randomSetPost(post("{}", "203.0.113.77"), base(db, { limiter }))).status);
+      expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
+      expect(statuses[60]).toBe(429);
+      expect(await db.select().from(randomSet)).toHaveLength(60);
       // the address's single calls share the count
       expect((await randomSetGet(get("/api/random/set", "203.0.113.77"), base(db, { limiter }))).status).toBe(429);
-      // with 57 taken, a set does not fit but a single call still does
+      // with 297 taken, a set does not fit but a single call still does
       const other = createLimiter();
-      for (let i = 0; i < 57; i++) other.limit("puzzle:ip:203.0.113.88", 60, 60_000);
+      for (let i = 0; i < 297; i++) other.limit("puzzle:ip:203.0.113.88", 300, 60_000);
       expect((await randomSetPost(post("{}", "203.0.113.88"), base(db, { limiter: other }))).status).toBe(429);
       expect((await randomSetGet(get("/api/random/set", "203.0.113.88"), base(db, { limiter: other }))).status).toBe(200);
     });
-  });
+  }, 30_000);
 });
 
 describe("the random line of the stats", () => {

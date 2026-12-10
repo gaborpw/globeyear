@@ -105,10 +105,10 @@ test.describe("security headers", () => {
   });
 
   // Railway asks /api/health before it sends players to a new deployment (docs/deploy.md). It must answer every time:
-  // more checks than the 60 a minute the new-puzzle limit allows, from one address, all answer 200, and none sets a
-  // cookie (it makes no player).
+  // more checks than the 300 a minute the new-puzzle limit allows from one address (src/server/ratelimit.ts) all
+  // answer 200, and none sets a cookie (it makes no player).
   test("/api/health answers { ok: true }, no-store and no cookie, and is not rate limited", async ({ request }) => {
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 310; i++) {
       const response = await request.get("/api/health");
       expect(response.status(), `check ${i + 1}`).toBe(200);
       if (i === 0) {
@@ -261,7 +261,7 @@ test.describe("the fixed pages", () => {
   });
 
   // Read from the HTML, not a browser: a round's page in a browser asks the API for a puzzle, and each puzzle counts
-  // against the per-address rate limit (60 a minute). Each test now has an address of its own (e2e/fixtures.ts), but
+  // against the per-address rate limit (300 a minute). Each test now has an address of its own (e2e/fixtures.ts), but
   // the HTML is all this test needs.
   test("the foot line and its Credits link are in every page's HTML, the round's pages included", async ({ request }) => {
     for (const pagePath of ["/", "/random", "/credits", "/no-such-page"]) {

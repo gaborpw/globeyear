@@ -20,8 +20,8 @@ export type { DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView,
 const eraQuery = (era: Era) => (era === "modern" ? "" : `&era=${encodeURIComponent(era)}`);
 
 /**
- * What the page says when the API refuses a call as too many (too_many: past 60 new puzzles a minute, say): the API's
- * own sentence for it (MESSAGES in src/server/errors.ts, which test/nextRound.test.ts keeps it equal to).
+ * What the page says when the API refuses a call as too many (too_many: past a player's 60 new puzzles a minute, say,
+ * or an address's 300): the API's own sentence for it (MESSAGES in src/server/errors.ts, which test/nextRound.test.ts keeps it equal to).
  */
 export const TOO_MANY = "Too many requests. Wait a minute and try again.";
 

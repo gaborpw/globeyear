@@ -413,10 +413,11 @@ describe("GET /api/stats", () => {
     });
   });
 
-  test("is limited with new puzzles: 60 a minute from one address, refused before a player is made", async () => {
+  // 300 requests: 30 seconds, for slower machines (here under a second)
+  test("is limited with new puzzles: 300 a minute from one address, refused before a player is made", async () => {
     await withDb(async (db) => {
       const { as } = setup(db);
-      for (let i = 0; i < 59; i++) {
+      for (let i = 0; i < 299; i++) {
         // a new player each time, as with cookies blocked
         const tab: Browser = {};
         expect((await as(tab, (d) => randomPost(postRandom(tab), d))).status).toBe(200);
@@ -431,7 +432,7 @@ describe("GET /api/stats", () => {
       const other: Browser = { ip: "198.51.100.7" };
       expect((await as(other, stats(other))).status).toBe(200);
     });
-  });
+  }, 30_000);
 
   test("is limited with new puzzles: 60 a minute from one player, from any address", async () => {
     await withDb(async (db) => {

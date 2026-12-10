@@ -12,8 +12,11 @@
 import { isIP } from "node:net";
 import { expect, forwardedFor, test } from "./fixtures";
 
-/** New puzzles one address may ask for in a minute: PUZZLE_LIMIT.max in src/server/ratelimit.ts, a server-only module. */
-const PUZZLE_LIMIT = 60;
+/**
+ * New puzzles one address may ask for in a minute: PUZZLE_ADDRESS_LIMIT.max in src/server/ratelimit.ts, a server-only
+ * module. Five times a player's 60 (Peter, 10 December 2026), so a classroom on one network can play together.
+ */
+const PUZZLE_ADDRESS_LIMIT = 300;
 
 /** Today's date in UTC as YYYY-MM-DD: the server takes it whatever the test machine's zone. */
 const today = () => new Date().toISOString().slice(0, 10);
@@ -28,8 +31,14 @@ test.describe("each test's own client address", () => {
     expect(isIP(clientAddress)).toBe(4);
     expect(clientAddress).toMatch(/^10\.[0-9]+\.[0-9]+\.[0-9]+$/);
     const daily = `${baseURL}/api/daily?date=${today()}`;
-    // Node's fetch spends the budget and the request context finds it empty: both carry the same address.
-    for (let i = 1; i <= PUZZLE_LIMIT; i++) expect((await fetch(daily)).status, `puzzle ${i}`).toBe(200);
+    // Node's fetch spends the budget, 30 at a time as a class might, and the request context finds it empty: both
+    // carry the same address. Node's fetch keeps no cookie, so each request is a new player, under a player's 60.
+    const statuses: number[] = [];
+    for (let sent = 0; sent < PUZZLE_ADDRESS_LIMIT; sent += 30) {
+      statuses.push(...(await Promise.all(Array.from({ length: 30 }, () => fetch(daily).then((r) => r.status)))));
+    }
+    expect(statuses.length).toBe(PUZZLE_ADDRESS_LIMIT);
+    expect(statuses.every((s) => s === 200), `${PUZZLE_ADDRESS_LIMIT} puzzles`).toBe(true);
     const refused = await request.get(daily);
     expect(refused.status()).toBe(429);
     const { code, requestId } = await refused.json();

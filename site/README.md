@@ -124,9 +124,9 @@ today's spread in `src/server/spread.ts`.
   count it as a one-map set.
 - `POST /api/random/set`: a new random set of five maps (the body as `POST /api/random`'s), in place of any set of the
   era left open: `{ era, range, eras, played: [], next }`, `next` being round 1 as `/api/day` gives a round
-  (`{ round, puzzleId, view }`). Its five puzzles are written at once, so it counts 5 against the 60 new puzzles a
-  minute (12 sets). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or with it off, and then it
-  costs nothing. The set it replaces is dropped: its rounds take no more guesses.
+  (`{ round, puzzleId, view }`). Its five puzzles are written at once, so it counts 5 against the new puzzles a
+  minute (12 sets a player, 60 an address). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or
+  with it off, and then it costs nothing. The set it replaces is dropped: its rounds take no more guesses.
 - `GET /api/random/set` (`?era=` as the daily's): `{ maps, set }`. `maps` is 1 while random play is one map at a time
   (then `set` is `null` and no player is made) and 5 once it is in sets; `set` is then the player's latest set of the
   era while it is unfinished, as `POST` answers it but with the rounds played (`played`, as `/api/day`'s), or `null`
@@ -171,15 +171,16 @@ today's spread in `src/server/spread.ts`.
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
-request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, random sets, daily,
-day, stats and spread together; a new set counts 5) to 60 a minute, per player and per address, in the server's
-memory. A puzzle's map and its names are
-limited to 120 a minute each, per address only (they need no player): a round fetches each once after a new puzzle, so
-a player meets the new puzzles' limit first. The address is the second `X-Forwarded-For` entry from the right, the one
-before Railway's edge, as measured on Railway (`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`,
-`docs/deploy.md`); a header with fewer entries, as `next start` alone sets, is one key for every such request. An IPv6
-address counts by its /64, since
-one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
+request id in the server's log line. Guesses are limited to 30 a minute per player and 150 per address, and new
+puzzles (random, random sets, daily, day, stats and spread together; a new set counts 5) to 60 a minute per player and
+300 per address, in the server's memory. An address gets five times a player's limits so that a classroom, whose
+pupils share one network address, can play together (Peter, 10 December 2026; until then an address had a player's
+30 and 60). A puzzle's map and its names are limited to 600 a minute each (120 until then), per address only (they
+need no player): a round fetches each once after a new puzzle, so an address meets the new puzzles' limit first. The
+address is the second `X-Forwarded-For` entry from the right, the one before Railway's edge, as measured on Railway
+(`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`, `docs/deploy.md`); a header with fewer entries, as
+`next start` alone sets, is one key for every such request. An IPv6 address counts by its /64, since one client
+usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## The globe
 
@@ -232,7 +233,8 @@ holds an older era, and before the round's line, "Daily #8") starts a random rou
 and after it (`src/game/nextRound.ts`). On the daily it reads "Play random" and opens the era's random page; the daily
 is left as it was, unanswered and with the streak untouched until it is guessed, and the title or the era picker's
 Daily link goes back to it. On a random round it reads "Skip map" before a guess and "Play again" after one, and loads
-a new puzzle in place through `POST /api/random`, so a skip counts against the 60 new puzzles a minute like any other.
+a new puzzle in place through `POST /api/random`, so a skip counts against a player's 60 new puzzles a minute like any
+other.
 Once random play is in sets of five (`GET /api/random/set` says so), the random page plays a set as a five-map day is
 played ("Random set · Map 3 of 5", "Next map (4 of 5)", then "See your set"), resumes the player's open set after a
 reload, and ends on the set card (`SetCard.tsx`): the total out of 500, the average out of 100, the five scores, Share
