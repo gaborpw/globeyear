@@ -89,6 +89,23 @@ describe.skipIf(!hasSources())("americas and oceania 1880 to 1944", () => {
     expect(of(1942, "A0:ECU~el-oro")).toEqual(own("ecuador"));
   });
 
+  test("Leticia: Peru holds it until the transfer of August 1930, though the treaty was in force from 1928", () => {
+    // FRUS 1933 vol. IV, doc. 518: the demarcation ended in August 1930, when the territories were transferred to Colombia.
+    const LETICIA = "A0:COL~leticia";
+    for (const year of [1927, 1928, 1929]) {
+      expect(of(year, LETICIA)).toEqual(own("peru"));
+      expect(holder(year, LETICIA)?.name).toBe("Peru");
+    }
+    for (const year of [1930, 1931]) {
+      expect(of(year, LETICIA)).toEqual(own("colombia"));
+      expect(holder(year, LETICIA)?.name).toBe("Colombia");
+    }
+    expect(of(1932, LETICIA)).toEqual(occ("colombia", "peru"));
+    expect(holder(1932, LETICIA)?.name).toBe("Colombia");
+    expect(of(1933, LETICIA)).toEqual(own("colombia"));
+    expect(of(1944, LETICIA)).toEqual(own("colombia"));
+  });
+
   test("the German Pacific to 1914, then Australia, New Zealand and Japan", () => {
     expect(holder(1880, RABAUL)).toBeUndefined();
     expect(of(1900, RABAUL)).toEqual(under("papua-new-guinea", "germany"));
