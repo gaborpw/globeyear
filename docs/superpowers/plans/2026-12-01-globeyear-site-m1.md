@@ -4,6 +4,8 @@
 
 **Goal:** A playable Globeyear on a test address: the daily puzzle and random rounds for 1945 to today, one guess scored by distance, a reveal, personal stats and a share text, with no accounts.
 
+**Note, 10 December 2026:** the palette menu and Old atlas this plan describes were replaced by a light and a dark theme (Peter, 10 December 2026): Ink and wash is the light theme, the site follows the device's setting, and a sun and moon button picks the other (`site/README.md`, "Light and dark"). The plan below is kept as it was written.
+
 **Amended 2 December 2026** for Peter's decisions after the data build (design section 17): one repository with the site in `site/`; country names drawn on the globe from the start; the "Ink and wash" palette with "Old atlas" as a second choice; code written by Opus 5.5 at extra-high effort and checked by the session's model; CodeRabbit reviews each pull request once.
 
 **Architecture:** One Next.js app in the `site/` folder of the `globeyear` repository, beside the data build at the root. The server holds the compiled maps and their answers, hands the browser the map and its names under a random puzzle id, and scores the single guess; the year, the span, the clues and the map's id stay on the server until the guess is stored. Postgres keeps puzzles, the daily schedule and results under an anonymous player id from a signed cookie. The globe is D3's orthographic projection on a canvas, with names drawn on it like a printed globe.

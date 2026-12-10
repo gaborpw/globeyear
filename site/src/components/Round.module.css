@@ -108,8 +108,8 @@
 
 /* A row of its own under the title: the Change era button when the data holds an older era (it opens the era picker,
    Eras.tsx), the random button (Play random, Skip map or Play again; src/game/nextRound.ts), and the round's line
-   beside them ("Daily #8", or the era's with its years). The header's row has no room for a fourth tool on a 375 px
-   phone without squeezing the palette menu, so the row sits under it, out of the header's flow; only the buttons take
+   beside them ("Daily #8", or the era's with its years). The header's row holds four round tools beside the title and
+   has no room for more on a 375 px phone, so the row sits under it, out of the header's flow; only the buttons take
    taps. */
 .row {
   position: absolute;
@@ -220,16 +220,18 @@
   }
 }
 
-/* The tools keep to the room the title leaves. Only the palette menu may give way: on the narrowest phones (320 px)
-   its words were cut short, and since the account button came it shows dots of colour on any phone (below); the
-   round buttons stay 44 px. */
+/* The tools beside the title: the theme button, Stats, How to play and, while sign-in is on, the account button, four
+   round 44 px buttons that fit beside the title down to a 320 px phone (below 380 px the title and the gaps shrink).
+   Until 10 December 2026 the first was a palette menu, which on a phone showed dots of colour instead of its words to
+   make room for the account button; the theme button took its place (Peter: "get rid of the color change, we should
+   just add a dark mode theme"). */
 .tools {
   display: flex;
   gap: 6px;
   min-width: 0;
 }
 
-.palette,
+.theme,
 .stats,
 .help,
 .account {
@@ -241,25 +243,29 @@
   cursor: pointer;
 }
 
-.palette {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 0 10px;
-  font: 14px/1 system-ui, sans-serif;
-}
-
 .help {
   flex: none;
   width: 44px;
   font: 600 19px/1 Georgia, "Iowan Old Style", "Times New Roman", serif;
 }
 
+.theme,
 .stats {
   flex: none;
   display: grid;
   place-items: center;
   width: 44px;
   padding: 0;
+}
+
+/* The theme button's moon (in the light theme) and sun (in the dark one): which shows is the theme's own colours'
+   doing (globals.css), so it is right from the first paint, before the button's script runs. */
+.moon {
+  display: var(--in-light);
+}
+
+.sun {
+  display: var(--in-dark);
 }
 
 /* The account button (AccountButton.tsx): a link drawn as the round buttons beside it, a person in outline; once
@@ -297,30 +303,6 @@
   height: 44px;
 }
 
-/* A phone: with the account button, four round tools and the palette menu's words do not fit beside the title (at
-   375 px the menu would be cut to about 90 px, at 320 px to about 40). The menu gives way, as it always has: it shows
-   three dots of colour in a 44 px round button like its neighbours, not its words. It is still the same menu, named
-   Colours, and its list names each palette. By width alone, so nothing moves when the account button arrives (it is
-   finished per request, AccountButton.tsx), or with sign-in off when its place goes. */
-@media (max-width: 419px) {
-  .tools .palette {
-    flex: none;
-    width: 44px;
-    padding: 0;
-    color: transparent;
-    -webkit-appearance: none;
-    appearance: none;
-    background-image:
-      radial-gradient(circle at 36% 40%, var(--accent) 0 3.5px, transparent 4px),
-      radial-gradient(circle at 64% 40%, var(--soft) 0 3.5px, transparent 4px),
-      radial-gradient(circle at 50% 66%, var(--ink) 0 3.5px, transparent 4px);
-  }
-
-  .tools .palette option {
-    color: var(--ink);
-  }
-}
-
 /* a phone under 380 px wide (many Android phones are 360): a smaller title and tighter tools, so all of them fit */
 @media (max-width: 379px) {
   .top {
@@ -335,14 +317,9 @@
   .tools {
     gap: 4px;
   }
-
-  .palette {
-    padding: 0 6px 0 8px;
-    font-size: 13px;
-  }
 }
 
-.palette:focus-visible,
+.theme:focus-visible,
 .pill:focus-visible,
 .stats:focus-visible,
 .help:focus-visible,
@@ -378,7 +355,7 @@
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 2px 10px rgba(60, 45, 30, 0.12);
+  box-shadow: 0 2px 10px rgb(var(--shadow-rgb) / 0.12);
   pointer-events: none;
 }
 
@@ -426,7 +403,7 @@ a.action {
   min-height: 48px;
   padding: 0 22px;
   font: 600 16px/1 system-ui, sans-serif;
-  color: #fff8ec;
+  color: var(--on-accent);
   background: var(--accent);
   border: none;
   border-radius: 999px;
@@ -462,7 +439,7 @@ a.action {
   min-height: 44px;
   padding: 0 20px;
   font: 600 17px/1 system-ui, sans-serif;
-  color: #fff8ec;
+  color: var(--on-accent);
   background: var(--accent);
   border: none;
   border-radius: 999px;
@@ -499,10 +476,10 @@ a.action {
   margin: 0;
   padding: 6px 12px;
   font: 14px/1.35 system-ui, sans-serif;
-  color: #8a1f1f;
+  color: var(--error);
   text-align: center;
   background: var(--card);
-  border: 1px solid #d9b2a8;
+  border: 1px solid var(--error-line);
   border-radius: 10px;
 }
 

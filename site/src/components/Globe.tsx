@@ -19,7 +19,7 @@ import "d3-transition";
 import { zoom, zoomIdentity } from "d3-zoom";
 import type { D3ZoomEvent } from "d3-zoom";
 import { PALETTES } from "../game/palette";
-import type { PaletteName } from "../game/palette";
+import type { Theme } from "../game/theme";
 import { draw, prepare } from "./globe/draw";
 import type { GlobeMap, PlayFile } from "./globe/draw";
 import { labelsFor } from "./globe/labels";
@@ -44,7 +44,8 @@ type Props = {
   names: Names;
   /** The view a round starts from. A new view (a new round) also zooms back out. */
   view: StartView;
-  palette: PaletteName;
+  /** The theme the page shows (useTheme.ts): the globe is drawn in its palette. */
+  theme: Theme;
   /**
    * Called with the index of the shape tapped (in the play file's order), or null for the sea or off the globe, and
    * with null once that shape is no longer under the spot it was tapped at: the globe turned or zoomed, or a mouse
@@ -66,18 +67,21 @@ const TAP = 5;
 /** How long one zoom button's step takes, in milliseconds. */
 const STEP_MS = 200;
 
-export function Globe({ map, names, view, palette, onPick, onFrame, controls = true }: Props) {
+export function Globe({ map, names, view, theme, onPick, onFrame, controls = true }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   // Which zoom buttons have room to act: the one React state of the globe's, changed only at the limits.
   const [room, setRoom] = useState(() => zoomRoom(ZOOM_EXTENT[0]));
+  // The theme the globe is first drawn in, so its state starts in the page's theme; the theme effect below keeps it
+  // up to date after that. A ref, so the set-up effect, which runs once, can read it.
+  const firstTheme = useRef(theme);
   // What every frame reads. Filled by the effects below, never during render.
   const live = useRef<{
     map: GlobeMap | null;
     labels: Label[] | null;
     view: View;
-    palette: PaletteName;
+    theme: Theme;
     onPick?: Props["onPick"];
     onFrame?: Props["onFrame"];
     /** The shape whose name is showing and the spot it was tapped or pointed at, or null. */
@@ -99,7 +103,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       map: null as GlobeMap | null,
       labels: null as Label[] | null,
       view: { lon: 0, lat: 0, zoom: 1, size: 0 } as View,
-      palette: "ink-and-wash" as PaletteName,
+      theme: firstTheme.current,
       onPick: undefined as Props["onPick"],
       onFrame: undefined as Props["onFrame"],
       hold: null as Hold | null,
@@ -132,7 +136,7 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
       if (!state.map || !state.view.size) return;
       recheck();
       const start = performance.now();
-      const names = draw(ctx, state.map, state.view, PALETTES[state.palette], state.labels);
+      const names = draw(ctx, state.map, state.view, PALETTES[state.theme], state.labels);
       // where the globe is turned, as data-zoom gives its zoom, for the browser tests
       canvas.dataset.lon = String(state.view.lon);
       canvas.dataset.lat = String(state.view.lat);
@@ -361,9 +365,9 @@ export function Globe({ map, names, view, palette, onPick, onFrame, controls = t
   useEffect(() => {
     const state = live.current;
     if (!state) return;
-    state.palette = palette;
+    state.theme = theme;
     state.redraw();
-  }, [palette]);
+  }, [theme]);
 
   useEffect(() => {
     const state = live.current;

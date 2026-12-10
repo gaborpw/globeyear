@@ -423,7 +423,9 @@ needed; no test showed a problem.
   arrived as the Railway host). Either way the rule holds against another site: a page on another site cannot set `X-Forwarded-Host`
   on a player's request without a CORS preflight, which the site never grants. A script outside a browser can send
   any `Origin` it likes anyway, so the rule never protected against that.
-- **The CSP** allows only the site itself (`'self'`), the answer's nonce and one fixed React script's hash. A custom
+- **The CSP** allows only the site itself (`'self'`), the answer's nonce and the hashes of two fixed inline scripts:
+  React's, and the site's own theme script, which puts a player's light or dark choice on the page before it is
+  drawn (since 10 December 2026, `THEME_SCRIPT` in `site/src/game/theme.ts`). A custom
   domain changes nothing: `'self'` is whatever host served the page. Only Cloudflare features that inject scripts
   would clash (see above).
 

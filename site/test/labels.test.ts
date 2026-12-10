@@ -10,7 +10,7 @@ import type { View } from "../src/components/globe/view";
 import { MARGIN, projectionFor, radiusOf, unit as unitOf } from "../src/components/globe/view";
 import { box, drawnNames, fixedMeasure, recordingContext, shape } from "./globe-fixtures";
 
-const ink = PALETTES["ink-and-wash"];
+const ink = PALETTES.light;
 const RAD = Math.PI / 180;
 
 // The fixture: five shapes, in this order.

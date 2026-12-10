@@ -104,14 +104,15 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
 });
 
 // Peter, 9 December 2026: "Can you make the sign up / sign in option bigger? And not at the bottom". A round button in
-// the header, beside Stats and How to play, opens the account page; on a phone the palette menu gives way to it,
-// showing dots of colour rather than its words, so nothing crowds or wraps.
-test("the header's Sign in button: 44 px in the title's row at 320, 375 and 402 px, clear of the rest, and back from the account page the round is as it was", async ({ page }) => {
+// the header, beside Stats and How to play, opens the account page. Since 10 December 2026 the first of the four is the
+// theme button, in the palette menu's place (Peter: "get rid of the color change, we should just add a dark mode theme.
+// round sign in button works"): four round 44 px buttons beside the title, nothing crowding or wrapping, down to 320 px.
+test("the header's Sign in button: 44 px in the title's row at 320, 375, 402 and 414 px, clear of the rest, and back from the account page the round is as it was", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
   const header = page.locator("header");
   const button = header.getByRole("link", { name: "Sign in", exact: true });
   const box = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;
-  for (const width of [320, 375, 402]) {
+  for (const width of [320, 375, 402, 414]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
@@ -123,15 +124,23 @@ test("the header's Sign in button: 44 px in the title's row at 320, 375 and 402 
     // in the title's row, which stays one line: the title on one line, every tool at the same height
     const title = await box(header.getByRole("link", { name: "Globeyear" }));
     expect(title.height, `${width} px`).toBeLessThanOrEqual(44);
-    const tools = [header.getByRole("combobox", { name: "Colours" }), header.getByRole("button", { name: "Stats" }), header.getByRole("button", { name: "How to play" })];
+    const tools = [header.getByRole("button", { name: "Dark theme" }), header.getByRole("button", { name: "Stats" }), header.getByRole("button", { name: "How to play" })];
     for (const tool of [header.getByRole("link", { name: "Globeyear" }), ...tools]) {
       const other = await box(tool);
       expect(Math.abs(other.y - own.y), `${width} px`).toBeLessThanOrEqual(1);
       expect(other.x + other.width <= own.x || own.x + own.width <= other.x, `${width} px: ${await tool.getAttribute("aria-label")}`).toBe(true);
       expect(other.width, `${width} px`).toBeGreaterThanOrEqual(44);
+      expect(other.height, `${width} px`).toBeGreaterThanOrEqual(44);
     }
-    // the title and the tools do not touch
-    expect(title.x + title.width, `${width} px`).toBeLessThanOrEqual((await box(tools[0])).x);
+    // left to right, the title, the theme button, Stats, How to play and Sign in, each clear of the one before and all
+    // on the screen
+    let right = 0;
+    for (const item of [header.getByRole("link", { name: "Globeyear" }), ...tools, button]) {
+      const b = await box(item);
+      expect(b.x, `${width} px: ${await item.getAttribute("aria-label") ?? "the title"}`).toBeGreaterThanOrEqual(right);
+      right = b.x + b.width;
+    }
+    expect(right, `${width} px`).toBeLessThanOrEqual(width);
   }
 
   // A year half picked, then the account page, then back: the round is as it was left

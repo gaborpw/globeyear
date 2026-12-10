@@ -318,7 +318,7 @@ test.describe("a round on a phone", () => {
     await openRound(page, "/");
     const bar = page.getByRole("form", { name: "Your guess" });
     const controls = [bar.getByRole("slider", { name: "Year" }), bar.getByRole("textbox", { name: "Year" }), bar.getByRole("button", { name: "Guess" })];
-    const others = [page.getByRole("button", { name: "How to play" }), page.getByLabel("Colours"), page.getByRole("link", { name: "Globeyear" }), page.getByRole("link", { name: "Credits" })];
+    const others = [page.getByRole("button", { name: "How to play" }), page.getByRole("button", { name: "Dark theme" }), page.getByRole("link", { name: "Globeyear" }), page.getByRole("link", { name: "Credits" })];
     for (const control of [...controls, ...others]) {
       const box = await control.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);

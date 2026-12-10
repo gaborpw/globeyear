@@ -154,16 +154,16 @@ test.describe("with older eras in the data", () => {
     const eras = await box(CHANGE_ERA);
     expect(eras.height).toBeGreaterThanOrEqual(44);
     expect(eras.width).toBeGreaterThanOrEqual(44);
-    const palette = (await page.getByRole("combobox", { name: "Colours" }).boundingBox())!;
-    // the palette menu is as on a page with no older era: on a phone a 44 px round button showing dots of colour
-    expect(palette.width).toBeGreaterThanOrEqual(44);
-    expect(palette.height).toBeGreaterThanOrEqual(44);
+    const theme = await box("Dark theme");
+    // the header's tools are as on a page with no older era: the theme button a 44 px round button like its neighbours
+    expect(theme.width).toBeGreaterThanOrEqual(44);
+    expect(theme.height).toBeGreaterThanOrEqual(44);
     for (const name of ["Stats", "How to play", "Zoom in"]) {
       const other = await box(name);
       const apart = eras.x + eras.width <= other.x || other.x + other.width <= eras.x || eras.y + eras.height <= other.y || other.y + other.height <= eras.y;
       expect(apart, name).toBe(true);
     }
-    expect(eras.y).toBeGreaterThanOrEqual(palette.y + palette.height);
+    expect(eras.y).toBeGreaterThanOrEqual(theme.y + theme.height);
     // the era's line fits on the screen beside the button
     const line = (await page.getByTestId("era-line").boundingBox())!;
     expect(line.x + line.width).toBeLessThanOrEqual(375);
