@@ -1,5 +1,5 @@
 // The globe's zoom buttons in a real browser (Peter's request, 2 December 2026): a + and a − over the globe that zoom it
-// a step at a time through the same zoom as a pinch and the wheel, from 1x to 4x, each disabled at its limit, and the
+// a step at a time through the same zoom as a pinch and the wheel, from 1x to 8x (4x until 10 December 2026), each disabled at its limit, and the
 // + and − keys. On the round (/), played through the real API with the real maps, at a phone's size (Pixel 7), on a
 // 1920 by 1080 desktop window and on a 1280 by 720 laptop one; and on the development page /dev/globe, which names
 // whatever a tap lands on, the sea included, so a press that reached the globe would show there.
@@ -114,7 +114,7 @@ async function canvasMiddle(page: Page) {
 
 
 /**
- * On the round: one press of + zooms the globe one step and changes the picture; + then takes it to exactly 4x and is
+ * On the round: one press of + zooms the globe one step and changes the picture; + then takes it to exactly 8x and is
  * disabled, and − back to exactly 1x and is disabled. A press never names a country, and the page never scrolls or zooms.
  */
 async function stepInAndOut(page: Page, touch: boolean) {
@@ -132,11 +132,11 @@ async function stepInAndOut(page: Page, touch: boolean) {
   expect(await picture(page)).not.toBe(before);
   await expect(minus).toBeEnabled();
 
-  // four presses in all from 1x to 4x, and four back
-  expect(1 + (await pressToLimit(page, plus, touch))).toBe(4);
-  expect(await zoomOf(page)).toBe(4);
+  // six presses in all from 1x to 8x, and six back
+  expect(1 + (await pressToLimit(page, plus, touch))).toBe(6);
+  expect(await zoomOf(page)).toBe(8);
   await expect(plus).toBeDisabled();
-  expect(await pressToLimit(page, minus, touch)).toBe(4);
+  expect(await pressToLimit(page, minus, touch)).toBe(6);
   expect(await zoomOf(page)).toBe(1);
   await expect(minus).toBeDisabled();
   await expect(plus).toBeEnabled();
@@ -232,7 +232,7 @@ async function keys(page: Page) {
 test.describe("the zoom buttons on a phone (Pixel 7)", () => {
   test.use(pixel7);
 
-  test("on the round, + and − step between exactly 1x and 4x, each disabled at its limit, and the reveal never covers them", async ({ page }) => {
+  test("on the round, + and − step between exactly 1x and 8x, each disabled at its limit, and the reveal never covers them", async ({ page }) => {
     await openRound(page);
     await stepInAndOut(page, true);
     await guessAndCheckPlace(page, true);
@@ -242,7 +242,7 @@ test.describe("the zoom buttons on a phone (Pixel 7)", () => {
 test.describe("the zoom buttons on a desktop, 1920 by 1080", () => {
   test.use(desktop);
 
-  test("on the round, + and − step between exactly 1x and 4x, the keys zoom except in a field, and the reveal never covers the buttons", async ({ page }) => {
+  test("on the round, + and − step between exactly 1x and 8x, the keys zoom except in a field, and the reveal never covers the buttons", async ({ page }) => {
     await openRound(page);
     await stepInAndOut(page, false);
     await keys(page);
@@ -266,18 +266,18 @@ test.describe("the zoom buttons on the development page, on a phone", () => {
     await openDevGlobe(page);
     const cdp = await page.context().newCDPSession(page);
     const { x, y } = await canvasMiddle(page);
-    await cdp.send("Input.synthesizePinchGesture", { x, y, scaleFactor: 6, relativeSpeed: 800, gestureSourceType: "touch" });
-    await expect.poll(() => zoomOf(page)).toBe(4);
+    await cdp.send("Input.synthesizePinchGesture", { x, y, scaleFactor: 12, relativeSpeed: 800, gestureSourceType: "touch" });
+    await expect.poll(() => zoomOf(page)).toBe(8);
     await expect(zoomIn(page)).toBeDisabled();
     await expect(zoomOut(page)).toBeEnabled();
 
     await zoomOut(page).tap();
-    expect(await settledZoom(page)).toBeCloseTo(4 / Math.SQRT2, 9);
+    expect(await settledZoom(page)).toBeCloseTo(8 / Math.SQRT2, 9);
     await expect(zoomIn(page)).toBeEnabled();
 
     // out in halves: one pinch to 0.15 did not zoom at all, as Chrome starts a pinch in with the fingers further apart
     // the smaller its scale, here (it seems) off the globe
-    for (let i = 0; i < 3 && (await zoomOf(page)) > 1; i++) {
+    for (let i = 0; i < 5 && (await zoomOf(page)) > 1; i++) {
       await cdp.send("Input.synthesizePinchGesture", { x, y, scaleFactor: 0.5, relativeSpeed: 800, gestureSourceType: "touch" });
     }
     await expect.poll(() => zoomOf(page)).toBe(1);
@@ -383,11 +383,11 @@ test.describe("the zoom buttons on the development page, on a desktop", () => {
     await page.keyboard.down("Control");
     await page.mouse.wheel(0, -500);
     await page.keyboard.up("Control");
-    await expect.poll(() => zoomOf(page)).toBe(4);
+    await expect.poll(() => zoomOf(page)).toBe(8);
     await expect(zoomIn(page)).toBeDisabled();
 
     await zoomOut(page).click();
-    expect(await settledZoom(page)).toBeCloseTo(4 / Math.SQRT2, 9);
+    expect(await settledZoom(page)).toBeCloseTo(8 / Math.SQRT2, 9);
     await expect(zoomIn(page)).toBeEnabled();
 
     // a trackpad pinch (ctrl+wheel) with the pointer resting on a button zooms the globe, not the page
