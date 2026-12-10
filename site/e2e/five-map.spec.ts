@@ -73,7 +73,7 @@ async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   const date = new URL(answer.url()).searchParams.get("date")!;
   const view: DayView = await answer.json();
   expect(view.maps).toBe(5);
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   return { view, date };
 }
 
@@ -127,7 +127,10 @@ async function playOn(page: Page, date: string, from: number, before: RoundResul
       expect(await onScreen(page, `Next map (${k + 1} of 5)`, reveal)).toBe(true);
       await button.click();
       await expect(reveal).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+      // the next map starts with no year either (Peter's phone test, 9 December 2026)
+      await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
+      await expect(page.getByRole("slider", { name: "Year" })).toHaveAttribute("aria-valuetext", "No year picked");
+      await expect(page.getByRole("button", { name: "Guess" })).toBeDisabled();
     } else {
       expect(next).toBeNull();
       await reveal.getByRole("button", { name: "See your day", exact: true }).click();
@@ -246,7 +249,7 @@ test.describe("a half-played day", () => {
     expect(view.played.map((p) => p.result)).toEqual(first);
     expect(view.next?.round).toBe(3);
     await expect(progress(page)).toHaveText("Map 3 of 5");
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
 
     const results = await playOn(page, date, 3, first);
@@ -277,7 +280,7 @@ test.describe("two players on the same day", () => {
       if (k < 5) {
         expect(answer.next?.round).toBe(k + 1);
         await reveal.getByRole("button", { name: `Next map (${k + 1} of 5)`, exact: true }).click();
-        await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+        await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
       } else {
         expect(answer.next).toBeNull();
         await reveal.getByRole("button", { name: "See your day", exact: true }).click();
@@ -370,7 +373,7 @@ test.describe("the stats after a five-map day", () => {
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Play random", exact: true }).click();
     await expect(page).toHaveURL(/\/random$/);
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await page.getByRole("button", { name: "Stats", exact: true }).click();
     await expect(sheet.getByText(/^Finish all five maps of each day's daily to keep your streak\./)).toBeVisible();
   });

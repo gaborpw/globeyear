@@ -10,7 +10,7 @@
 //
 // labelsFor works out everything costly once per map: each name's texts and their widths, and up to three places
 // inside its land with how much room each has. drawLabels runs every frame and only projects, multiplies and compares:
-// near side only, biggest country first, no two names overlapping, a name fading out at the rim.
+// near side only, biggest country first, no two names overlapping, a name fading near the rim, never past readable.
 import { geoArea, geoContains } from "d3-geo";
 import type { Polygon, Position } from "geojson";
 import { nameColours } from "../../game/palette";
@@ -34,7 +34,9 @@ export const LABEL = {
   leading: 1.1, // line height of a name set on two lines, in ems
   halo: [0.22, 3], // stroke width of the halo, 0.22 em up to 3 px: at small sizes a full 3 px fills the gaps and reads as a box
   gap: 3, // the least space between two names
-  fade: [0.85, 1], // a name fades out as its far corner goes from 85% of the disc's radius to the rim
+  fade: [0.85, 1], // a name fades as its far corner goes from 85% of the disc's radius to the rim, and goes past it
+  faint: 0.6, // the faintest a name is drawn: at the rim, still readable. Until Peter's phone test of 9 December 2026 it
+  // faded to nothing there, and a name near the rim (PEOPLE'S REPUBLIC OF CHINA) was drawn too faint to read
   tag: 0.8, // a colony's "(Br.)" line is set at 80% of its name's size, never under the italic floor
   rows: 16, // parallels across each shape where places for its name are looked for
   margin: 1.25, // the centroid keeps the name unless another place lets it be 25% bigger
@@ -572,7 +574,10 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
   const edge = Math.cos(Math.asin(Math.min(1, rim / r)));
   const placed: Box[] = [], out: Placed[] = [];
   const reach = ({ aabb: b }: Box) => Math.hypot(Math.max(Math.abs(b[0] - half), Math.abs(b[2] - half)), Math.max(Math.abs(b[1] - half), Math.abs(b[3] - half))) / rim;
+  // how far a name is from the rim: 1 clear of the fade, falling to 0 at the rim; one at 0 or less is not drawn
   const fade = (b: Box) => Math.min(1, (LABEL.fade[1] - reach(b)) / (LABEL.fade[1] - LABEL.fade[0]));
+  // how opaque a name is drawn: in full clear of the fade, down to LABEL.faint at the rim, never fainter
+  const opacity = (b: Box) => LABEL.faint + (1 - LABEL.faint) * fade(b);
   const free = (box: Box) => !placed.some((b) => overlaps(box, b));
   const sized = (font: number) => (reference === null ? font : scaledFont(font, disc, reference));
   // the names drawn last frame first, by size, a shown name counting LABEL.keep times its size; the rest by size after
@@ -620,7 +625,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
         for (const o of options) {
           if (o.turned !== turned) continue;
           // near the rim a big name shrinks smoothly, a set size at a time, rather than running off the edge (a big
-          // country seen close up); only at the smallest size does it fade out
+          // country seen close up); only at the smallest size does it fade
           let s = at(o, i);
           if ((!s || s.far > LABEL.fade[0]) && o.font > floor) {   // the biggest set size that stays clear of the fade
             let best = at(o, i, floor);
@@ -699,7 +704,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[], view:
       l.step = s.font;
       l.turned = s.turned;
       if (s.angle) l.angle = s.angle;
-      const alpha = fade(box), tagged = box === tagBox;
+      const alpha = opacity(box), tagged = box === tagBox;
       setName(ctx, l, s, tagged, alpha, palette);
       out.push({ index: l.index, text: l.variants[s.vi].text, place: s.i, turned: s.turned, tagged, x: s.x, y: s.y, angle: s.angle, font: s.font, alpha, box });
       break;

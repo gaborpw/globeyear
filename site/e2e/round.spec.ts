@@ -20,6 +20,8 @@ const desktop = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1,
 
 const MAP_ID = /m[0-9a-f]{12}/;
 const WHOLE = "Enter a whole year, like 1975";
+/** Guess pressed with no year picked (PICK_A_YEAR in Round.tsx). */
+const PICK_A_YEAR = "Pick a year first: slide or type one.";
 const CANT_REACH = "Can't reach Globeyear. Check your connection and try again.";
 
 type PuzzleView = { puzzleId: string; kind: "daily" | "random"; number: number | null; range: { min: number; max: number }; view: { lon: number; lat: number }; result: RoundResult | null };
@@ -60,7 +62,7 @@ async function openRound(page: Page, path: "/" | "/random"): Promise<{ view: Puz
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
   const view: PuzzleView = await (await puzzle).json();
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   await globeDrawn(page);
   return { view, html };
 }
@@ -208,15 +210,86 @@ test.describe("a round on a phone", () => {
     await box.fill("19.5");
     await page.getByRole("button", { name: "Guess" }).click();
     await expect(page.getByText(WHOLE, { exact: true })).toBeVisible();
-    // the other refusals, by Enter as well as by the button
-    for (const [text, message] of [["1e3", WHOLE], ["", "Enter a year"], [`${view.range.min - 1}`, `Pick a year from ${view.range.min} to ${view.range.max}`]]) {
+    // the other refusals, by Enter as well as by the button; an empty box is no year picked
+    for (const [text, message] of [["1e3", WHOLE], ["", PICK_A_YEAR], [`${view.range.min - 1}`, `Pick a year from ${view.range.min} to ${view.range.max}`]]) {
       await box.fill(text);
       await box.press("Enter");
-      await expect(page.getByText(message, { exact: true })).toBeVisible();
+      await expect(page.locator("#year-message")).toHaveText(message);
     }
     await page.waitForTimeout(500);
     expect(sent).toEqual([]);
     await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
+  });
+
+  // Peter's phone test, 9 December 2026: the slider and the box started on the middle of the era, and Guess pressed
+  // without looking averaged 61 out of 100, once 100. A round now starts with no year, and Guess sends nothing until
+  // the player picks one, by the slider, the box or the keys.
+  test("a round starts with no year: Guess says why it is unavailable and sends nothing until a year is picked", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (r) => { if (isGuessRequest(r)) sent.push(r.url()); });
+    const { view } = await openRound(page, "/");
+    const slider = page.getByRole("slider", { name: "Year" });
+    const box = page.getByRole("textbox", { name: "Year" });
+    const guessButton = page.getByRole("button", { name: "Guess" });
+    const message = page.locator("#year-message");
+
+    // nothing picked: an empty box showing "Year", a slider that says so, and Guess unavailable, saying why
+    await expect(box).toHaveValue("");
+    await expect(box).toHaveAttribute("placeholder", "Year");
+    await expect(slider).toHaveAttribute("aria-valuetext", "No year picked");
+    await expect(guessButton).toBeDisabled();
+    await expect(guessButton).toHaveAccessibleDescription(PICK_A_YEAR);
+    // it stays in the tab order, and a press says the same over the bar; so does Enter in the empty box
+    await guessButton.focus();
+    await expect(guessButton).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(message).toHaveText(PICK_A_YEAR);
+    await box.press("Enter");
+    await expect(message).toHaveText(PICK_A_YEAR);
+
+    // the keys pick one: a step of the slider from where it rests, the middle of the era
+    const middle = Math.round((view.range.min + view.range.max) / 2);
+    await slider.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(box).toHaveValue(String(middle - 1));
+    await expect(slider).not.toHaveAttribute("aria-valuetext", "No year picked");
+    await expect(guessButton).toBeEnabled();
+    await expect(guessButton).not.toHaveAttribute("aria-describedby");
+    await expect(message).toHaveCount(0);
+
+    // emptying the box takes the year away again; typing one picks it
+    await box.fill("");
+    await expect(guessButton).toBeDisabled();
+    await expect(slider).toHaveAttribute("aria-valuetext", "No year picked");
+    await box.fill("1960");
+    await expect(guessButton).toBeEnabled();
+    await expect(slider).toHaveValue("1960");
+
+
+    await page.waitForTimeout(300);
+    expect(sent).toEqual([]);
+    await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
+  });
+
+  test("a random round starts with no year too, and a tap on the slider's thumb where it rests picks one", async ({ page }) => {
+    await openRound(page, "/random");
+    const slider = page.getByRole("slider", { name: "Year" });
+    const box = page.getByRole("textbox", { name: "Year" });
+    await expect(slider).toHaveAttribute("aria-valuetext", "No year picked");
+    await expect(page.getByRole("button", { name: "Guess" })).toBeDisabled();
+    // and the next one after Skip map
+    const skipped = page.waitForResponse(isPuzzle);
+    await page.getByRole("button", { name: "Skip map", exact: true }).click();
+    const { range }: PuzzleView = await (await skipped).json();
+    await expect(box).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Guess" })).toBeDisabled();
+    // The thumb rests in the middle of the slider. A tap on it that leaves the slider's value as it was reports no
+    // change, so the slider takes the tap itself (YearPicker.tsx): it picks the year there, give or take the pixel.
+    const track = (await slider.boundingBox())!;
+    await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height / 2);
+    await expect(box).toHaveValue(/^[0-9]{4}$/);
+    expect(Math.abs(Number(await box.inputValue()) - Math.round((range.min + range.max) / 2))).toBeLessThanOrEqual(1);
+    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
   });
 
   test("before the guess, no map id is in the page or any address, and no year of the span is in the page's text", async ({ page }) => {
@@ -324,7 +397,7 @@ test.describe("a round on a phone", () => {
 
     // not again after a reload
     await page.reload();
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await globeDrawn(page);
     await page.waitForTimeout(300);
     await expect(dialog).toBeHidden();
@@ -390,7 +463,7 @@ test.describe("a round on a phone", () => {
     await page.getByRole("button", { name: "Play a random year" }).click();
     await expect(page).toHaveURL(/\/random$/);
     await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   });
 
   test("a daily whose date the server no longer takes says the daily has ended and loads today's", async ({ page }) => {
@@ -408,7 +481,7 @@ test.describe("a round on a phone", () => {
     const again = page.waitForResponse(isPuzzle);
     await page.getByRole("button", { name: "Play today's daily" }).click();
     expect((await again).url()).toContain("/api/daily?date=");
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   });
 
   test("any other failure says the site can't be reached", async ({ page }) => {
@@ -422,7 +495,7 @@ test.describe("a round on a phone", () => {
     await page.unroute("**/api/daily?**");
     await page.getByRole("button", { name: "Try again" }).click();
     await help.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await page.route("**/api/guess", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
     await page.getByRole("textbox", { name: "Year" }).fill("1980");
     await page.getByRole("button", { name: "Guess" }).click();
@@ -500,4 +573,47 @@ test.describe("the reveal on a phone", () => {
     await reveal.getByRole("button", { name: "Show" }).click();
     for (const part of body) await expect(part).toBeVisible();
   });
+});
+
+// Peter's phone test, 9 December 2026: on a 402 px iPhone 17 Pro "Off by 22 years" broke onto two lines beside the
+// score. The score line keeps to one line at 375 and 402 px, Hide or Show at its end; on a 320 px phone how far off may
+// take two lines, breaking after "by", never between the number and "years", and nothing runs off the screen. The
+// guess's answer is given the distance and score to show (the server still stores the real guess).
+test.describe("the reveal's score line on a phone", () => {
+  for (const [width, distance, score, lines] of [[375, 22, 59, 1], [402, 22, 59, 1], [402, 145, 14, 1], [320, 22, 59, 2]] as const) {
+    test(`at ${width} px, "Off by ${distance} years" beside ${score} / 100 takes ${lines === 1 ? "one line" : "at most two lines"}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.route("**/api/guess", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), distance, score } });
+      });
+      await openRound(page, "/random");
+      await guess(page, "1960");
+      const reveal = page.getByRole("region", { name: "Your result" });
+      const off = reveal.getByText(`Off by ${distance} years`, { exact: true });
+      await expect(off).toBeVisible();
+      await expect(reveal.getByText(`${score} / 100`, { exact: true })).toBeVisible();
+      for (const fold of ["Hide", "Show"]) {
+        const measured = await off.evaluate((el) => {
+          const range = document.createRange();
+          const text = el.firstChild!;
+          const at = text.textContent!.search(/[0-9]/);
+          range.setStart(text, at);
+          range.setEnd(text, text.textContent!.length);
+          return {
+            lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+            // the number and "years" on one line together
+            together: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size === 1,
+            overflows: el.scrollWidth > el.clientWidth,
+          };
+        });
+        expect(measured.lines, fold).toBeLessThanOrEqual(lines);
+        expect(measured.together, fold).toBe(true);
+        expect(measured.overflows, fold).toBe(false);
+        const button = (await reveal.getByRole("button", { name: fold, exact: true }).boundingBox())!;
+        expect(button.x + button.width, fold).toBeLessThanOrEqual(width);
+        if (fold === "Hide") await reveal.getByRole("button", { name: "Hide", exact: true }).click();
+      }
+    });
+  }
 });

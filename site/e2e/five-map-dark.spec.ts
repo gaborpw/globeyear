@@ -15,7 +15,7 @@ test("with FIVE_MAP_FROM off the daily is one map, played as before", async ({ p
   await expect(help.getByText(/Five maps a day/)).toHaveCount(0);
   await help.getByRole("button", { name: "Close" }).click();
 
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   // with older eras in the data, the line starts with the era's name and years ("Modern (1945–2025) · ")
   await expect(page.getByTestId("era-line")).toHaveText(/(^|· )Daily #[0-9]+$/);
   await expect(page.getByTestId("day-progress")).toHaveCount(0);

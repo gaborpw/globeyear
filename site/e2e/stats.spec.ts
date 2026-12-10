@@ -31,7 +31,7 @@ async function openRound(page: Page, path: "/" | "/random"): Promise<void> {
   await help.getByRole("button", { name: "Close" }).click();
   await expect(help).toBeHidden();
   await puzzle;
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
 }
 
 /** Types a year, presses Guess, and returns the stored result the API answered with. */
@@ -90,7 +90,7 @@ test.describe("stats on a phone", () => {
     const puzzle = page.waitForResponse(isPuzzle);
     await page.reload();
     await puzzle;
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     const fresh = await openStats(page);
     await expect(stat(fresh, "Played")).toHaveText("0");
     await expect(stat(fresh, "Current streak")).toHaveText("0");
@@ -138,7 +138,7 @@ test.describe("stats on a phone", () => {
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toBeHidden();
     // the round is still there to play
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   });
 
   test("the stats are fetched again after a guess, and random rounds are counted on their own line", async ({ page }) => {
@@ -159,7 +159,7 @@ test.describe("stats on a phone", () => {
     const next = page.waitForResponse(isPuzzle);
     await page.getByRole("button", { name: "Play a random year" }).click();
     await next;
-    await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     const two = await guess(page, "2000");
     sheet = await openStats(page);
     await expect(sheet.getByText(`Random rounds: 2 played, average ${Math.round((one.score + two.score) / 2)}`, { exact: true })).toBeVisible();

@@ -185,7 +185,8 @@ A name drawn last frame keeps its room, and its place and turn while they stay o
 when its place is carried off the screen or into the fade, or another place lets it be clearly bigger), so zooming in
 never takes it away for a neighbour that only now has room, unless that country is three times bigger (`LABEL.keep`). On a phone the shrink to the disc's size
 (`scaledFont`) follows the globe at 1x, not the zoomed one. A big country seen only in part, close up, has its name
-set on a spare place in view (`LABEL.spares`).
+set on a spare place in view (`LABEL.spares`). A name fades near the rim, from 85% of the disc's radius, but never
+below 60% (`LABEL.faint`), so it stays readable, and it goes once it would reach past the rim.
 
 The globe zooms from 1x to 4x by the wheel, a pinch, its own + and − buttons, and the + (or =) and − keys. A button or
 key press is one step of the square root of 2 (1x to 4x in four presses), worked out in `src/components/globe/zoom.ts`
@@ -209,7 +210,10 @@ platform's proxy once deployed (`docs/deploy.md` at the root of the repository).
 `/random`. Both pages are prerendered HTML that holds no puzzle: the round asks the API for one once it runs in the
 browser (`src/lib/api.ts`), and the year, the span and the clues arrive only in the guess's answer. One layout serves
 phone and desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and
-Guess), and the page never scrolls. After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the
+Guess), and the page never scrolls. A round starts with no year (Peter's phone test, 9 December 2026: a year preset to
+the middle of the era scored 61 on average with no look at the map): the box is empty, the slider rests in the middle
+with a hollow thumb, and Guess is unavailable (`aria-disabled`, still in the tab order, its reason read out) until the
+player moves the slider, taps it, uses its arrow keys or types a year; a press before that says "Pick a year first". After the guess the reveal (`Reveal.tsx`) sits over the globe: a panel along the
 bottom on a screen taller than 5:4 is wide, a card at the bottom right on a wider one. The globe's zoom buttons sit
 where the reveal never goes: at the top right under the header's tools on a tall screen (the panel stops short of
 them), at the bottom left of the globe's area on a wide one. A daily already played opens on its reveal.
@@ -231,7 +235,11 @@ When the API refuses one as too many, the page says so in the API's own words ("
 try again.") with Try again. Under 360 px the line drops the era's years ("Ancient · Daily #8"; the era picker still
 names them), so the row keeps above the zoom buttons whatever the system font's width. A tapped country's name shows
 at a fixed place under that row, never on the country, cut short with an ellipsis when it is longer than the room. How to play
-(`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). Stats (`Stats.tsx`) opens from the header:
+(`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). While sign-in is on, the header's last tool
+is the account button (`AccountButton.tsx`, Peter, 9 December 2026): a person, "Sign in", or filled and "Account (signed
+in)", opening `/account` in the app, so going back finds the round as it was. Each round page passes it in, drawn per
+request as the footer's link is. Under 420 px the palette menu shows three dots of colour instead of its words (by
+width alone, sign-in on or off), so the four round tools fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
 the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
 streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
 (`Calendar.tsx`) and a bar for each number of squares, with random rounds on a line of their own, and Share stats. It is fetched when it opens and after each guess, and it says the progress
@@ -256,7 +264,8 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   holds an older era, a Change era button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
   its years and two links, Daily and Random, and the line beside the button names the page's era with its years
   ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a
-  fourth tool on a 375 px phone without squeezing the palette menu. Without an older era the line is as it always was,
+  fourth tool on a 375 px phone without squeezing the palette menu (the account button since takes that place, and the
+menu shows dots of colour on a phone). Without an older era the line is as it always was,
   and an era's page says the era is not here.
 - **Years.** A year before AD 1 is negative and there is no year 0 (`src/game/years.ts`). The page writes "200 BC",
   and "AD 14" where BC years are about; the number box takes "200 BC", "AD 14" or "-200" in the ancient era, whose
@@ -271,9 +280,12 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   schedule starts at the first day anyone asks for, less two; a request for an earlier day that reaches it later is
   filled in backwards. It never stops for the data's shape: when an era's maps cannot keep the gap (a world that comes
   back, or few maps), each cycle keeps the largest gap it can.
-- **Starting view.** A modern puzzle opens on a random view. An older era's land is mostly blank, so its puzzles open
+- **Starting view.** A modern puzzle opens on a random view with land in its middle and round it: at least a quarter
+  of what is seen within half the disc's radius of the middle is land, so a speck of island in an ocean is passed over
+  (`src/server/start-view.ts`; Peter's phone test, 9 December 2026). An older era's land is mostly blank, so its puzzles open
   facing the largest polity on the map, moved by up to 20 degrees of longitude and 10 of latitude, drawn per puzzle
-  and stored with it (`src/server/era-view.ts`). The view's latitude stays within 60 N and 50 S, as every view's does,
+  and stored with it (`src/server/era-view.ts`), its middle on held land with land round it as above (land nobody
+  holds counts as land there). The view's latitude stays within 60 N and 50 S, as every view's does,
   which comes first: a polity whose middle lies beyond gives a view at that limit. The centre is worked out from the play file alone, which the browser
   gets anyway, and each map's once per process.
 - **Stats and sharing.** The stats count each era's rounds apart. Every share text names its era (Peter, 3 December

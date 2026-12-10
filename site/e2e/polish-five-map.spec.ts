@@ -71,7 +71,7 @@ test.describe("How to play on a first visit", () => {
       for (const text of shown) expect(text).not.toMatch(ONE_MAP);
       // the round is there behind it, ready
       await dialog.getByRole("button", { name: "Close" }).click();
-      await expect(page.getByRole("button", { name: "Guess", exact: true })).toBeEnabled();
+      await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     });
   }
 });
@@ -107,7 +107,7 @@ test.describe("Next map while the next map loads", () => {
       await page.goto(path);
       if (day) expect((await (await day).json()).maps).toBe(5);
       const guess = page.getByRole("button", { name: "Guess", exact: true });
-      await expect(guess).toBeEnabled();
+      await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
       const spot = (await guess.boundingBox())!;
       const at = { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 };
 
@@ -148,6 +148,11 @@ test.describe("Next map while the next map loads", () => {
       await expect(reveal).toHaveCount(0);
       await expect(page.getByTestId("day-progress")).toHaveText("Map 2 of 5");
       await expect(guess).toBeDisabled();
+      // Map 2 starts with no year (Peter's phone test, 9 December 2026), so those taps had none to send anyway. A player
+      // quick to type one still meets a Guess that takes no tap while it settles: the clock still stands still.
+      await page.getByRole("textbox", { name: "Year" }).fill("1990");
+      await expect(guess).toHaveAttribute("disabled", "");
+      for (let k = 0; k < 3; k++) await page.touchscreen.tap(at.x, at.y);
 
       // time goes on, and a tap once Guess takes taps sends map 2's guess, the first since map 1's: none of the taps
       // above sent one, or it would be in `guesses` before it

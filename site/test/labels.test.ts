@@ -403,10 +403,33 @@ describe("drawLabels", () => {
       if (p.alpha < 1) {
         faded++;
         expect(reach).toBeGreaterThan(0.85);
-        expect(p.alpha).toBeGreaterThan(0);
+        expect(p.alpha).toBeGreaterThanOrEqual(LABEL.faint);
       } else expect(reach).toBeLessThanOrEqual(0.85 + 1e-9);
     }
     expect(faded).toBeGreaterThan(0);
+  });
+
+  // Peter's phone test, 9 December 2026: a name near the rim (PEOPLE'S REPUBLIC OF CHINA) faded until it could not be
+  // read. A name in the fade is drawn no fainter than LABEL.faint, and one that would reach past the rim not at all.
+  // Readable is taken here as at least half opaque, apart from LABEL.faint, so lowering the floor fails the test.
+  test.each([["desktop", 400], ["phone", sideFor(PHONE)]])("turning the globe right round, no name is ever drawn fainter than readable (%s)", (_, size) => {
+    const labels = fresh();
+    let faintest = 1;
+    for (let lon = -180; lon < 180; lon += 2) {
+      for (const lat of [-30, 0, 30]) {
+        const v = view(lon, lat, 1, size), half = v.size / 2;
+        for (const p of frame(labels, v).placed) {
+          faintest = Math.min(faintest, p.alpha);
+          // its box reaches no further than the rim
+          const b = p.box.aabb;
+          expect(Math.hypot(Math.max(Math.abs(b[0] - half), Math.abs(b[2] - half)), Math.max(Math.abs(b[1] - half), Math.abs(b[3] - half)))).toBeLessThan(radiusOf(v));
+        }
+      }
+    }
+    expect(faintest).toBeGreaterThanOrEqual(0.5);
+    expect(faintest).toBeGreaterThanOrEqual(LABEL.faint);
+    // names were drawn deep in the fade, near the rim, so the floor was reached for
+    expect(faintest).toBeLessThan(0.7);
   });
 });
 

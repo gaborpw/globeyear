@@ -50,6 +50,8 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL((url) => url.pathname === "/");
   await expect(page.locator("footer").getByRole("link", { name: "Account" })).toBeVisible();
+  // the header's account button says so too (AccountButton.tsx)
+  await expect(page.locator("header").getByRole("link", { name: "Account (signed in)", exact: true })).toHaveAttribute("href", "/account");
 }
 
 test("sign up, sign out, sign in again, and delete the account", async ({ page }) => {
@@ -99,6 +101,47 @@ test("sign up, sign out, sign in again, and delete the account", async ({ page }
   await expect(page.getByRole("status")).toContainText("Your account is deleted");
   await expect.poll(async () => (await mailsTo(page.request, email))[0]?.subject).toBe("Your Globeyear account is deleted");
   expect((await (await page.request.get("/api/auth/me")).json()).email).toBeNull();
+});
+
+// Peter, 9 December 2026: "Can you make the sign up / sign in option bigger? And not at the bottom". A round button in
+// the header, beside Stats and How to play, opens the account page; on a phone the palette menu gives way to it,
+// showing dots of colour rather than its words, so nothing crowds or wraps.
+test("the header's Sign in button: 44 px in the title's row at 320, 375 and 402 px, clear of the rest, and back from the account page the round is as it was", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+  const header = page.locator("header");
+  const button = header.getByRole("link", { name: "Sign in", exact: true });
+  const box = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;
+  for (const width of [320, 375, 402]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
+    await expect(button, `${width} px`).toHaveAttribute("href", "/account");
+    const own = await box(button);
+    expect(own.width, `${width} px`).toBeGreaterThanOrEqual(44);
+    expect(own.height, `${width} px`).toBeGreaterThanOrEqual(44);
+    expect(own.x + own.width, `${width} px`).toBeLessThanOrEqual(width);
+    // in the title's row, which stays one line: the title on one line, every tool at the same height
+    const title = await box(header.getByRole("link", { name: "Globeyear" }));
+    expect(title.height, `${width} px`).toBeLessThanOrEqual(44);
+    const tools = [header.getByRole("combobox", { name: "Colours" }), header.getByRole("button", { name: "Stats" }), header.getByRole("button", { name: "How to play" })];
+    for (const tool of [header.getByRole("link", { name: "Globeyear" }), ...tools]) {
+      const other = await box(tool);
+      expect(Math.abs(other.y - own.y), `${width} px`).toBeLessThanOrEqual(1);
+      expect(other.x + other.width <= own.x || own.x + own.width <= other.x, `${width} px: ${await tool.getAttribute("aria-label")}`).toBe(true);
+      expect(other.width, `${width} px`).toBeGreaterThanOrEqual(44);
+    }
+    // the title and the tools do not touch
+    expect(title.x + title.width, `${width} px`).toBeLessThanOrEqual((await box(tools[0])).x);
+  }
+
+  // A year half picked, then the account page, then back: the round is as it was left
+  await page.getByRole("textbox", { name: "Year" }).fill("1911");
+  await button.click();
+  await page.waitForURL((url) => url.pathname === "/account");
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("1911");
+  await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
 });
 
 test("a wrong code says so, and signs nobody in", async ({ page }) => {

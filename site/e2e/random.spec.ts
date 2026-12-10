@@ -36,7 +36,7 @@ async function openRound(page: Page, path: string, first = true): Promise<Puzzle
   if (first) await help.getByRole("button", { name: "Close" }).click();
   await expect(help).toBeHidden();
   const view: PuzzleView = await (await puzzle).json();
-  await expect(page.getByRole("button", { name: "Guess" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   return view;
 }
 
@@ -69,7 +69,7 @@ test.describe("on a phone", () => {
     await button(page, "Play random").click();
     await expect(page).toHaveURL(/\/random$/);
     expect((await next).status()).toBe(200);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await expect(button(page, "Skip map")).toBeVisible();
   });
 
@@ -84,7 +84,7 @@ test.describe("on a phone", () => {
     const second: PuzzleView = await (await skipped).json();
     expect(second.kind).toBe("random");
     expect(second.puzzleId).not.toBe(first.puzzleId);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     expect(guesses).toHaveLength(0);
     // a skipped map is no game played
     expect((await stats(page)).random.played).toBe(0);
@@ -95,14 +95,14 @@ test.describe("on a phone", () => {
     await button(page, "Play again").click();
     const third: PuzzleView = await (await again).json();
     expect(third.puzzleId).not.toBe(second.puzzleId);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await expect(button(page, "Skip map")).toBeVisible();
     // the reveal's own button still plays a random year after a guess
     await guess(page, "1980");
     const fourth = page.waitForResponse(isRandom);
     await page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Play a random year" }).click();
     expect((await fourth).status()).toBe(200);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     expect((await stats(page)).random.played).toBe(2);
   });
 
@@ -115,9 +115,9 @@ test.describe("on a phone", () => {
 
     await button(page, "Play random").click();
     await expect(page).toHaveURL(/\/random$/);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await button(page, "Skip map").click();
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     expect(guesses).toHaveLength(0);
     expect(await stats(page)).toMatchObject({ daily: { played: 0, current: 0, best: 0 }, random: { played: 0 } });
 
@@ -127,7 +127,7 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/$/);
     const again: PuzzleView = await (await back).json();
     expect([again.kind, again.puzzleId, again.number, again.result]).toEqual(["daily", daily.puzzleId, daily.number, null]);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
     await expect(page.getByRole("region", { name: "Your result" })).toHaveCount(0);
 
     // and it still plays, and counts
@@ -152,7 +152,7 @@ test.describe("on a phone", () => {
     const next = page.waitForResponse(isRandom);
     await button(page, "Try again").click();
     expect((await next).status()).toBe(200);
-    await expect(button(page, "Guess")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   });
 
   test("while a guess is being sent Skip map waits, so the guess's result never lands on the next puzzle", async ({ page }) => {
@@ -196,10 +196,10 @@ async function checkLayout(page: Page, width: number, name: string) {
   expect(random.x).toBeGreaterThanOrEqual(0);
   expect(random.x + random.width).toBeLessThanOrEqual(width);
   const palette = await box(page.getByRole("combobox", { name: "Colours" }));
-  // the header's row is as it was (the palette menu's words are cut short only under 375 px, as before), and on a
-  // phone the button is in a row under it; on a wide window the header is one line above the globe (Peter,
-  // 5 December 2026), the button between the title and the tools
-  if (width >= 375) expect(palette.width).toBeGreaterThanOrEqual(100);
+  // the header's row is as it was (on a phone the palette menu is a 44 px round button showing dots of colour, beside
+  // the account button: Round.module.css), and on a phone the button is in a row under it; on a wide window the header
+  // is one line above the globe (Peter, 5 December 2026), the button between the title and the tools
+  expect(palette.width).toBeGreaterThanOrEqual(width >= 420 ? 100 : 44);
   if (width < 800) expect(random.y).toBeGreaterThanOrEqual(palette.y + palette.height);
   else expect(random.x + random.width).toBeLessThanOrEqual(palette.x);
   const others = [page.getByRole("link", { name: "Globeyear" }), page.getByRole("combobox", { name: "Colours" }), button(page, "Stats"), button(page, "How to play"), button(page, "Zoom in"), button(page, "Zoom out")];
