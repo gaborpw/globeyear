@@ -34,6 +34,11 @@
 //
 // Migration 0008 changes no table: it deletes, once, the modern days of day_round and daily that nobody had opened, so
 // they are drawn again with the maps data release v0.4.0 added (src/server/schedule.ts, the header).
+//
+// Migration 0009 changes no table either: it deletes, once, the modern days of day_round from day 8 (10 December 2026)
+// on, played or not, with their rounds' puzzles and those puzzles' results, and the modern days of daily from day 8 on
+// that nobody played, so they are drawn again at the modern gap of 8 places (src/server/five-map-schedule.ts, the
+// header). Run from 12:00 UTC on 11 December 2026, it deletes no played day.
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";

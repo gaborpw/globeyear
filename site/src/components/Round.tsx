@@ -34,9 +34,9 @@
 // and its map is fetched while the reveal is read. A reload, or a visit later that day, opens on the next unplayed
 // map, or on the day card once all five are played. Every guess of the day carries the date it was started on, so a
 // day started before midnight can still be finished after it. Nothing of a day is kept in the browser between visits:
-// every visit asks the server. A round the server no longer has (not_found on its guess or its next map: the next pull
-// request draws the modern days from 10 December 2026 again, played or not, Peter's decision of that day) asks for the
-// day again, which opens it as the server now has it, rather than saying the server cannot be reached.
+// every visit asks the server. A round the server no longer has (not_found on its guess or its next map: the modern
+// days from 10 December 2026 were drawn again once, played or not, by migration 0009) asks for the day again, which
+// opens it as the server now has it, rather than saying the server cannot be reached.
 //
 // Random sets (docs/five-map-daily.md, section 5, "Random sets"; Peter's answer C2). A random page asks
 // GET /api/random/set first. Before the switch (`maps` 1) it plays one random map at a time, exactly as before. Once

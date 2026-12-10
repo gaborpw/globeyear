@@ -214,8 +214,11 @@ describe("migration 0008_redraw-modern-days", () => {
         await liveInSmall(db);
         const before = await untouched(db);
 
-        // the deploy's pre-deploy command: Drizzle's migrator applies what this database does not have yet
-        await migrate(db, { migrationsFolder: MIGRATIONS });
+        // the deploy's pre-deploy command: Drizzle's migrator applies what this database does not have yet, here up to
+        // this migration (0009, which redrew the modern days again from day 8, has its own test:
+        // redraw-modern-days-8-apart.db.test.ts)
+        const throughThis = await olderMigrations(parent, (await migrationsBefore()) + 1);
+        await migrate(db, { migrationsFolder: throughThis });
 
         // the days anyone opened, and every day before them, are as they were; the older era is as it was
         expect(await roundsOf(db, "modern")).toEqual(before.modern);
@@ -241,7 +244,7 @@ describe("migration 0008_redraw-modern-days", () => {
         // a later deploy does not run it again: the days just drawn, which nobody has opened, stay
         const drawn = await roundsOf(db, "modern");
         const oneMapAll = await dailies(db);
-        await migrate(db, { migrationsFolder: MIGRATIONS });
+        await migrate(db, { migrationsFolder: throughThis });
         expect(await roundsOf(db, "modern")).toEqual(drawn);
         expect(await dailies(db)).toEqual(oneMapAll);
       }, await olderMigrations(parent, await migrationsBefore()));

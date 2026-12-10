@@ -84,12 +84,15 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
   eras' days stay. The next request starts a whole new cycle the day after the last kept one, keeping the rules
   against the days before it; the cycle the cut falls in is left short. It runs once, at the deploy that ships it,
   under the schedules' locks (`test/db/redraw-modern-days.db.test.ts`).
-- **The modern gap of 8 places (10 December 2026).** Peter: "Do 8 apart and can you update today's so it has the 1880
-  ones as well". The modern era's gap became 8 places (`MODERN_DAY_GAP`), inside a day and against the day before,
-  for every day the schedule writes from now on and for random sets. The stored modern days from day 8 (10 December
-  2026) on are deleted and drawn again by a migration in the next pull request ("Redraw today too", Peter, told it
-  deletes today's plays), merged once this one is live. A tab left open on a round the server no longer has asks for
-  the day again on its next guess or map (`e2e/five-map.spec.ts`).
+- **The modern days from day 8 drawn again, 8 places apart (10 December 2026).** Peter: "Do 8 apart and can you
+  update today's so it has the 1880 ones as well", and, told it deletes today's plays, "Redraw today too". The modern
+  era's gap became 8 places (`MODERN_DAY_GAP`), and migration `0009_redraw-modern-days-8-apart` deletes the modern
+  days from day 8 (10 December 2026) on, played or not, with their rounds' puzzles and results, and the one-map days
+  from day 8 on that nobody played, so they are drawn again from 1880 to 2025 at the new gap. Run from 12:00 UTC on
+  11 December 2026 (by the database's clock), when day 8 is over everywhere, it deletes no played day: only the days
+  after the last one opened, as 0008. Days 1 to 7 and the older eras' days stay. A tab left open on a deleted round
+  asks for the day again on its next guess or map (`test/db/redraw-modern-days-8-apart.db.test.ts`,
+  `e2e/five-map.spec.ts`).
 - **Server.** `GET /api/day` (below) gives a player's day: the rounds played with their results and the next round,
   so a reload resumes on the next unplayed map. A round's puzzle (kind `day_round`) is made from its `day_round` row
   when it is first asked for; the next round's id is sent only once the guess before it is stored, and a guess on
