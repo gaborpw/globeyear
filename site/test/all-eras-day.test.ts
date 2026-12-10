@@ -74,6 +74,12 @@ function expectCap(days: AllErasRound[][], cap: number): void {
   expect(broken).toEqual([]);
 }
 
+/** Every day drawn, and each one full: a check over days that are empty, or a run that drew none, would pass. */
+function expectFull(days: AllErasRound[][]): void {
+  expect(days.length).toBeGreaterThan(0);
+  expect(days.filter((day) => day.length !== DAY_MAPS).map(show)).toEqual([]);
+}
+
 /** Rule 1: no map twice in a day. */
 function expectNoMapTwice(days: AllErasRound[][], eras: EraPlaces[]): void {
   const id = idOf(eras);
@@ -302,6 +308,7 @@ describe("the days around, either side", () => {
       const later = run(REAL, historyDays(REAL), rng, false).days;
       const day = allErasDay(rng, { eras: REAL, around: later.map((rounds, i) => ({ offset: i + 1, rounds })) });
       const all = [day, ...later];
+      expectFull(all);
       expectNoMapTwice([day], REAL);
       expectWindow(all, REAL);
       expectGaps(all.slice(0, 2), REAL);
@@ -346,7 +353,9 @@ describe("the gap across the join of two eras", () => {
     const rng = seeded(8);
     const around: AroundDay[] = [{ offset: 1, rounds: [{ era: "modern", place: 0 }] }];
     for (let t = 0; t < 2_000; t++) {
-      for (const r of allErasDay(rng, { eras, around })) {
+      const day = allErasDay(rng, { eras, around });
+      expect(day).toHaveLength(DAY_MAPS);
+      for (const r of day) {
         if (r.era === "early-modern") expect(r.place, "early modern").toBeLessThanOrEqual(115 - 7);
         else expect(r.place, "modern").toBeGreaterThanOrEqual(8);
       }
@@ -403,6 +412,7 @@ describe("what the data and the database may hold", () => {
     const eras: EraPlaces[] = [{ era: "medieval", ids }];
     const rng = seeded(13);
     const days = run(eras, 300, rng, false, 5).days;
+    expectFull(days);
     expectNoMapTwice(days, eras);
   });
 
