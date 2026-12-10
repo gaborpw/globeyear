@@ -181,7 +181,10 @@ Anything here can be overturned. The ones most worth your eye are marked
   edition with borders only may come later. This replaces the approved
   design's "no names until the reveal". What follows for the site: the
   names are sent with the map; only the year stays hidden.
-- **Palette**: Ink and wash first, Old atlas second.
+- **Palette**: Ink and wash first, Old atlas second. Replaced on 10
+  December 2026 (Peter): no palette menu and no Old atlas; Ink and wash is
+  the light theme, and a dark theme follows the device's setting, with a
+  button to pick the other.
 - **One repository**: `gaborpw/globeyear` (renamed from
   `globeyear-data`); the site goes in a `site/` folder.
 - **Who does what**: Fable plans, runs and checks; coding goes to

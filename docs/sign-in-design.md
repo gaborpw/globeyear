@@ -441,7 +441,7 @@ new account" shows on this page right after sign-up, not on the stats sheet. Whi
 request, is not there. Since Peter's ask of 9 December 2026 ("make the sign up / sign in option bigger ... and not at
 the bottom") the round's header also has an account button beside Stats and How to play (`AccountButton.tsx`), drawn
 per request the same way: "Sign in", or "Account (signed in)" with a filled person, opening `/account`; it is not there
-while sign-in is dark. On a phone the palette menu gives way to it, showing dots of colour instead of its words. After the feature's security review, a session also signs nobody in while sign-in is off (`requestPlayer` in
+while sign-in is dark. On a phone the palette menu gave way to it, showing dots of colour instead of its words, until the theme button took the menu's place (Peter, 10 December 2026): four round 44 px buttons fit beside the title. After the feature's security review, a session also signs nobody in while sign-in is off (`requestPlayer` in
 `site/src/server/identity.ts`), so `SIGN_IN=off` turns sign-in off for those already signed in too, rather than
 leaving them signed in with sign-out and deletion answering 404; their cookies stay, and switching back on signs them
 in again. Writes other than guesses (a new random puzzle or set) still use the session read at the request's start,
