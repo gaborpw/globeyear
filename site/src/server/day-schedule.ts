@@ -14,7 +14,15 @@
 // 3. Older eras (decision C): the places of a day are at least DAY_GAP apart, and each at least DAY_GAP from every place
 //    of the day before.
 // 4. Modern: the same as rule 3 since 9 December 2026 (Peter: "yes add the gap"): the stored schedule passes
-//    `acrossDays` true for every era. Days already stored keep the order they were written with.
+//    `acrossDays` true for every era. Since 10 December 2026 the modern gap is MODERN_DAY_GAP, 8 places, inside a day
+//    and against the day before (Peter: "Do 8 apart and can you update today's so it has the 1880 ones as well"). With
+//    1880 to 1944 in, the modern era has 105 places (data release v0.4.0), about one a year until 1983 and spans of
+//    several years after, so 5 places could put a day's five maps within a few decades: on the v0.4.0 spans the
+//    generator with a gap of 5 gave a median of 87 years from a day's first map to its last, and 11% of days under 60;
+//    with 8, a median of 91.5 years and 4% under 60. Inside a day 8 always holds on those spans; against the day before
+//    8 is asked for and a cycle steps down to what it can keep, 6 or 7 (5 in about one cycle in 60). The older eras
+//    keep DAY_GAP. The stored schedule passes each era's gap (dayGapOf); days already stored keep the gap they were
+//    written with.
 //
 // Built as spacedCycle (src/server/schedule.ts) is: a shuffle, then one mending pass, tried up to TRIES times, stepping
 // down when no cycle is found: first the gap across days, then the gap inside a day, then R, then a shuffle that keeps
@@ -23,12 +31,24 @@
 // ids that repeat too often for days of five) does a day repeat a map, through a plain shuffle. It never throws for a
 // catalogue, so the schedule can always go on.
 import "server-only";
+import type { Era } from "../game/eras";
 
 /** Maps a day. */
 export const DAY_MAPS = 5;
 
-/** Peter's decision C, as ERA_DAY_GAP in src/server/schedule.ts: places of a day (and, in older eras, the day before) are this far apart. */
+/** Peter's decision C, as ERA_DAY_GAP in src/server/schedule.ts: an older era's places of a day, and of the day before, are this far apart. */
 export const DAY_GAP = 5;
+
+/**
+ * The modern era's gap, inside a day and against the day before (rule 4): Peter, 10 December 2026, "Do 8 apart". Its
+ * 105 places are about a year each until 1983, so 5 places apart could still put a day's five maps close in years.
+ */
+export const MODERN_DAY_GAP = 8;
+
+/** The gap an era's days keep (rules 3 and 4), inside a day and against the day before; a random set keeps it too. */
+export function dayGapOf(era: Era): number {
+  return era === "modern" ? MODERN_DAY_GAP : DAY_GAP;
+}
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -56,6 +76,11 @@ export type DayCycleOptions = {
   /** Rule 3: keep the gap against the day before as well. The stored schedule turns it on for every era (rule 4). */
   acrossDays?: boolean;
   /**
+   * The gap of rules 3 and 4, in places: inside a day, and with `acrossDays` against the day before; DAY_GAP when left
+   * out. The stored schedule passes the era's own (dayGapOf). A smaller catalogue steps it down as it must (levels).
+   */
+  gap?: number;
+  /**
    * The complete days before, oldest first, as places; at least the last repeatWindow(maps) of them. They may be
    * one-map days (the dailies before the switch). A place outside 0 to n - 1 (a map the data no longer has) is passed
    * over.
@@ -74,11 +99,12 @@ type Rules = { key: (p: number) => string | number; windowOf: (map: string | num
 /**
  * The next cycle: every place 0 to n - 1 once, in the order shown, keeping the rules above as far as the catalogue
  * allows. The first places finish `open`; cut the cycle into days with cutIntoDays. Throws only on arguments no
- * catalogue gives: `ids` not one per place, or an open day already full.
+ * catalogue gives: `ids` not one per place, a gap that is not a whole number from 0, or an open day already full.
  */
 export function dayCycle(n: number, rng: () => number, options: DayCycleOptions = {}): number[] {
-  const { ids, acrossDays = false } = options;
+  const { ids, acrossDays = false, gap = DAY_GAP } = options;
   if (ids && ids.length !== n) throw new Error("ids must name the map of each place");
+  if (!Number.isSafeInteger(gap) || gap < 0) throw new Error("the gap must be a whole number from 0");
   const valid = (p: number) => Number.isInteger(p) && p >= 0 && p < n;
   // A place gone from the catalogue keeps no rule, but still fills its slot of the open day, as its stored round does,
   // so the cycle's days end where cutIntoDays (given the same open day) ends them.
@@ -95,7 +121,7 @@ export function dayCycle(n: number, rng: () => number, options: DayCycleOptions 
   const none: Level = { repeat: 0, gap: 0, across: 0, once: false };
   if (maps < DAY_MAPS) return mendedShuffle(n, rng, open, previous, rules, none)!;
 
-  for (const level of levels(n, maps, acrossDays)) {
+  for (const level of levels(n, maps, acrossDays, gap)) {
     for (let attempt = 0; attempt < TRIES; attempt++) {
       const cycle = mendedShuffle(n, rng, open, previous, rules, level);
       if (cycle) return cycle;
@@ -106,15 +132,16 @@ export function dayCycle(n: number, rng: () => number, options: DayCycleOptions 
 }
 
 /**
- * The steps down, strictest first. Each starts no higher than the catalogue's size allows at all, so a small one does
- * not spend its tries on what cannot be: five places at least g apart need 4g + 1 places, ten (a day and the day
- * before) 9g + 1, and with distinct ids, every map kept back R days needs 5(R + 1) maps. The first level's R is the
- * largest map's own (repeatWindow(n)), so each map starts at its own window; with repeated ids no cap is put on it, as
- * the maps shown less often can keep a longer one than the count of maps alone would allow.
+ * The steps down, strictest first, from `dayGap` (the era's gap, rules 3 and 4). Each starts no higher than the
+ * catalogue's size allows at all, so a small one does not spend its tries on what cannot be: five places at least g
+ * apart need 4g + 1 places, ten (a day and the day before) 9g + 1, and with distinct ids, every map kept back R days
+ * needs 5(R + 1) maps. The first level's R is the largest map's own (repeatWindow(n)), so each map starts at its own
+ * window; with repeated ids no cap is put on it, as the maps shown less often can keep a longer one than the count of
+ * maps alone would allow.
  */
-function levels(n: number, maps: number, acrossDays: boolean): Level[] {
+function levels(n: number, maps: number, acrossDays: boolean, dayGap: number): Level[] {
   const repeat = maps === n ? Math.min(repeatWindow(n), Math.floor(maps / DAY_MAPS) - 1) : repeatWindow(n);
-  const gap = Math.min(DAY_GAP, Math.floor((n - 1) / (DAY_MAPS - 1)));
+  const gap = Math.min(dayGap, Math.floor((n - 1) / (DAY_MAPS - 1)));
   const across = acrossDays ? Math.min(gap, Math.floor((n - 1) / (2 * DAY_MAPS - 1))) : 0;
   const out: Level[] = [];
   for (let a = across; a >= 1; a--) out.push({ repeat, gap, across: a, once: true });

@@ -1,9 +1,17 @@
 // Random set picking (src/server/set-pick.ts; docs/five-map-daily.md, section 5, "Random sets"): five different maps,
-// at least DAY_GAP places apart in the era's list, stepping down as the catalogue needs, and never stopping for one.
+// at least the era's gap apart in its list (DAY_GAP, 5 places, by default and in an older era; MODERN_DAY_GAP, 8, in
+// the modern era since 10 December 2026), stepping down as the catalogue needs, and never stopping for one.
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { DAY_GAP } from "../src/server/day-schedule";
+import { OLDER_ERAS } from "../src/game/eras";
+import { DAY_GAP, dayGapOf, MODERN_DAY_GAP } from "../src/server/day-schedule";
 import { SET_MAPS, pickSet } from "../src/server/set-pick";
 import { seeded } from "./seeded";
+
+/** Data release v0.4.0's modern era: 105 maps, each its own id (test/fixtures). */
+const V040_MAPS = new Set(
+  (JSON.parse(readFileSync(new URL("./fixtures/v0.4.0-modern-spans.json", import.meta.url), "utf8")) as { modern: Array<{ id: string }> }).modern.map((s) => s.id),
+).size;
 
 /** The smallest distance between two places of a set. */
 const closest = (set: number[]) => Math.min(...set.flatMap((p, i) => set.slice(i + 1).map((q) => Math.abs(p - q))));
@@ -42,7 +50,7 @@ describe("pickSet", () => {
     const ids = Array.from({ length: 30 }, (_, p) => `m${p % 15}`);
     const rng = seeded(3);
     for (let i = 0; i < 500; i++) {
-      const set = pickSet(30, rng, ids);
+      const set = pickSet(30, rng, { ids });
       expect(new Set(set.map((p) => ids[p])).size).toBe(SET_MAPS);
     }
   });
@@ -73,7 +81,7 @@ describe("pickSet", () => {
 
   test("ids that repeat too often for five different maps repeat a map rather than stop", () => {
     const ids = ["a", "b", "a", "b", "a", "b", "a"];
-    const set = pickSet(ids.length, seeded(1), ids);
+    const set = pickSet(ids.length, seeded(1), { ids });
     expect(set).toHaveLength(SET_MAPS);
   });
 
@@ -81,6 +89,47 @@ describe("pickSet", () => {
     expect(pickSet(151, seeded(42))).toEqual(pickSet(151, seeded(42)));
     expect(() => pickSet(10, () => 1)).toThrow(/random number generator/);
     expect(() => pickSet(-1, seeded(1))).toThrow();
-    expect(() => pickSet(3, seeded(1), ["a"])).toThrow(/ids/);
+    expect(() => pickSet(3, seeded(1), { ids: ["a"] })).toThrow(/ids/);
+    for (const gap of [-1, 2.5, Number.NaN]) expect(() => pickSet(10, seeded(1), { gap }), String(gap)).toThrow(/gap/);
+  });
+});
+
+describe("pickSet at the modern era's gap (Peter, 10 December 2026: \"Do 8 apart\")", () => {
+  test("a modern set's five maps are at least 8 places apart on data release v0.4.0's 105 maps", () => {
+    expect(V040_MAPS).toBe(105);
+    expect(dayGapOf("modern")).toBe(MODERN_DAY_GAP);
+    const rng = seeded(105);
+    let closestSeen = Infinity;
+    for (let i = 0; i < 2_000; i++) {
+      const set = pickSet(V040_MAPS, rng, { gap: dayGapOf("modern") });
+      expect(set).toHaveLength(SET_MAPS);
+      expect(new Set(set).size).toBe(SET_MAPS);
+      closestSeen = Math.min(closestSeen, closest(set));
+    }
+    // 8 always, and 8 itself drawn: the gap is a floor, not a fixed stride
+    expect(closestSeen).toBe(MODERN_DAY_GAP);
+  });
+
+  test("an older era's sets keep 5, as before: its gap draws the very sets the default does", () => {
+    for (const era of OLDER_ERAS) {
+      expect(dayGapOf(era)).toBe(DAY_GAP);
+      for (const n of [116, 151]) expect(pickSet(n, seeded(n), { gap: dayGapOf(era) }), era).toEqual(pickSet(n, seeded(n)));
+    }
+  });
+
+  test("keeps the widest gap a small modern era allows: 33 places can still be 8 apart, 29 only 7", () => {
+    for (let i = 0; i < 20; i++) expect(closest(pickSet(33, seeded(i), { gap: MODERN_DAY_GAP }))).toBe(8);
+    for (let i = 0; i < 20; i++) expect(closest(pickSet(29, seeded(i), { gap: MODERN_DAY_GAP }))).toBe(7);
+  });
+
+  test("never throws for 0 to 40 maps at 8 places: none for 0, five different from five maps on", () => {
+    for (let n = 0; n <= 40; n++) {
+      for (let seed = 0; seed < 20; seed++) {
+        const set = pickSet(n, seeded(seed), { gap: MODERN_DAY_GAP });
+        expect(set).toHaveLength(n === 0 ? 0 : SET_MAPS);
+        for (const p of set) expect(p >= 0 && p < n).toBe(true);
+        expect(new Set(set).size).toBe(Math.min(n, SET_MAPS));
+      }
+    }
   });
 });

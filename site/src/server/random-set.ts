@@ -5,9 +5,10 @@
 // - The switch: sets start with the five-map daily, once the server's UTC date reaches FIVE_MAP_FROM's day (setsOn).
 //   Before that, or with sets off, GET /api/random/set says so (`maps` 1) and the page plays one random map as before
 //   (POST /api/random, which stays as it is for old tabs and makes a single round: a one-map set in the stats).
-// - Making one (newRandomSet): five places of the era drawn by pickSet (src/server/set-pick.ts), each with a year from
-//   its spans (pickYear) and a starting view on land of its map (src/server/start-view.ts), as a five-map day's
-//   rounds open on land.
+// - Making one (newRandomSet): five places of the era drawn by pickSet (src/server/set-pick.ts), at least the era's gap
+//   apart as a day of its daily is (dayGapOf: 8 places in the modern era since 10 December 2026, 5 in an older one),
+//   each with a year from its spans (pickYear) and a starting view on land of its map (src/server/start-view.ts), as a
+//   five-map day's rounds open on land.
 //   The set's row and its five puzzles (kind random, naming the set in set_id and their place in round_no) are written
 //   at once, in one transaction. Only round 1's id is answered.
 // - Playing it: the guess (src/server/rounds.ts) keeps a set's rounds to its own player, in order, and answers the next
@@ -20,6 +21,7 @@ import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 import { dailyNumber } from "../game/dates";
 import type { Era } from "../game/eras";
+import { dayGapOf } from "./day-schedule";
 import { puzzle, randomSet, result } from "./db/schema";
 import { dailyEpoch } from "./env";
 import { ApiError } from "./errors";
@@ -74,7 +76,7 @@ export async function newRandomSet(playerId: string, deps: RoundDeps = {}, era: 
   const { places } = placesOf(c);
   // a modern place is a distinct map id; an older era's is a span, and a world that comes back is one map at two places
   const ids = era === "modern" ? undefined : places.map((p) => p.id);
-  const picked = pickSet(places.length, rng, ids);
+  const picked = pickSet(places.length, rng, { ids, gap: dayGapOf(era) });
   const rounds: Omit<typeof puzzle.$inferInsert, "setId">[] = [];
   for (const [i, place] of picked.entries()) {
     const { id, entries } = places[place];

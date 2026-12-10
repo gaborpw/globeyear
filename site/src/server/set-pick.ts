@@ -7,8 +7,11 @@
 // inside a day:
 //
 // 1. No map twice in a set. Two places with one id (a world that comes back) are one map.
-// 2. The places of a set are at least DAY_GAP apart in the era's list, since neighbouring maps differ by one or two
-//    changes and one's reveal would give the next one's year.
+// 2. The places of a set are at least the era's gap apart in its list (dayGapOf: DAY_GAP, 5 places, in an older era;
+//    MODERN_DAY_GAP, 8, in the modern one), since neighbouring maps differ by one or two changes and one's reveal would
+//    give the next one's year. The modern gap is 8 since 10 December 2026, as the daily's (Peter: "Do 8 apart and can
+//    you update today's so it has the 1880 ones as well"): its 105 places are about a year each until 1983, so 5
+//    places apart could put a set's five maps within a few decades. newRandomSet passes the era's gap.
 //
 // Each place is drawn evenly from those that keep the rules with the places drawn before it, tried up to TRIES times,
 // stepping down when no set is found: first the gap, one place at a time down to none, then a set that keeps only
@@ -16,6 +19,14 @@
 // It never throws for a catalogue, so a set can always be made.
 import "server-only";
 import { DAY_GAP, DAY_MAPS } from "./day-schedule";
+
+/** What pickSet may be told about the era's places. */
+export type SetOptions = {
+  /** The map id of each place, when one world can come back at two places; by default each place is its own map. */
+  ids?: readonly string[];
+  /** Rule 2's gap, in places: the era's own (dayGapOf), DAY_GAP when left out. A small era steps it down as it must. */
+  gap?: number;
+};
 
 /** Maps a set: as many as a day of the five-map daily. */
 export const SET_MAPS = DAY_MAPS;
@@ -32,19 +43,22 @@ function below(n: number, rng: () => number): number {
 
 /**
  * A set of `n` places: SET_MAPS places from 0 to n - 1 (fewer only when n is 0, which gives none), in the order they
- * are played, keeping the rules above as far as the places allow. `ids` names the map of each place, when one world can
- * come back at two places; by default each place is its own map. Throws only on `ids` not one per place.
+ * are played, keeping the rules above as far as the places allow. `options.ids` names the map of each place, when one
+ * world can come back at two places; by default each place is its own map. `options.gap` is rule 2's gap, DAY_GAP by
+ * default. Throws only on `ids` not one per place, or a gap that is not a whole number from 0.
  */
-export function pickSet(n: number, rng: () => number, ids?: readonly string[]): number[] {
+export function pickSet(n: number, rng: () => number, options: SetOptions = {}): number[] {
+  const { ids, gap: setGap = DAY_GAP } = options;
   if (!Number.isSafeInteger(n) || n < 0) throw new Error("n must be a whole number from 0");
   if (ids && ids.length !== n) throw new Error("ids must name the map of each place");
+  if (!Number.isSafeInteger(setGap) || setGap < 0) throw new Error("the gap must be a whole number from 0");
   if (n === 0) return [];
   const key = (p: number): string | number => (ids ? ids[p] : p);
   const maps = new Set(Array.from({ length: n }, (_, p) => key(p))).size;
 
   if (maps >= SET_MAPS) {
     // the widest gap five places can keep at all: five places at least g apart need 4g + 1 places
-    const widest = Math.min(DAY_GAP, Math.floor((n - 1) / (SET_MAPS - 1)));
+    const widest = Math.min(setGap, Math.floor((n - 1) / (SET_MAPS - 1)));
     for (let gap = widest; gap >= 0; gap--) {
       for (let attempt = 0; attempt < TRIES; attempt++) {
         const set = draw(n, rng, key, gap);

@@ -1,13 +1,17 @@
 // The five-map daily's schedule generator (src/server/day-schedule.ts; docs/five-map-daily.md, section 2). It is pure,
 // so these tests run it over thousands of days with seeded generators (test/seeded.ts) and check the plan's rules on
 // what comes out: every map once a cycle, no map twice in a day (across the joins of cycles too), no map again within R
-// days, the 5-place gap inside a day for every era and against the day before for the older ones, and that it never
-// stops, whatever the catalogue. Storing the days is the next pull request's.
-// The heavier tests get 30 seconds, for slower machines: here they take one or two.
+// days, the gap inside a day and against the day before (5 places by default, the older eras' gap; 8 for the modern era
+// since 10 December 2026, checked on data release v0.4.0's 105 modern maps), and that it never stops, whatever the
+// catalogue. Storing the days is ensureDaySchedule's (test/db/five-map-schedule.db.test.ts).
+// The heavier tests get 30 seconds, for slower machines: here they take one or two (the modern era's at 8 places, about
+// five: a cycle of 105 maps takes about a tenth of a second there, stepping the gap against the day before down).
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { cutIntoDays, DAY_GAP, DAY_MAPS, dayCycle, repeatWindow } from "../src/server/day-schedule";
+import { OLDER_ERAS } from "../src/game/eras";
+import { cutIntoDays, DAY_GAP, DAY_MAPS, dayCycle, dayGapOf, MODERN_DAY_GAP, repeatWindow } from "../src/server/day-schedule";
 import type { DayCycleOptions } from "../src/server/day-schedule";
-import { ERA_DAY_GAP } from "../src/server/schedule";
+import { ERA_DAY_GAP, pickYear } from "../src/server/schedule";
 import { seeded } from "./seeded";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -97,17 +101,24 @@ describe("the constants", () => {
     expect(DAY_GAP).toBe(5);
   });
 
+  test("the modern era's gap is 8 places since 10 December 2026; the older eras keep 5", () => {
+    expect(MODERN_DAY_GAP).toBe(8);
+    expect(dayGapOf("modern")).toBe(MODERN_DAY_GAP);
+    for (const era of OLDER_ERAS) expect(dayGapOf(era), era).toBe(DAY_GAP);
+  });
+
   test("R is half the average return, floor(maps / 10), at least 1", () => {
     expect([46, 80, 116, 151].map(repeatWindow)).toEqual([4, 8, 11, 15]);
     expect([0, 1, 5, 9, 10, 19, 20].map(repeatWindow)).toEqual([1, 1, 1, 1, 1, 1, 2]);
   });
 });
 
-// The v0.2.0 catalogue: modern 46 maps, early modern 116, medieval and ancient 151; and modern once the 1880 to 1944
-// maps land, 80, when the gap across days returns for it (section 2, rule 4; section 8, D).
+// The v0.2.0 catalogue: modern 46 maps, early modern 116, medieval and ancient 151; and the plan's estimate for modern
+// once the 1880 to 1944 maps land, 80, when the gap across days returns for it (section 2, rule 4; section 8, D). All at
+// the default gap, 5 places, the older eras' (the modern era's own, 8, is tested on its real 105 maps further down).
 const ERAS = [
   { name: "modern", n: 46, across: false },
-  { name: "modern with 1880 to 1944", n: 80, across: true },
+  { name: "the plan's modern with 1880 to 1944", n: 80, across: true },
   { name: "early modern", n: 116, across: true },
   { name: "medieval or ancient", n: 151, across: true },
 ];
@@ -173,6 +184,105 @@ describe("the repeat figures of the plan's table", () => {
       expect(r.longest).toBeGreaterThanOrEqual(longest - 2);
     }
   }, 30_000);
+});
+
+/** The modern spans of data release v0.4.0: 105 maps from 1880 to 2025, each its own id (test/fixtures). */
+type Span = { id: string; startYear: number; endYear: number };
+const V040 = (JSON.parse(readFileSync(new URL("./fixtures/v0.4.0-modern-spans.json", import.meta.url), "utf8")) as { modern: Span[] }).modern;
+/** Its places as the stored schedule has them (placesOf in src/server/five-map-schedule.ts): ids in time order. */
+const V040_PLACES = [...new Set([...V040].sort((a, b) => a.startYear - b.startYear).map((s) => s.id))].map((id) =>
+  V040.filter((s) => s.id === id).map((s) => ({ ...s, clues: [] })),
+);
+
+/** The smallest distance between a day's places and those of the day before, over every pair of days running. */
+function closestAcross(days: number[][]): number {
+  let closest = Infinity;
+  for (let d = 1; d < days.length; d++) for (const p of days[d]) for (const q of days[d - 1]) closest = Math.min(closest, Math.abs(p - q));
+  return closest;
+}
+
+/** From each day's first year to its last, a year drawn for each map as the schedule draws it (pickYear). */
+function spreads(days: number[][], rng: () => number): number[] {
+  return days.map((day) => {
+    const years = day.map((p) => pickYear(V040_PLACES[p], rng));
+    return Math.max(...years) - Math.min(...years);
+  });
+}
+
+const median = (xs: number[]) => {
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+describe("the modern era on data release v0.4.0's 105 maps, 8 places apart (Peter, 10 December 2026: \"Do 8 apart\")", () => {
+  const n = V040_PLACES.length;
+  const modern = { acrossDays: true, gap: dayGapOf("modern") };
+
+  test("has 105 places, about one a year until 1983", () => {
+    expect(n).toBe(105);
+    // 93 places for the 103 years from 1880 to 1982, then 12 spans of several years from 1983 to 2025
+    expect(V040_PLACES.findIndex((entries) => entries[0].startYear >= 1983)).toBe(93);
+  });
+
+  test("every day's five maps are at least 8 places apart, and never under 5 from the day before's, over 800 days", () => {
+    let across = Infinity;
+    let widest = 0;
+    for (const seed of [1, 2]) {
+      const { days, stream } = run(n, 400, seeded(seed), modern);
+      expect(stream.length % n).toBe(0);
+      expect(days.every((day) => day.length === DAY_MAPS)).toBe(true);
+      expectNoMapTwice(days);
+      expectNoRepeatWithin(days, repeatWindow(n));
+      expectGaps(days, MODERN_DAY_GAP, false);
+      // Against the day before the generator asks for 8 too and steps down, a cycle at a time, to the most a cycle
+      // can keep: 6 or 7 on these maps, 5 at worst (in about 1 cycle in 60), so far never less than the 5 kept before
+      // (the step-down could go lower, as for any era; no run has).
+      expectGaps(days, DAY_GAP, true);
+      across = Math.min(across, closestAcross(days));
+      for (let start = 0; start + 21 <= days.length; start += 21) widest = Math.max(widest, closestAcross(days.slice(start, start + 21)));
+    }
+    expect(across).toBeGreaterThanOrEqual(DAY_GAP);
+    expect(widest).toBeGreaterThan(DAY_GAP);
+  }, 60_000);
+
+  test("its first cycle keeps 8 places inside a day and its rules against the days before, as after the redraw of 10 December", () => {
+    // the kept days before it, drawn at 5 places as the stored days up to day 7 were: the new cycle keeps R and the
+    // gap against the last of them, as at any join of cycles
+    for (const seed of [3, 4, 5]) {
+      const before = run(n, 7, seeded(seed), { acrossDays: true }).days.slice(0, 7);
+      const after = run(n, 21, seeded(seed + 100), { ...modern, previous: before });
+      expectGaps(after.days, MODERN_DAY_GAP, false);
+      expectGaps([before.at(-1)!, after.days[0]], DAY_GAP, true);
+      expectNoRepeatWithin([...before, ...after.days], repeatWindow(n), undefined, before.length);
+    }
+  }, 60_000);
+
+  test("spreads a day's five maps over more years than 5 places did: fewer days within 60 years", () => {
+    // Peter chose 8 on the simulation of 10 December 2026: from a day's first year to its last, a median of 87 years
+    // and 11% of days under 60 at 5 places, 91.5 years and 4% at 8. Two seeds of 400 days give the same picture
+    // (here 88 and 91 years, 9.5% and 5.4%; other seeds 87 to 93 years, 3% to 11.5%).
+    const five: number[] = [];
+    const eight: number[] = [];
+    for (const seed of [1, 2]) {
+      five.push(...spreads(run(n, 400, seeded(seed), { acrossDays: true, gap: DAY_GAP }).days, seeded(seed + 50)));
+      eight.push(...spreads(run(n, 400, seeded(seed), modern).days, seeded(seed + 50)));
+    }
+    const under60 = (xs: number[]) => xs.filter((x) => x < 60).length / xs.length;
+    expect(median(eight)).toBeGreaterThan(median(five));
+    expect(under60(eight)).toBeLessThan(under60(five) * 0.7);
+    expect(under60(eight)).toBeLessThan(0.06);
+  }, 60_000);
+});
+
+describe("the older eras keep 5 places", () => {
+  test("their gap gives exactly the days the default gap gives, seed for seed", () => {
+    for (const era of OLDER_ERAS) {
+      for (const [n, seed] of [[116, 1], [151, 2]]) {
+        expect(dayCycle(n, seeded(seed), { acrossDays: true, gap: dayGapOf(era) }), era).toEqual(dayCycle(n, seeded(seed), { acrossDays: true }));
+      }
+    }
+  });
 });
 
 describe("history", () => {
@@ -257,6 +367,19 @@ describe("catalogues the data build can write, never stopping", () => {
     }
   }, 30_000);
 
+  test("at the modern era's gap of 8, 0 to 46 maps step it down rather than stop, never a map twice from five on", () => {
+    expect(dayCycle(0, seeded(1), { gap: MODERN_DAY_GAP })).toEqual([]);
+    for (const n of [...range(13).slice(1), 13, 17, 21, 25, 29, 33, 37, 41, 46]) {
+      for (const acrossDays of [false, true]) {
+        const { days } = run(n, 30, seeded(n * 2 + Number(acrossDays)), { acrossDays, gap: MODERN_DAY_GAP });
+        expect(days.every((day) => day.length === DAY_MAPS)).toBe(true);
+        if (n >= DAY_MAPS) expectNoMapTwice(days);
+        // 46 maps, the modern era before 1880 to 1944 came in, still keep at least the 5 places they kept before
+        if (n === 46) expectGaps(days, DAY_GAP, false);
+      }
+    }
+  }, 30_000);
+
   test("from 30 maps the gap inside a day holds; a smaller era steps it down rather than stop", () => {
     for (const n of [30, 35, 40, 45]) {
       for (const seed of range(3)) {
@@ -318,9 +441,11 @@ describe("catalogues the data build can write, never stopping", () => {
     }
   }, 30_000);
 
-  test("refuses what no catalogue gives: ids that do not match the places, an open day already full", () => {
+  test("refuses what no catalogue gives: ids that do not match the places, an open day already full, a bad gap", () => {
     expect(() => dayCycle(3, seeded(1), { ids: ["a", "b"] })).toThrow();
     expect(() => dayCycle(46, seeded(1), { open: [1, 2, 3, 4, 5] })).toThrow();
+    for (const gap of [-1, 1.5, Number.NaN]) expect(() => dayCycle(46, seeded(1), { gap }), String(gap)).toThrow(/gap/);
+    expect(() => dayCycle(46, seeded(1), { gap: 0 })).not.toThrow();
   });
 });
 
