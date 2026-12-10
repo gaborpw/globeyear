@@ -69,7 +69,8 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
         <p ref={scoreRef} className={styles.score} tabIndex={-1}>
           {result.score} / 100
         </p>
-        <p className={styles.off}>{offBy(result.distance)}</p>
+        {/* the number and "years" kept together, so where the line must break (a 320 px phone) it breaks after "by" */}
+        <p className={styles.off}>{offBy(result.distance).replace(/ (?=years?$)/, "\u00a0")}</p>
         <button type="button" className={styles.fold} aria-expanded={open} aria-controls="reveal-body" onClick={() => setOpen((o) => !o)}>
           {open ? "Hide" : "Show"}
         </button>

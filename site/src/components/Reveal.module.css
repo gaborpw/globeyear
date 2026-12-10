@@ -421,6 +421,30 @@
   grid-area: 1 / 2;
 }
 
+/* A map's reveal on a phone 361 to 430 px wide, held upright (Peter's phone test, 9 December 2026: "Off by 22 years" broke onto two
+   lines beside the 40 px score on a 402 px iPhone 17 Pro). The score is set a little smaller, how far off too, and the
+   gaps and Hide a little tighter, so the score line keeps to one line at 375 and 402 px up to "Off by 145 years" (the
+   most a modern guess can be off). The row's height is Hide's 44 px either way. The day and set cards keep theirs:
+   their average has a line of its own. On a 320 px phone the rules below set it smaller still, and how far off may
+   take two lines there, breaking after "by". */
+@media (min-width: 361px) and (max-width: 430px) and (max-aspect-ratio: 5/4) {
+  .panel:not(.day) .head {
+    gap: 10px;
+  }
+
+  .panel:not(.day) .score {
+    font-size: 32px;
+  }
+
+  .panel:not(.day) .off {
+    font-size: 16px;
+  }
+
+  .panel:not(.day) .fold {
+    padding: 0 12px;
+  }
+}
+
 /* The day card on a narrow phone (320 px wide, the smallest iPhone's): a smaller score, a lower row of bars, 13 px
    lines and 44 px buttons, so Share stays in view at 320 by 568 with nothing scrolling, even with the day's spread
    shown and a wide system font (Linux's, which CI's browser uses). */
