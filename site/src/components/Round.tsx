@@ -597,16 +597,15 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
       </div>
 
       {status === "ready" && round && result && inSet && dayShown ? (
-        <SetCard played={fiveDay.played} era={era} range={round.puzzle.range} onAgain={playRandom} justFinished={justGuessed} />
+        <SetCard played={fiveDay.played} era={era} onAgain={playRandom} justFinished={justGuessed} />
       ) : status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
         <DayCard
           played={fiveDay.played}
           common={fiveDay.common ?? null}
           era={era}
-          range={round.puzzle.range}
-          number={round.puzzle.number}
           day={round.day}
           streak={stats ? stats.daily.current : null}
+          dailyAverage={stats ? stats.daily.average : null}
           onRandom={playRandom}
           justFinished={justGuessed}
         />

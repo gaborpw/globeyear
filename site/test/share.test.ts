@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { daySummary } from "../src/game/day";
-import { dayShareText, forShareSheet, scoreBand, shareText, statsShareText } from "../src/game/share";
+import { dayShareText, forShareSheet, scoreBand, scoreSquare, shareDate, shareText, statsShareText } from "../src/game/share";
 import { shareDataFor } from "../src/lib/share";
 
 // The plan's four cases (Task 9), as exact strings, with the score-band emoji of Task 10b on the third line. The plan's
@@ -148,80 +148,136 @@ describe("forShareSheet", () => {
     expect(forShareSheet("Globeyear Modern stats\nStreak 0 (best 0)\nPlayed 0\nhttp://localhost:3000").url).toBe("http://localhost:3000");
   });
 
-  test("a text whose last line is no web address is shared as it is, with no url", () => {
+  test("an address with lines after it (the five-map texts' #globeyear): the address goes, the lines after it stay", () => {
+    expect(forShareSheet("a\n\nhttps://globeyear.example\n#globeyear")).toEqual({ text: "a\n\n#globeyear", url });
+    // the last address is the one taken, should a text hold two
+    expect(forShareSheet("https://one.example\nb\nhttps://two.example\n#globeyear")).toEqual({ text: "https://one.example\nb\n#globeyear", url: "https://two.example" });
+  });
+
+  test("a text with no web address on a line of its own is shared as it is, with no url", () => {
     expect(forShareSheet("Globeyear Modern #1\nExact")).toEqual({ text: "Globeyear Modern #1\nExact" });
     expect(forShareSheet("one line\nnot a url")).toEqual({ text: "one line\nnot a url" });
     expect(forShareSheet("a\nmailto:someone@example.com")).toEqual({ text: "a\nmailto:someone@example.com" });
+    expect(forShareSheet("a\nsee https://globeyear.example\n#globeyear")).toEqual({ text: "a\nsee https://globeyear.example\n#globeyear" });
+    // an address alone, with nothing else to send, stays the text
+    expect(forShareSheet("https://globeyear.example")).toEqual({ text: "https://globeyear.example" });
   });
 });
 
-// The five-map day's text (docs/five-map-daily.md, section 5): after the fifth map only, one row per map with its
-// squares, score and band, then the day's average, then the address. Never a year, a span, a clue or "off by": five of
-// those would give too much away.
+// The five-map day's text (docs/five-map-daily.md, section 5), as Peter picked it (10 December 2026): the day's date
+// between two globes, the daily's streak and average, a coloured square per map and the day's total, then a blank
+// line, the address and #globeyear. Never a year, a span, a clue or "off by": five of those would give too much away.
 describe("dayShareText", () => {
-  const plan = [84, 61, 100, 33, 92];
+  const site = "https://globeyear.com";
+  // a square of each colour, in Peter's order: 🟩🟨🟧🟩🟥, adding up to 372
+  const peter = [95, 84, 61, 92, 40];
+  const daily = { streak: 5, average: 78 };
 
-  test("the plan's example, exactly", () => {
-    expect(dayShareText({ number: 12, ...daySummary(plan) }, url)).toBe(
-      [
-        "Globeyear Modern #12",
-        "🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯",
-        "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 61",
-        "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 👑",
-        "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 33",
-        "🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 92 🏆",
-        "Total 370/500 · Average 74/100",
-        "https://globeyear.example",
-      ].join("\n"),
+  test("Peter's example, exactly", () => {
+    expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, site)).toBe(
+      ["🌍 Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com", "#globeyear"].join("\n"),
     );
   });
 
-  // Each player plays the day's five maps in an order of their own ("Order per player"): the rows go in the day's
-  // common order, so row 3 is the same map in every friend's text; the total and the average do not change.
-  test("rows in the day's common order, from the player's own: the same text for two orders of the same day", () => {
-    // the day's maps in common order scored 84, 61, 100, 33, 92; one player met them in the order 3, 1, 5, 2, 4 of the
+  test("an older era puts its name before the date, with no years, and links to its own daily", () => {
+    const eraUrl = "https://globeyear.com/era/medieval";
+    expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", era: "medieval", daily }, eraUrl)).toBe(
+      ["🌍 Medieval · Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/era/medieval", "#globeyear"].join("\n"),
+    );
+    const first = (era: "classical-ancient" | "early-modern" | "modern") => dayShareText({ ...daySummary(peter), date: "2026-12-10", era, daily }, site).split("\n")[0];
+    expect(first("classical-ancient")).toBe("🌍 Ancient · Dec 10, 2026 🌍");
+    expect(first("early-modern")).toBe("🌍 Early modern · Dec 10, 2026 🌍");
+    // the modern era is not named, whether it is passed or not
+    expect(first("modern")).toBe("🌍 Dec 10, 2026 🌍");
+  });
+
+  test("the streak and the average are the ones given (the Stats sheet's), as whole numbers", () => {
+    const line = (d: { streak: number; average: number }) => dayShareText({ ...daySummary(peter), date: "2026-12-10", daily: d }, site).split("\n")[1];
+    expect(line({ streak: 1, average: 74 })).toBe("🔥 1 | Avg. Score: 74");
+    expect(line({ streak: 120, average: 100 })).toBe("🔥 120 | Avg. Score: 100");
+    expect(line({ streak: 0, average: 0 })).toBe("🔥 0 | Avg. Score: 0");
+    expect(line({ streak: 3, average: 77.5 })).toBe("🔥 3 | Avg. Score: 78");
+  });
+
+  test("without the stats (still loading, or failed), the streak line is left out and the rest is as it would be", () => {
+    for (const missing of [null, undefined]) {
+      expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", daily: missing }, site)).toBe(
+        ["🌍 Dec 10, 2026 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com", "#globeyear"].join("\n"),
+      );
+    }
+  });
+
+  test("each colour band's edges: 🟩 90 to 100, 🟨 75 to 89, 🟧 50 to 74, 🟥 under 50", () => {
+    expect([0, 49, 50, 74, 75, 89, 90, 100].map((score) => [score, scoreSquare(score)])).toEqual([
+      [0, "🟥"],
+      [49, "🟥"],
+      [50, "🟧"],
+      [74, "🟧"],
+      [75, "🟨"],
+      [89, "🟨"],
+      [90, "🟩"],
+      [100, "🟩"],
+    ]);
+    const squaresLine = (scores: number[]) => dayShareText({ ...daySummary(scores), date: "2026-12-10", daily }, site).split("\n")[2];
+    expect(squaresLine([49, 50, 74, 75, 89])).toBe("🟥🟧🟧🟨🟨 = 337");
+    expect(squaresLine([90, 100, 0, 100, 90])).toBe("🟩🟩🟥🟩🟩 = 380");
+    expect(squaresLine([100, 100, 100, 100, 100])).toBe("🟩🟩🟩🟩🟩 = 500");
+    expect(squaresLine([0, 0, 0, 0, 0])).toBe("🟥🟥🟥🟥🟥 = 0");
+  });
+
+  test("the date is the day's own, the month in its English short name", () => {
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    for (let m = 1; m <= 12; m++) expect(shareDate(`2027-${String(m).padStart(2, "0")}-01`)).toBe(`${months[m - 1]} 1, 2027`);
+    expect(shareDate("2026-12-10")).toBe("Dec 10, 2026");
+    expect(shareDate("2026-12-09")).toBe("Dec 9, 2026");
+    expect(shareDate("2028-02-29")).toBe("Feb 29, 2028");
+    for (const bad of ["2027-02-29", "2026-13-01", "10 December 2026", ""]) expect(() => shareDate(bad), bad).toThrow();
+  });
+
+  // Each player plays the day's five maps in an order of their own ("Order per player"): the squares go in the day's
+  // common order, so the third square is the same map in every friend's text; the total does not change.
+  test("squares in the day's common order, from the player's own: the same text for two orders of the same day", () => {
+    // the day's maps in common order scored 95, 84, 61, 92, 40; one player met them in the order 3, 1, 5, 2, 4 of the
     // day, another in the order 2, 5, 4, 1, 3
-    const one = { scores: [100, 84, 92, 61, 33], common: [2, 4, 1, 5, 3] };
-    const two = { scores: [61, 92, 33, 84, 100], common: [4, 1, 5, 3, 2] };
-    const expected = dayShareText({ number: 12, ...daySummary(plan) }, url);
-    expect(dayShareText({ number: 12, ...daySummary(one.scores), common: one.common }, url)).toBe(expected);
-    expect(dayShareText({ number: 12, ...daySummary(two.scores), common: two.common }, url)).toBe(expected);
+    const one = { scores: [61, 95, 40, 84, 92], common: [2, 4, 1, 5, 3] };
+    const two = { scores: [84, 40, 92, 95, 61], common: [4, 1, 5, 3, 2] };
+    const expected = dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, site);
+    expect(expected.split("\n")[2]).toBe("🟩🟨🟧🟩🟥 = 372");
+    expect(dayShareText({ ...daySummary(one.scores), common: one.common, date: "2026-12-10", daily }, site)).toBe(expected);
+    expect(dayShareText({ ...daySummary(two.scores), common: two.common, date: "2026-12-10", daily }, site)).toBe(expected);
     // played in the common order, the order is the identity
-    expect(dayShareText({ number: 12, ...daySummary(plan), common: [1, 2, 3, 4, 5] }, url)).toBe(expected);
+    expect(dayShareText({ ...daySummary(peter), common: [1, 2, 3, 4, 5], date: "2026-12-10", daily }, site)).toBe(expected);
   });
 
-  test("without an order of the maps, the rows stay in the player's order", () => {
-    const own = dayShareText({ number: 12, ...daySummary(plan) }, url);
+  test("without an order of the maps, the squares stay in the player's order", () => {
+    const own = dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, site);
     for (const common of [null, undefined, [1, 2, 3], [1, 1, 2, 3, 4], [0, 1, 2, 3, 4], [2, 3, 4, 5, 6]]) {
-      expect(dayShareText({ number: 12, ...daySummary(plan), common }, url), JSON.stringify(common)).toBe(own);
+      expect(dayShareText({ ...daySummary(peter), common, date: "2026-12-10", daily }, site), JSON.stringify(common)).toBe(own);
     }
   });
 
-  test("an older era names its era and years, and its own address", () => {
-    const eraUrl = "https://globeyear.example/era/medieval";
-    const text = dayShareText({ number: 3, ...daySummary([0, 10, 20, 30, 40]), era: "medieval", range: { min: 500, max: 1491 } }, eraUrl);
-    expect(text.split("\n")[0]).toBe("Globeyear Medieval (500–1491) #3");
-    expect(text.split("\n")[1]).toBe("⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0");
-    expect(text.split("\n").at(-2)).toBe("Total 100/500 · Average 20/100");
-    expect(text.split("\n").at(-1)).toBe(eraUrl);
-  });
-
-  test("no year, span, clue or how far off, for any scores", () => {
-    for (const scores of [plan, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
-      const text = dayShareText({ number: 40, ...daySummary(scores) }, url);
-      const body = forShareSheet(text).text;
-      expect(body).not.toMatch(/[0-9]{4}/);
-      expect(body).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
-      expect(body.split("\n")).toHaveLength(7);
+  test("no year, span, clue or how far off, for any scores: the only four-digit number is the date's year", () => {
+    for (const scores of [peter, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
+      const text = dayShareText({ ...daySummary(scores), date: "2026-12-10", daily }, url);
+      const [date, ...rest] = forShareSheet(text).text.split("\n");
+      expect(date).toBe("🌍 Dec 10, 2026 🌍");
+      expect(rest.join("\n")).not.toMatch(/[0-9]{4}/);
+      expect(text).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
+      expect(text.split("\n")).toHaveLength(6);
     }
   });
 
-  test("the share sheet gets the address as its url off an iPhone, and the whole text on one", () => {
-    const text = dayShareText({ number: 12, ...daySummary(plan) }, url);
+  test("the share sheet: the address as its url and the rest, #globeyear too, as its text; on an iPhone the whole text", () => {
+    const text = dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, site);
     const mac = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", platform: "MacIntel", maxTouchPoints: 0 };
     const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5 };
-    expect(shareDataFor(text, mac)).toEqual({ text: text.split("\n").slice(0, -1).join("\n"), url });
+    const sheet = { text: ["🌍 Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "#globeyear"].join("\n"), url: site };
+    expect(forShareSheet(text)).toEqual(sheet);
+    expect(shareDataFor(text, mac)).toEqual(sheet);
     expect(shareDataFor(text, iphone)).toEqual({ text });
+    // an older era's own address is found the same way
+    const eraUrl = "https://globeyear.com/era/medieval";
+    expect(forShareSheet(dayShareText({ ...daySummary(peter), date: "2026-12-10", era: "medieval", daily }, eraUrl)).url).toBe(eraUrl);
   });
 });
 
