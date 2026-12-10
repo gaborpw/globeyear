@@ -5,6 +5,9 @@
 // and the two differ: an address may make five times a player's calls. Peter chose that on 10 December 2026, so a
 // classroom, whose pupils all share one network address, can play together; a player's own limits stayed as they
 // were. The sign-in routes' limits (src/server/auth-api.ts, src/server/login-code.ts) are their own and did not change.
+// A known gap: src/server/api.ts charges the address before it checks the player, so a request the player's limit
+// refuses still uses one of the address's calls. One pupil sending far past their own limit can spend the class's
+// budget for the rest of the minute. The order is on purpose (a refused request makes no player); see api.ts.
 //
 // At most MAX_KEYS keys are kept. The keys are held in a Map, which keeps the order keys were added in, and a key is
 // added again (at the end) each time its window starts, so the first key in the Map is always the one whose window

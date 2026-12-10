@@ -278,12 +278,13 @@ Rules:
   of the day's rounds answers the day's spread once the player has
   finished it, `not_found` before.
 - **Rate limits**: unchanged. A day is five guesses per era, at most 20 a
-  day over four eras, against 30 a minute. Each map load is one day call
-  plus a map and names fetch, well inside 60 and 120 a minute. One result
-  per round and the order rule keep it at exactly five guesses per day per
-  era. (Since 10 December 2026 those are a player's limits; an address's
-  are five times them, 150, 300 and 600, so a classroom on one network can
-  play together. Peter's choice.)
+  day over four eras. Each map load is one day call plus a map and names
+  fetch. All of it stays well inside a player's 30 guesses and 60 new
+  puzzles a minute, and an address's 150 and 300 (map and names: 600
+  each, per address only). An address's 150 and 300 are five times a
+  player's since 10 December 2026, so a classroom on one network can play
+  together (Peter's choice). One result per round and the order rule keep
+  it at exactly five guesses per day per era.
 - **Share text** (after the fifth map only), with PR 36's green squares
   and its address handling (`forShareSheet`):
 

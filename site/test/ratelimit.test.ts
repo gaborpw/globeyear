@@ -104,12 +104,14 @@ describe("limit", () => {
     expect(limit(`ratelimit-test-${Math.random()}`, 1, MINUTE)).toBe(true);
   });
 
-  test("MAX_KEYS takes as many addresses at full speed to fill as before the address limits grew (about 110)", () => {
+  test("MAX_KEYS takes 110 addresses at full speed to fill, at least the 106 it took before the address limits grew", () => {
     // In a window, an address with cookies blocked starts a key per request that makes a player (each is a new
     // player): at most its new puzzles plus its guesses, and four keys of its own, one per bucket.
     const keysPerAddress = PUZZLE_ADDRESS_LIMIT.max + GUESS_ADDRESS_LIMIT.max + 4;
     expect(keysPerAddress).toBe(454);
+    expect(Math.floor(MAX_KEYS / keysPerAddress)).toBe(110);
     // Before 10 December 2026: 60 new puzzles and 30 guesses per address, and 10,000 keys, so 106 addresses.
+    expect(Math.floor(10_000 / (60 + 30 + 4))).toBe(106);
     expect(MAX_KEYS / keysPerAddress).toBeGreaterThanOrEqual(10_000 / (60 + 30 + 4));
   });
 

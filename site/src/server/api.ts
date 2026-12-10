@@ -24,6 +24,11 @@
 // The map and names of a puzzle make nothing and need no player, but each request reads files (or, for an unknown id,
 // writes a log line), so each route is counted per address only: 600 a minute (PUZZLE_FILE_ADDRESS_LIMIT), unknown
 // ids too.
+// A known gap: a request is charged to its address (countAddress) before its player's own limit is checked (player()),
+// so a request the player's limit refuses has still used one of the address's. One pupil who sends 150 guesses in a
+// minute gets 30 through, and the 120 refused still spend the address's 150, so the class gets too_many for the rest
+// of that minute. The order is on purpose (a request refused for its address must make no player), and the address's
+// old 30 had the same gap.
 import "server-only";
 import { z } from "zod";
 import { isLocalDate } from "../game/dates";
