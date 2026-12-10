@@ -238,8 +238,8 @@ at a fixed place under that row, never on the country, cut short with an ellipsi
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). While sign-in is on, the header's last tool
 is the account button (`AccountButton.tsx`, Peter, 9 December 2026): a person, "Sign in", or filled and "Account (signed
 in)", opening `/account` in the app, so going back finds the round as it was. Each round page passes it in, drawn per
-request as the footer's link is. Under 420 px the palette menu then shows three dots of colour instead of its words,
-so the four round tools fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
+request as the footer's link is. Under 420 px the palette menu shows three dots of colour instead of its words (by
+width alone, sign-in on or off), so the four round tools fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
 the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
 streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
 (`Calendar.tsx`) and a bar for each number of squares, with random rounds on a line of their own, and Share stats. It is fetched when it opens and after each guess, and it says the progress
