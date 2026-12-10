@@ -12,6 +12,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import nextConfig from "../next.config";
 import { config, proxy } from "../src/proxy";
 import {
+  FRAME_ANCESTORS,
   PERMISSIONS_POLICY,
   REACT_SHELL_TIME_SCRIPT,
   REACT_SHELL_TIME_SCRIPT_SHA256,
@@ -34,7 +35,7 @@ function directives(policy: string): Map<string, string[]> {
 }
 
 describe("contentSecurityPolicy", () => {
-  test("in production: the site's own scripts, the nonce, and React's shell script and the theme script by hash; no inline, no eval, no framing", () => {
+  test("in production: the site's own scripts, the nonce, and React's shell script and the theme script by hash; no inline, no eval, framed only by itself and petergabor.com", () => {
     const d = directives(contentSecurityPolicy({ nonce: "abc123", dev: false }));
     expect(d.get("default-src")).toEqual(["'self'"]);
     expect(d.get("script-src")).toEqual(["'self'", "'nonce-abc123'", `'sha256-${REACT_SHELL_TIME_SCRIPT_SHA256}'`, `'sha256-${THEME_SCRIPT_SHA256}'`]);
@@ -43,7 +44,15 @@ describe("contentSecurityPolicy", () => {
     expect(d.get("object-src")).toEqual(["'none'"]);
     expect(d.get("base-uri")).toEqual(["'self'"]);
     expect(d.get("form-action")).toEqual(["'self'"]);
-    expect(d.get("frame-ancestors")).toEqual(["'none'"]);
+    expect(d.get("frame-ancestors")).toEqual(["'self'", "https://petergabor.com", "https://www.petergabor.com"]);
+  });
+
+  test("the sites that may frame the game are exact https origins: no wildcard, no path, no plain http", () => {
+    expect(FRAME_ANCESTORS).toEqual(["https://petergabor.com", "https://www.petergabor.com"]);
+    for (const origin of FRAME_ANCESTORS) expect(new URL(origin).origin, origin).toBe(origin);
+    for (const dev of [true, false]) {
+      expect(directives(contentSecurityPolicy({ dev })).get("frame-ancestors"), `API, dev ${dev}`).toEqual(["'self'", ...FRAME_ANCESTORS]);
+    }
   });
 
   test("an API answer, with no nonce, allows no inline script at all", () => {
@@ -88,13 +97,14 @@ describe("the fixed headers", () => {
     expect(prod).toEqual({
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
-      "X-Frame-Options": "DENY",
       "Permissions-Policy": PERMISSIONS_POLICY,
       "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
     });
     const dev = securityHeaders({ production: false }).map((h) => h.key);
     expect(dev).not.toContain("Strict-Transport-Security");
-    expect(dev).toHaveLength(4);
+    expect(dev).toHaveLength(3);
+    // X-Frame-Options has no form that allows petergabor.com, so it is left out; frame-ancestors does the work
+    expect(Object.keys(prod)).not.toContain("X-Frame-Options");
   });
 
   test("next.config.ts sends them on every address, with HSTS only when built for production, and no X-Powered-By", async () => {
@@ -146,7 +156,7 @@ describe("the proxy", () => {
       const response = proxy(request(path));
       expect(isRewrite(response), path).toBe(true);
       expect(getRewrittenUrl(response), path).toBe("http://localhost/_not-found");
-      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'self' https://petergabor.com https://www.petergabor.com");
     }
     // an address that only starts with the same letters is not a development page
     expect(isRewrite(proxy(request("/developers")))).toBe(false);

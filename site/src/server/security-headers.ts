@@ -65,6 +65,14 @@ export const REACT_SHELL_TIME_SCRIPT_SHA256 = "7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M
 export const THEME_SCRIPT_SHA256 = "dQh9Z+gYUzDI1EnRCsct307gkxQ9nAouJSKfTLY9QQQ=";
 
 /**
+ * The other sites allowed to show the game in a frame (an <iframe>): Peter's own site, petergabor.com, with and without
+ * www (Peter, 9 December 2026: "Yes, allow embed"). Each is an exact https origin, with no wildcard, so no other host
+ * or subdomain and no plain-http page may frame the site. Inside such a frame the site is a third party, so a browser
+ * holds back its SameSite=Lax cookies there: see site/README.md, "Shown in a frame on petergabor.com".
+ */
+export const FRAME_ANCESTORS = ["https://petergabor.com", "https://www.petergabor.com"] as const;
+
+/**
  * The Content Security Policy for one answer.
  *
  * - `nonce`: the page's own, made fresh by the proxy for each answer; API answers hold no HTML and get none.
@@ -77,6 +85,8 @@ export const THEME_SCRIPT_SHA256 = "dQh9Z+gYUzDI1EnRCsct307gkxQ9nAouJSKfTLY9QQQ=
  * refused. Styles are the site's own CSS files: the game sets colours and sizes from script
  * through the style object (CSSOM), which a policy does not govern, and writes no inline style into the HTML.
  * The globe is drawn on a canvas, so images need nothing beyond 'self' (the default).
+ *
+ * Framing: only the site itself and FRAME_ANCESTORS may show it in a frame; every other site's frame is refused.
  */
 export function contentSecurityPolicy({ nonce, dev }: { nonce?: string; dev: boolean }): string {
   const scripts = ["'self'"];
@@ -92,7 +102,7 @@ export function contentSecurityPolicy({ nonce, dev }: { nonce?: string; dev: boo
     ["object-src", ["'none'"]],
     ["base-uri", ["'self'"]],
     ["form-action", ["'self'"]],
-    ["frame-ancestors", ["'none'"]],
+    ["frame-ancestors", ["'self'", ...FRAME_ANCESTORS]],
   ];
   return directives.map(([name, sources]) => `${name} ${sources.join(" ")}`).join("; ");
 }
@@ -106,13 +116,13 @@ export function newNonce(): string {
 /**
  * The fixed headers every answer carries. Strict-Transport-Security only in production: `next dev` runs on plain
  * http://localhost, where it would mean nothing, and it is never sent with `preload` while the domain is not settled.
- * X-Frame-Options is the old browsers' version of the policy's frame-ancestors 'none'.
+ * There is no X-Frame-Options: it has no form that allows a named other site (DENY and SAMEORIGIN are all it has), and
+ * a browser that knows the policy's frame-ancestors, as every current one does, follows that and ignores it.
  */
 export function securityHeaders({ production }: { production: boolean }): Array<{ key: string; value: string }> {
   const headers = [
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    { key: "X-Frame-Options", value: "DENY" },
     { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
   ];
   if (production) headers.push({ key: "Strict-Transport-Security", value: `max-age=${HSTS_MAX_AGE}; includeSubDomains` });

@@ -34,7 +34,8 @@ function expectSecurityHeaders(headers: Record<string, string>, what: string): M
   expect(policy, `${what}: Content-Security-Policy`).toBeTruthy();
   const d = directives(policy);
   expect(d.get("default-src"), `${what}: default-src`).toEqual(["'self'"]);
-  expect(d.get("frame-ancestors"), `${what}: frame-ancestors`).toEqual(["'none'"]);
+  // Framed only by the site itself and Peter's own site (src/server/security-headers.ts, FRAME_ANCESTORS)
+  expect(d.get("frame-ancestors"), `${what}: frame-ancestors`).toEqual(["'self'", "https://petergabor.com", "https://www.petergabor.com"]);
   expect(d.get("object-src"), `${what}: object-src`).toEqual(["'none'"]);
   expect(d.get("base-uri"), `${what}: base-uri`).toEqual(["'self'"]);
   expect(d.get("form-action"), `${what}: form-action`).toEqual(["'self'"]);
@@ -47,7 +48,8 @@ function expectSecurityHeaders(headers: Record<string, string>, what: string): M
   for (const source of scripts) expect(source, `${what}: script-src source`).toMatch(/^('self'|'nonce-[A-Za-z0-9+/_-]+=*'|'sha256-[A-Za-z0-9+/]+=*')$/);
   expect(headers["x-content-type-options"], `${what}: X-Content-Type-Options`).toBe("nosniff");
   expect(headers["referrer-policy"], `${what}: Referrer-Policy`).toBe("strict-origin-when-cross-origin");
-  expect(headers["x-frame-options"], `${what}: X-Frame-Options`).toBe("DENY");
+  // No X-Frame-Options: DENY and SAMEORIGIN would refuse petergabor.com, and frame-ancestors replaces it
+  expect(headers["x-frame-options"], `${what}: X-Frame-Options`).toBeUndefined();
   const permissions = headers["permissions-policy"];
   expect(permissions, `${what}: Permissions-Policy`).toBeTruthy();
   for (const feature of ["camera", "microphone", "geolocation", "payment", "usb"]) expect(permissions, `${what}: ${feature}`).toContain(`${feature}=()`);

@@ -369,7 +369,7 @@ Three older eras are built from Cliopatria by the data build at the root of the 
 ## Security headers and the fixed pages
 
 Every answer, pages, API and files alike, carries the security headers of `src/server/security-headers.ts`:
-`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a
 `Permissions-Policy` that turns off what the game never uses (camera, microphone, geolocation, payment, USB and more;
 the share sheet and the clipboard stay allowed for Share), and in production `Strict-Transport-Security` for two years, without
 `preload` while the domain is not settled. `next.config.ts` sends these, and leaves out `X-Powered-By`.
@@ -377,7 +377,7 @@ the share sheet and the clipboard stay allowed for Share), and in production `St
 The Content Security Policy comes from the proxy (`src/proxy.ts`), because a page's policy carries a nonce that is new
 for each answer: `default-src 'self'`, scripts only from the site itself or with the nonce (and the hashes of two fixed
 inline scripts, React's and the theme's, below), styles only from the site's CSS files, `connect-src 'self'`, no plugins, no other base or form
-target, and `frame-ancestors 'none'`. No `'unsafe-inline'` for scripts ever; only `npm run dev` adds `'unsafe-eval'`
+target, and `frame-ancestors 'self' https://petergabor.com https://www.petergabor.com` (below). No `'unsafe-inline'` for scripts ever; only `npm run dev` adds `'unsafe-eval'`
 (React's development build) and inline styles (Next.js's overlay). Next.js reads the nonce from the request's policy and
 puts it on the inline scripts it writes (the bootstrap and the page's data).
 
@@ -390,6 +390,30 @@ checks the hash against the React that Next.js bundles) and the site's own theme
 player's light or dark choice on the page before it is drawn (`THEME_SCRIPT` in `src/game/theme.ts`;
 `test/theme.test.ts` checks its hash). The cost: each page view runs a small render on the server,
 and pages are sent `private, no-store`, so a shared cache will not keep them.
+
+### Shown in a frame on petergabor.com
+
+Peter's own site may show the game in an `<iframe>` (Peter, 9 December 2026: "Yes, allow embed"). The policy's
+`frame-ancestors` names the site itself and exactly two other origins, `https://petergabor.com` and
+`https://www.petergabor.com` (`FRAME_ANCESTORS` in `src/server/security-headers.ts`); every other site's frame is
+refused, a subdomain of petergabor.com and plain http among them. There is no `X-Frame-Options`: its only values, `DENY`
+and `SAMEORIGIN`, would refuse petergabor.com too, and a browser that knows `frame-ancestors` follows it instead.
+`e2e/frame.spec.ts` frames the site from both origins and from three that must be refused.
+
+Inside that frame the site is a third party, and that limits what plays there (measured in Chromium on 9 December 2026):
+
+- **No cookie is kept.** The player cookie and the session cookie are `SameSite=Lax`, so the browser neither sends nor
+  stores them in a frame under another site. Every request is a new anonymous player.
+- **The one-map daily plays**, since its puzzle id is the key to a round. **The five-map daily and random sets do
+  not:** their maps and guesses answer only the player the cookie names, so the daily shows "Can't reach Globeyear",
+  and a random set's guess answers 404.
+- **Sign-in cannot work**: the session cookie is never stored there. A player who wants an account uses globeyear.com
+  itself.
+- **Storage is kept apart** per top-level site (theme, How to play seen), so the frame starts as a first visit.
+- Share inside the frame needs the parent to delegate it: `allow="clipboard-write; web-share"` on the `<iframe>`.
+
+Making the five-map daily play in the frame needs a change to the player cookie (for example a second, partitioned
+`SameSite=None` cookie), which is a decision of its own and not made here.
 
 `/credits` names the sources of the borders and their licences (for Cliopatria, the data build's credit line word for
 word: Cliopatria's licence, CC BY 4.0, asks for appropriate credit to the authors and the source, a link to the

@@ -289,8 +289,9 @@ On the generated address (`https://<name>.up.railway.app`), in this order:
 
    Both must show `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `Content-Security-Policy`
    (with a nonce on the page, none on the API), `X-Content-Type-Options: nosniff`,
-   `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a `Permissions-Policy`, and no
-   `X-Powered-By`.
+   `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy`, and no `X-Powered-By`. The policy's
+   `frame-ancestors` is `'self' https://petergabor.com https://www.petergabor.com`, and there is no `X-Frame-Options`
+   (since 9 December 2026: `site/README.md`, "Shown in a frame on petergabor.com").
 4. **The daily holds no year.** `curl -s "https://<name>.up.railway.app/api/daily?date=<today, YYYY-MM-DD>"` shows
    only `puzzleId`, `kind`, `number`, `range`, `view` and `result` (`null` for a new player). `range` holds 1945 and
    the era's last year: those are the slider's limits, the same for every puzzle, not the answer.
@@ -426,7 +427,8 @@ needed; no test showed a problem.
 - **The CSP** allows only the site itself (`'self'`), the answer's nonce and the hashes of two fixed inline scripts:
   React's, and the site's own theme script, which puts a player's light or dark choice on the page before it is
   drawn (since 10 December 2026, `THEME_SCRIPT` in `site/src/game/theme.ts`). A custom
-  domain changes nothing: `'self'` is whatever host served the page. Only Cloudflare features that inject scripts
+  domain changes nothing: `'self'` is whatever host served the page. Framing is allowed for the site itself and for `https://petergabor.com` and
+  `https://www.petergabor.com` only (`FRAME_ANCESTORS`). Only Cloudflare features that inject scripts
   would clash (see above).
 
 ## Rollback
