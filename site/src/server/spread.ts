@@ -9,6 +9,10 @@
 // when its five results hold one. Each player plays the five in an order of their own, but the day score is the mean
 // of the same five maps for everyone, so the spread compares like with like.
 //
+// A round of an All eras day (docs/all-eras-daily.md, section 6) is the same: its day's spread, over the players who
+// finished the All eras day, each with their day score, whatever eras its maps are of; its results are counted under the
+// subject `all:<day>` (spreadSubject in rounds.ts).
+//
 // The rules this module keeps:
 // - It answers only a player who has a stored result for the puzzle (on a five-map day, for all five rounds), and only
 //   for a daily or a round of a five-map day: anything else, a random puzzle included, is not_found. So it is never seen before the guess, and a random round, which is one player's
@@ -72,10 +76,17 @@ export async function getSpread(playerId: string, puzzleId: string, deps: Spread
   const database = deps.db ?? defaultDb();
 
   const [mine] = await database
-    .select({ score: result.score, counted: sql<boolean>`${result.spreadKey} is not null`, kind: puzzle.kind, era: puzzle.era, day: puzzle.roundDay })
+    .select({
+      score: result.score,
+      counted: sql<boolean>`${result.spreadKey} is not null`,
+      kind: puzzle.kind,
+      era: puzzle.era,
+      day: puzzle.roundDay,
+      allDay: puzzle.allErasDay,
+    })
     .from(result)
     .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
-    .where(and(eq(result.playerId, playerId), eq(result.puzzleId, puzzleId), inArray(puzzle.kind, ["daily", "day_round"])))
+    .where(and(eq(result.playerId, playerId), eq(result.puzzleId, puzzleId), inArray(puzzle.kind, ["daily", "day_round", "all_eras_round"])))
     .limit(1);
   if (!mine) throw new ApiError("not_found");
 
@@ -98,8 +109,11 @@ export async function getSpread(playerId: string, puzzleId: string, deps: Spread
     return spreadOf(rows, mine.counted);
   }
 
-  // A round of a five-map day: the day's, once this player has all five of its rounds.
-  const ofDay = and(eq(puzzle.kind, "day_round"), eq(puzzle.era, mine.era), eq(puzzle.roundDay, mine.day ?? 0));
+  // A round of a five-map day (an era's, or the All eras daily's): the day's, once this player has all five of its rounds.
+  const ofDay =
+    mine.kind === "all_eras_round"
+      ? and(eq(puzzle.kind, "all_eras_round"), eq(puzzle.allErasDay, mine.allDay ?? 0))
+      : and(eq(puzzle.kind, "day_round"), eq(puzzle.era, mine.era), eq(puzzle.roundDay, mine.day ?? 0));
   const myDay = await database
     .select({ score: result.score, counted: sql<boolean>`${result.spreadKey} is not null` })
     .from(result)

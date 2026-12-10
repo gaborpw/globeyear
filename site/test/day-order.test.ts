@@ -65,6 +65,18 @@ describe("dayOrder", () => {
     for (const place of byPlace) for (const round of [1, 2, 3, 4, 5]) expect(Math.abs(place[round] - ids.length / 5)).toBeLessThan(240);
   });
 
+  test("the All eras daily's order (\"all\") is a permutation of its own, not the player's order of any era's day", () => {
+    let same = 0;
+    for (const me of playerIds(200)) {
+      const all = dayOrder("all", 10, me, SECRET);
+      expect([...all].sort()).toEqual([1, 2, 3, 4, 5]);
+      expect(dayOrder("all", 10, me, SECRET)).toEqual(all);
+      if (all.join() === dayOrder("modern", 10, me, SECRET).join()) same += 1;
+    }
+    // a different key gives a different order but by chance (1 in 120): of 200 players, a handful at most
+    expect(same).toBeLessThan(10);
+  });
+
   test("refuses a short secret and a day that is not a whole number from 1", () => {
     const [me] = playerIds(1);
     expect(() => dayOrder("modern", 1, me, "short")).toThrow("PLAYER_COOKIE_SECRET is under 32 characters");

@@ -29,6 +29,11 @@
 // together, so a streak runs across the switch. Should both exist for one day (a rollback past the switch date), the
 // finished five-map day counts and the one-map result is left out.
 //
+// The All eras daily (docs/all-eras-daily.md, section 6) has stats of its own, asked for as the era "all": its days are
+// counted as five-map days are (a day once all five of its rounds, puzzle kind all_eras_round with its day in
+// puzzle.all_eras_day, have this player's results), whatever eras its maps are of, and no era's own stats count them.
+// It has no random play: its random line is always none played.
+//
 // Random play is counted in finished sets (docs/five-map-daily.md, section 5, "Random sets"): a set counts once all
 // five of its rounds have this player's results, with the mean of its five scores, rounded (dayScore), and an
 // unfinished set never counts. A single random round (POST /api/random, before the switch or from an old tab) is a
@@ -75,11 +80,12 @@ const BUCKETS = 11;
 const averageOf = (total: number, played: number): number | null => (played === 0 ? null : Math.round(total / played));
 
 /**
- * The stats of one player in `era` (the modern one unless named), with today taken from their local date
- * (YYYY-MM-DD). A player with no results gets zeros and null averages. bad_date when the date is not one the daily
- * would take (dayNumber in rounds.ts).
+ * The stats of one player in `era` (the modern one unless named; "all" for the All eras daily), with today taken from
+ * their local date (YYYY-MM-DD). A player with no results gets zeros and null averages. bad_date when the date is not
+ * one the daily would take (dayNumber in rounds.ts).
  */
-export async function getStats(playerId: string, localDate: string, deps: StatsDeps = {}, era: Era = "modern"): Promise<Stats> {
+export async function getStats(playerId: string, localDate: string, deps: StatsDeps = {}, era: Era | "all" = "modern"): Promise<Stats> {
+  if (era === "all") return allErasStats(playerId, localDate, deps);
   const today = dayNumber(localDate, deps);
   const database = deps.db ?? defaultDb();
   const theirs = (kind: "daily" | "random" | "day_round") => and(eq(result.playerId, playerId), eq(puzzle.kind, kind), eq(puzzle.era, era));
@@ -127,7 +133,43 @@ export async function getStats(playerId: string, localDate: string, deps: StatsD
   const randomPlayed = singles.played + setScores.length;
   const randomTotal = singles.total + setScores.reduce((a, b) => a + b, 0);
 
-  // One entry per day played, by its number; a finished five-map day takes the place of a one-map result on its day.
+  return {
+    daily: dailyStats(dailies, fives, today),
+    random: { played: randomPlayed, average: averageOf(randomTotal, randomPlayed) },
+  };
+}
+
+/** A one-map day played: its number, score, distance and date. */
+type OneMapDay = { number: number | null; score: number; distance: number; date: string };
+/** A five-map day finished: its number, the five scores, the sum of the five distances, and its date. */
+type FiveMapDay = { number: number | null; scores: number[]; distance: number; date: string | null };
+
+/**
+ * The All eras daily's stats: its finished days, as five-map days (all five rounds with this player's results), and no
+ * random play.
+ */
+async function allErasStats(playerId: string, localDate: string, deps: StatsDeps): Promise<Stats> {
+  const today = dayNumber(localDate, deps);
+  const fives = await (deps.db ?? defaultDb())
+    .select({
+      number: puzzle.allErasDay,
+      scores: sql<number[]>`array_agg(${result.score})`,
+      distance: sql<number>`sum(${result.distance})`.mapWith(Number),
+      date: min(result.localDate),
+    })
+    .from(result)
+    .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
+    .where(and(eq(result.playerId, playerId), eq(puzzle.kind, "all_eras_round")))
+    .groupBy(puzzle.allErasDay)
+    .having(sql`count(*) = ${DAY_MAPS}`);
+  return { daily: dailyStats([], fives, today), random: { played: 0, average: null } };
+}
+
+/**
+ * The daily's numbers from the days played: one entry per day, by its number, a finished five-map day taking the place
+ * of a one-map result on its day; the streaks counted to `today`.
+ */
+function dailyStats(dailies: readonly OneMapDay[], fives: readonly FiveMapDay[], today: number): Stats["daily"] {
   type Day = Stats["daily"]["days"][number] & { number: number };
   const byNumber = new Map<number, Day>();
   // A daily puzzle always has its day number (puzzle_daily_shape_check); the check is for the type only.
@@ -148,18 +190,15 @@ export async function getStats(playerId: string, localDate: string, deps: StatsD
   }
 
   return {
-    daily: {
-      played: played.length,
-      ...streaks(
-        played.map((d) => d.number),
-        today,
-      ),
-      average: averageOf(total, played.length),
-      bestScore,
-      buckets,
-      // field by field, so nothing else a row may hold one day is passed on
-      days: played.map(({ date, score, distance, maps }) => ({ date, score, distance, maps })),
-    },
-    random: { played: randomPlayed, average: averageOf(randomTotal, randomPlayed) },
+    played: played.length,
+    ...streaks(
+      played.map((d) => d.number),
+      today,
+    ),
+    average: averageOf(total, played.length),
+    bestScore,
+    buckets,
+    // field by field, so nothing else a row may hold one day is passed on
+    days: played.map(({ date, score, distance, maps }) => ({ date, score, distance, maps })),
   };
 }

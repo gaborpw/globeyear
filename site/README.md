@@ -153,6 +153,12 @@ today's spread in `src/server/spread.ts`.
   round is played; `score` is then the day's score (the mean of its rounds' scores, rounded), else `null`; `common` is
   then the player's map numbers in the day's common order (the order of the share text's squares), else `null`. No
   later round's id is ever in it.
+  `&era=all` asks for the All eras daily's day (docs/all-eras-daily.md): the same shape with `era: "all"`, `maps: 5`
+  always, `range` the years of every era the data holds, and every round in `played` and `next` also naming its map's
+  own `era` and that era's `range` (the years the guess must be in). Its five maps are drawn and stored on the day's
+  first request, each from one of the eras the data holds, at most two of one era; each player plays them in an order
+  of their own, as on any five-map day. `not_found`, before any player is made, while the data holds fewer than two
+  eras. `/api/daily` has no All eras day (`era=all` is `bad_request` there).
 - `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
   the daily's `era`. It stays a single round once random play is in sets, for a tab of the previous version; the stats
   count it as a one-map set.
@@ -168,15 +174,18 @@ today's spread in `src/server/spread.ts`.
   but its player, and for them once a newer set of the era has replaced it, and `bad_request` until the rounds before it are guessed; its answer holds `next`, the next round
   (`null` after the fifth), whose id is sent only then.
 - `GET /api/puzzle/{id}/map` and `GET /api/puzzle/{id}/names`: the puzzle's map and the names of its shapes. They need
-  no player, except for a round of a five-map day: only the cookie's existing player gets it, and only for their next
-  round or one they have played; anyone else (no cookie included, and no player is made) gets `not_found`.
+  no player, except for a round of a five-map day, an All eras day's included: only the cookie's existing player gets
+  it, and only for their next round or one they have played; anyone else (no cookie included, and no player is made)
+  gets `not_found`. A puzzle of a kind the server does not know (`SERVED_KINDS` in `src/server/rounds.ts`) is
+  `not_found` for everyone, for its map, its names and a guess.
 - `POST /api/guess` with `{ puzzleId, year, tookMs, localDate }`: the score, the span and the clues, once the guess is
   stored. One result per player and puzzle: a second guess answers the first. On a daily, `localDate` must be the date
   it is the daily of (an older or newer daily is `bad_date`); the page sends the date it asked the daily for, so a
   round that runs past the player's midnight still counts. A round of a five-map day is bound to its day's date the
   same way; a guess on it is `bad_request` until the player has guessed every round before it in their own order, and
   its answer also holds `next`, the next round as `/api/day` gives it (`null` after the fifth), and after the fifth
-  `common`, as `/api/day`'s.
+  `common`, as `/api/day`'s. A round of an All eras day is played the same way; its year must be in its own map's era,
+  and it is scored on that era's curve.
 - `GET /api/stats?date=YYYY-MM-DD`: the cookie's own player's stats (of one era: the modern one, or the `&era=` named,
   as for the daily), with the date taken as the daily's is:
   `{ daily: { played, current, best, average, bestScore, buckets, days }, random: { played, average } }`. `random`
@@ -187,12 +196,15 @@ today's spread in `src/server/spread.ts`.
   stored local date, oldest first. An average or best score is a whole number, or `null` with no games. Everything in
   `daily` is over days: a five-map day is played once all five rounds are, with the mean of its five scores (and of its
   distances), rounded, and `maps: 5`; an unfinished one is not played and keeps no streak. A one-map day from before
-  the switch is played with its one score and `maps: 1`, so a streak runs across the switch.
+  the switch is played with its one score and `maps: 1`, so a streak runs across the switch. `&era=all` gives the All
+  eras daily's own stats and streak, over its finished days only (no era's stats count them, nor they an era's), with
+  `random` always `{ played: 0, average: null }`.
 - `GET /api/puzzle/{id}/spread`: how everyone scored on a daily, for a player who has played it:
   `{ players, average, buckets, beaten }`, `beaten` being the share of the other results with a strictly lower score,
   as a whole percentage rounded down. A player with no result for the puzzle, or a random puzzle, gets `not_found`.
   For any round of a five-map day it is the day's spread, over the players who finished the day, by their day scores,
-  for a player who has finished it (`not_found` before).
+  for a player who has finished it (`not_found` before); for a round of an All eras day, the All eras day's, counted
+  under `all:<day>` whatever its maps' eras.
   It counts only results whose guess came from a browser that sent its player cookie back, and at most three from
   one client address on one daily (`src/server/spread-count.ts`; on a five-map day, on one day of an era, counted at
   the player's first round of the day, whichever of the day's rounds it is, and carried to their other rounds); a
