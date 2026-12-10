@@ -145,8 +145,8 @@ describe("the record file", () => {
     const r = parseReleased(JSON.parse(text));
     expect(formatReleased(r)).toBe(text);
     // each release is added after it is published (scripts/record-release.ts), so the list only grows: it starts with
-    // the first two and holds v0.3.0 from its record on
-    expect(r.releases.slice(0, 3)).toEqual(["v0.1.0", "v0.2.0", "v0.3.0"]);
+    // the first two and holds v0.3.0 and v0.4.0 from their records on
+    expect(r.releases.slice(0, 4)).toEqual(["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0"]);
     const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: Record<keyof Released["eras"], Span[]> };
     // v0.2.0's four eras and their span counts, so an empty or cut fixture cannot pass by checking nothing
     expect(Object.fromEntries(Object.entries(v020.eras).map(([era, spans]) => [era, spans.length]))).toEqual({ modern: 46, "classical-ancient": 151, medieval: 151, "early-modern": 116 });
