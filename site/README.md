@@ -97,6 +97,27 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
   five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
   guess on its rounds is `not_found`, so deleting a player deletes their sets, rounds and results with nothing of
   anyone else's. A single random round (`POST /api/random`, kept for old tabs) names no set and plays as before.
+- **Share.** After the fifth map the day card's Share sends `dayShareText` (`src/game/share.ts`), in the look Peter
+  picked on 10 December 2026:
+
+  ```
+  🌍 Dec 10, 2026 🌍
+  🔥 5 | Avg. Score: 78
+  🟩🟨🟧🟩🟥 = 372
+
+  https://globeyear.com
+  #globeyear
+  ```
+
+  The date is the day's own (the player's date it was started on), with an older era's name before it and no years
+  (`🌍 Medieval · Dec 10, 2026 🌍`, and the era's own address). The second line is the daily's current streak, the day
+  just finished included, and its average, as the Stats sheet shows them, from the stats asked for after the fifth
+  guess; while those are on their way, or when they could not be loaded, the line is left out. Then a square per map
+  in the day's common order, coloured by its score (🟩 90 to 100, 🟨 75 to 89, 🟧 50 to 74, 🟥 under 50), and the
+  five's total. A random set's text (`setShareText`, the set card's) has the same look with `🌍 Random set 🌍` in
+  place of the date, no streak line, and the era's random address. The address is not the last line in either: the
+  share sheet still gets it as its url, with `#globeyear` kept in the text, and Copy and an iPhone or iPad get the
+  whole text as it is above.
 
 ## The game API
 
@@ -117,8 +138,8 @@ today's spread in `src/server/spread.ts`.
   number. `played` is `[{ round, puzzleId, view, result }]`, the rounds this player has guessed, in their order, each
   `result` as the guess answered it; `next` is `{ round, puzzleId, view }`, the round to play now, or `null` once every
   round is played; `score` is then the day's score (the mean of its rounds' scores, rounded), else `null`; `common` is
-  then the player's map numbers in the day's common order (the share text's rows), else `null`. No later round's id is
-  ever in it.
+  then the player's map numbers in the day's common order (the order of the share text's squares), else `null`. No
+  later round's id is ever in it.
 - `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
   the daily's `era`. It stays a single round once random play is in sets, for a tab of the previous version; the stats
   count it as a one-map set.
@@ -236,7 +257,8 @@ a new puzzle in place through `POST /api/random`, so a skip counts against the 6
 Once random play is in sets of five (`GET /api/random/set` says so), the random page plays a set as a five-map day is
 played ("Random set · Map 3 of 5", "Next map (4 of 5)", then "See your set"), resumes the player's open set after a
 reload, and ends on the set card (`SetCard.tsx`): the total out of 500, the average out of 100, the five scores, Share
-(`setShareText`: a row per map, then `Total 412/500 · Average 82/100` and the era's random address) and Play again.
+(`setShareText`: the day card's look, with `🌍 Random set 🌍` in place of the date and no streak line, and the era's
+random address; see "The five-map daily" above) and Play again.
 There the button reads "New set" until the fifth map is guessed (a fresh set in place of the open one; there is no
 skipping a map inside a set) and "Play again" after it, and the Stats sheet's random line reads "Random sets: 4
 played, average 71".
@@ -257,7 +279,7 @@ is kept on this browser: the player is the cookie's. What the number box takes i
 midnight (`src/game/countdown.ts`), says what keeps the streak, names a streak milestone just reached, and shows
 today's spread (`RevealDaily.tsx`), the average and bars folded behind "Show how everyone did" so the panel keeps its
 height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
-device's share sheet where there is one, the site's address as the sheet's own url and the lines before it as the text
+device's share sheet where there is one, the site's address as the sheet's own url and every other line as the text
 (`forShareSheet`; on an iPhone or iPad the whole text alone, since the sheet's Copy there keeps only the text:
 `shareDataFor`), and copies the whole text, address and all, where there is not or it fails (`src/lib/share.ts`). A
 result's squares are green for filled and white for empty: `🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯`.
