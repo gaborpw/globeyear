@@ -10,6 +10,13 @@
 // ensureSchedule appends whole cycles only, so every call starts a cycle where the previous one ended and the rule
 // above holds across calls; the days past the one asked for are simply scheduled early. A stored day is never changed.
 //
+// One exception, once (Peter, 10 December 2026: "get rid of the future set dates, tomorrow should have the new years
+// added to the modern potential years played"): migration 0008_redraw-modern-days deletes the modern days nobody has
+// opened, here and in the five-map schedule (day_round), so they are drawn again with the maps data release v0.4.0
+// added, 1880 to 1944. The rule: every modern day up to and including the last one with a puzzle row stays as it was;
+// the days after it go. The cycle the cut falls in is left short, and ensureSchedule appends whole cycles after the
+// last kept day as it always does, the first starting with a map other than that day's. The older eras' days stay.
+//
 // Each older era has a schedule of its own (the era_daily table, ensureEraSchedule), made the same way with one more
 // rule, Peter's decision C (docs/older-eras-proposal.md, section 6): two days running are at least ERA_DAY_GAP maps
 // apart in the era's list of spans in time order, across the joins of cycles too, since an older era's neighbouring
@@ -223,7 +230,7 @@ async function lastDay(database: Pick<Db, "select">) {
 /**
  * Makes sure the schedule has a row for every day from 1 to `upTo`, appending whole cycles after the last stored day
  * until it does. The first cycle appended starts with a map other than the last stored day's. Stored rows are never
- * changed. Throws an error with code "schedule_too_far", writing nothing, when `upTo` is more than MAX_SCHEDULE_GAP
+ * changed (one exception: migration 0008, in the header above). Throws an error with code "schedule_too_far", writing nothing, when `upTo` is more than MAX_SCHEDULE_GAP
  * days past the last stored day. Each cycle is written in one statement, and all of them in one transaction, so a
  * failure writes nothing.
  *
@@ -239,7 +246,8 @@ export async function ensureSchedule(upTo: number, deps: ScheduleDeps = {}): Pro
   const rng = deps.rng ?? secureRandom;
 
   // Most calls find the day already scheduled. Stored days are never removed, so a day seen here stays scheduled,
-  // and the lock is only taken when something has to be written.
+  // and the lock is only taken when something has to be written. (Migration 0008 removed days once, under this lock:
+  // a day seen here just before is read back as missing, which fails that one request; its retry appends the day.)
   const seen = await lastDay(database);
   if (seen && seen.number >= upTo) return;
   // Checked once, before the lock: days are never removed, so the gap can only be smaller once the lock is held.
