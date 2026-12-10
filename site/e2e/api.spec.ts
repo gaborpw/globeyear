@@ -14,6 +14,8 @@ import { expect, modernRange, test } from "./fixtures";
 const MAP_ID_ANYWHERE = /m[0-9a-f]{12}/;
 const ANSWER_WORDS = /year|span|map_?id|clue/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A puzzle's map or names one address may ask for in a minute: PUZZLE_FILE_ADDRESS_LIMIT.max in src/server/ratelimit.ts. */
+const PUZZLE_FILE_ADDRESS_LIMIT = 600;
 
 type PuzzleView = {
   puzzleId: string;
@@ -243,15 +245,20 @@ test.describe("the game API", () => {
     expect((await bad.json()).code).toBe("bad_date");
   });
 
-  // The map and the names are limited to PUZZLE_FILE_LIMIT.max (src/server/ratelimit.ts, a server-only module) a minute
-  // per address, each on its own; unknown ids count too. This test's address is its own (e2e/fixtures.ts), so it can
-  // spend that budget. The server log gets one not_found line per unknown id and two too_many lines from here.
-  test("a puzzle's map and names: 120 a minute from one address each, the 121st is too_many", async ({ baseURL }) => {
+  // The map and the names are limited to PUZZLE_FILE_ADDRESS_LIMIT.max (src/server/ratelimit.ts, a server-only module)
+  // a minute per address, each on its own; unknown ids count too. This test's address is its own (e2e/fixtures.ts), so
+  // it can spend that budget, 100 requests at a time. The server log gets one not_found line per unknown id and two
+  // too_many lines from here.
+  test("a puzzle's map and names: 600 a minute from one address each, the 601st is too_many", async ({ baseURL }) => {
     const unknown = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
     for (const route of ["map", "names"]) {
       const url = `${baseURL}/api/puzzle/${unknown}/${route}`;
-      const statuses = await Promise.all(Array.from({ length: 120 }, () => fetch(url).then((r) => r.status)));
-      expect(statuses.every((s) => s === 404), `${route}: 120 not_found`).toBe(true);
+      const statuses: number[] = [];
+      for (let sent = 0; sent < PUZZLE_FILE_ADDRESS_LIMIT; sent += 100) {
+        statuses.push(...(await Promise.all(Array.from({ length: 100 }, () => fetch(url).then((r) => r.status)))));
+      }
+      expect(statuses.length).toBe(PUZZLE_FILE_ADDRESS_LIMIT);
+      expect(statuses.every((s) => s === 404), `${route}: ${PUZZLE_FILE_ADDRESS_LIMIT} not_found`).toBe(true);
       const refused = await fetch(url);
       expect(refused.status, route).toBe(429);
       expect((await refused.json()).code).toBe("too_many");

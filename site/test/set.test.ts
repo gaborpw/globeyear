@@ -21,41 +21,37 @@ describe("a random set's words and size", () => {
   });
 });
 
+// A set's text is the day's look (Peter, 10 December 2026) with "Random set" in place of the date and no streak line:
+// the streak and the average are the daily's.
 describe("setShareText", () => {
-  test("the plan's example, with Peter's total and average in place of the average alone", () => {
-    expect(setShareText(daySummary(plan), url)).toBe(
-      [
-        "Globeyear Modern, random set",
-        "🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯",
-        "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 61",
-        "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 👑",
-        "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 33",
-        "🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 92 🏆",
-        "Total 370/500 · Average 74/100",
-        "https://globeyear.example/random",
-      ].join("\n"),
+  const site = "https://globeyear.com/random";
+  // a square of each colour, 🟩🟨🟧🟩🟥, adding up to 372
+  const peter = [95, 84, 61, 92, 40];
+
+  test("Peter's look, exactly", () => {
+    expect(setShareText(daySummary(peter), site)).toBe(["🌍 Random set 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/random", "#globeyear"].join("\n"));
+  });
+
+  test("an older era puts its name first, with no years, and links to its own random page", () => {
+    const eraUrl = "https://globeyear.com/era/medieval/random";
+    expect(setShareText({ ...daySummary([0, 49, 50, 75, 90]), era: "medieval" }, eraUrl)).toBe(
+      ["🌍 Medieval · Random set 🌍", "🟥🟥🟧🟨🟩 = 264", "", eraUrl, "#globeyear"].join("\n"),
     );
+    expect(setShareText({ ...daySummary(peter), era: "classical-ancient" }, site).split("\n")[0]).toBe("🌍 Ancient · Random set 🌍");
+    expect(setShareText({ ...daySummary(peter), era: "modern" }, site)).toBe(setShareText(daySummary(peter), site));
   });
 
-  test("an older era names itself with its years and links to its own random page", () => {
-    const eraUrl = "https://globeyear.example/era/medieval/random";
-    const text = setShareText({ ...daySummary([0, 10, 20, 30, 40]), era: "medieval", range: { min: 500, max: 1491 } }, eraUrl);
-    expect(text.split("\n")[0]).toBe("Globeyear Medieval (500–1491), random set");
-    expect(text.split("\n")[1]).toBe("⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0");
-    expect(text.split("\n").at(-1)).toBe(eraUrl);
-  });
-
-  test("no year, span, clue or how far off, for any scores", () => {
-    for (const scores of [plan, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
-      const body = forShareSheet(setShareText(daySummary(scores), url)).text;
-      expect(body).not.toMatch(/[0-9]{4}/);
-      expect(body).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
-      expect(body.split("\n")).toHaveLength(7);
+  test("no streak line, and no year, span, clue or how far off, for any scores", () => {
+    for (const scores of [plan, peter, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
+      const text = setShareText(daySummary(scores), url);
+      expect(text).not.toContain("🔥");
+      expect(text).not.toMatch(/[0-9]{4}/);
+      expect(text).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
+      expect(text.split("\n")).toHaveLength(5);
     }
   });
 
-  test("the share sheet gets the address as its url, and the lines before it as its text", () => {
-    const text = setShareText(daySummary(plan), url);
-    expect(forShareSheet(text)).toEqual({ text: text.split("\n").slice(0, -1).join("\n"), url });
+  test("the share sheet gets the address as its url, and the rest, #globeyear too, as its text", () => {
+    expect(forShareSheet(setShareText(daySummary(peter), site))).toEqual({ text: "🌍 Random set 🌍\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: site });
   });
 });

@@ -168,10 +168,10 @@ test.describe("stats on a phone", () => {
 });
 
 for (const width of [360, 320]) {
-  test(`on a phone ${width} px wide, every control in the header is on the screen, and Stats and How to play stay 44 px`, async ({ page }) => {
+  test(`on a phone ${width} px wide, every control in the header is on the screen, and the round buttons stay 44 px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await openRound(page, "/");
-    const controls = [page.getByRole("link", { name: "Globeyear" }), page.getByLabel("Colours"), page.getByRole("button", { name: "Stats" }), page.getByRole("button", { name: "How to play" })];
+    const controls = [page.getByRole("link", { name: "Globeyear" }), page.getByRole("button", { name: "Dark theme" }), page.getByRole("button", { name: "Stats" }), page.getByRole("button", { name: "How to play" })];
     let right = 0;
     for (const control of controls) {
       const box = (await control.boundingBox())!;
@@ -180,7 +180,7 @@ for (const width of [360, 320]) {
       expect(box.height).toBeGreaterThanOrEqual(44);
       right = box.x + box.width;
     }
-    for (const button of controls.slice(2)) expect((await button.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    for (const button of controls.slice(1)) expect((await button.boundingBox())!.width).toBeGreaterThanOrEqual(44);
   });
 }
 

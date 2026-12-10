@@ -16,7 +16,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageColours } from "@/components/PageColours";
 import { PRIVACY_EFFECTIVE, PRIVACY_OPERATOR, privacyPublished } from "@/server/privacy";
 
 export const metadata: Metadata = {
@@ -34,7 +33,6 @@ export default function Privacy() {
 
   return (
     <main className="plain">
-      <PageColours />
       <p className="plain-home">
         <Link href="/" prefetch={false}>Globeyear</Link>
       </p>

@@ -102,7 +102,8 @@ export type PlayedRound = DayRound & { result: RoundResult };
  * player has guessed, in their own order, with their results; `next` is the round to play now, or null once all are
  * played, and `score` the day's score (the mean of its rounds' scores, rounded: dayScore) once they are, else null.
  * `common` is null until a five-map day is finished; then it lists this player's map numbers in the day's common order
- * (the day's rounds 1 to 5, the same maps for everyone), so the share text's rows are the same map for everyone.
+ * (the day's rounds 1 to 5, the same maps for everyone), so the share text's squares are in the same order of maps
+ * for everyone.
  */
 export type DayView = {
   era: Era;

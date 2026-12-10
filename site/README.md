@@ -97,6 +97,27 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
   five rounds are random puzzles written with it, all at once. A set belongs to its player alone: another player's
   guess on its rounds is `not_found`, so deleting a player deletes their sets, rounds and results with nothing of
   anyone else's. A single random round (`POST /api/random`, kept for old tabs) names no set and plays as before.
+- **Share.** After the fifth map the day card's Share sends `dayShareText` (`src/game/share.ts`), in the look Peter
+  picked on 10 December 2026:
+
+  ```
+  🌍 Dec 10, 2026 🌍
+  🔥 5 | Avg. Score: 78
+  🟩🟨🟧🟩🟥 = 372
+
+  https://globeyear.com
+  #globeyear
+  ```
+
+  The date is the day's own (the player's date it was started on), with an older era's name before it and no years
+  (`🌍 Medieval · Dec 10, 2026 🌍`, and the era's own address). The second line is the daily's current streak, the day
+  just finished included, and its average, as the Stats sheet shows them, from the stats asked for after the fifth
+  guess; while those are on their way, or when they could not be loaded, the line is left out. Then a square per map
+  in the day's common order, coloured by its score (🟩 90 to 100, 🟨 75 to 89, 🟧 50 to 74, 🟥 under 50), and the
+  five's total. A random set's text (`setShareText`, the set card's) has the same look with `🌍 Random set 🌍` in
+  place of the date, no streak line, and the era's random address. The address is not the last line in either: the
+  share sheet still gets it as its url, with `#globeyear` kept in the text, and Copy and an iPhone or iPad get the
+  whole text as it is above.
 
 ## The game API
 
@@ -117,16 +138,16 @@ today's spread in `src/server/spread.ts`.
   number. `played` is `[{ round, puzzleId, view, result }]`, the rounds this player has guessed, in their order, each
   `result` as the guess answered it; `next` is `{ round, puzzleId, view }`, the round to play now, or `null` once every
   round is played; `score` is then the day's score (the mean of its rounds' scores, rounded), else `null`; `common` is
-  then the player's map numbers in the day's common order (the share text's rows), else `null`. No later round's id is
-  ever in it.
+  then the player's map numbers in the day's common order (the order of the share text's squares), else `null`. No
+  later round's id is ever in it.
 - `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
   the daily's `era`. It stays a single round once random play is in sets, for a tab of the previous version; the stats
   count it as a one-map set.
 - `POST /api/random/set`: a new random set of five maps (the body as `POST /api/random`'s), in place of any set of the
   era left open: `{ era, range, eras, played: [], next }`, `next` being round 1 as `/api/day` gives a round
-  (`{ round, puzzleId, view }`). Its five puzzles are written at once, so it counts 5 against the 60 new puzzles a
-  minute (12 sets). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or with it off, and then it
-  costs nothing. The set it replaces is dropped: its rounds take no more guesses.
+  (`{ round, puzzleId, view }`). Its five puzzles are written at once, so it counts 5 against the new puzzles a
+  minute (12 sets a player, 60 an address). `not_found` before `FIVE_MAP_FROM`'s day by the server's UTC date, or
+  with it off, and then it costs nothing. The set it replaces is dropped: its rounds take no more guesses.
 - `GET /api/random/set` (`?era=` as the daily's): `{ maps, set }`. `maps` is 1 while random play is one map at a time
   (then `set` is `null` and no player is made) and 5 once it is in sets; `set` is then the player's latest set of the
   era while it is unfinished, as `POST` answers it but with the rounds played (`played`, as `/api/day`'s), or `null`
@@ -171,21 +192,22 @@ today's spread in `src/server/spread.ts`.
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
 Every answer has `Cache-Control: private, no-store`, and every error is `{ error, code, requestId }`, with the same
-request id in the server's log line. Guesses are limited to 30 a minute and new puzzles (random, random sets, daily,
-day, stats and spread together; a new set counts 5) to 60 a minute, per player and per address, in the server's
-memory. A puzzle's map and its names are
-limited to 120 a minute each, per address only (they need no player): a round fetches each once after a new puzzle, so
-a player meets the new puzzles' limit first. The address is the second `X-Forwarded-For` entry from the right, the one
-before Railway's edge, as measured on Railway (`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`,
-`docs/deploy.md`); a header with fewer entries, as `next start` alone sets, is one key for every such request. An IPv6
-address counts by its /64, since
-one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
+request id in the server's log line. Guesses are limited to 30 a minute per player and 150 per address, and new
+puzzles (random, random sets, daily, day, stats and spread together; a new set counts 5) to 60 a minute per player and
+300 per address, in the server's memory. An address gets five times a player's limits so that a classroom, whose
+pupils share one network address, can play together (Peter, 10 December 2026; until then an address had a player's
+30 and 60). A puzzle's map and its names are limited to 600 a minute each (120 until then), per address only (they
+need no player): a round fetches each once after a new puzzle, so an address meets the new puzzles' limit first. The
+address is the second `X-Forwarded-For` entry from the right, the one before Railway's edge, as measured on Railway
+(`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`, `docs/deploy.md`); a header with fewer entries, as
+`next start` alone sets, is one key for every such request. An IPv6 address counts by its /64, since one client
+usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
 
 ## The globe
 
 The globe is drawn on a canvas by `src/components/Globe.tsx`, ported from the tested prototype: the drawing in
 `src/components/globe/draw.ts`, the names in `labels.ts`, tapping in `pick.ts`, and the view and dragging in `view.ts`.
-The two palettes are in `src/game/palette.ts`; the one the player picks is kept in `localStorage` (`gy_palette`).
+Its two palettes, one for each theme ("Light and dark" below), are in `src/game/palette.ts`.
 
 Names are worked out once per map (`labelsFor`) and placed every frame (`drawLabels`), biggest country first, no two
 overlapping. Since Peter's report of 4 December 2026 they stay calm while zooming: a name grows with the square root
@@ -205,7 +227,7 @@ and handed to d3-zoom as a 200 ms transition, so every way of zooming shares one
 `--globe-zoom-inset` (bottom right without it). The canvas carries the current zoom as `data-zoom`, for the browser
 tests.
 
-`/dev/globe` shows the globe on its own, on the newest map, with a palette switch: a development page, for building
+`/dev/globe` shows the globe on its own, on the newest map, with a theme switch: a development page, for building
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
 the browser tests set for the server they start. A deployed site must never set it; without it every address under
 `/dev` answers 404 with the not-found page (the proxy, `src/proxy.ts`) and no map is sent. `/dev/globe?lon=0&lat=0`
@@ -232,11 +254,13 @@ holds an older era, and before the round's line, "Daily #8") starts a random rou
 and after it (`src/game/nextRound.ts`). On the daily it reads "Play random" and opens the era's random page; the daily
 is left as it was, unanswered and with the streak untouched until it is guessed, and the title or the era picker's
 Daily link goes back to it. On a random round it reads "Skip map" before a guess and "Play again" after one, and loads
-a new puzzle in place through `POST /api/random`, so a skip counts against the 60 new puzzles a minute like any other.
+a new puzzle in place through `POST /api/random`, so a skip counts against a player's 60 new puzzles a minute like any
+other.
 Once random play is in sets of five (`GET /api/random/set` says so), the random page plays a set as a five-map day is
 played ("Random set · Map 3 of 5", "Next map (4 of 5)", then "See your set"), resumes the player's open set after a
 reload, and ends on the set card (`SetCard.tsx`): the total out of 500, the average out of 100, the five scores, Share
-(`setShareText`: a row per map, then `Total 412/500 · Average 82/100` and the era's random address) and Play again.
+(`setShareText`: the day card's look, with `🌍 Random set 🌍` in place of the date and no streak line, and the era's
+random address; see "The five-map daily" above) and Play again.
 There the button reads "New set" until the fifth map is guessed (a fresh set in place of the open one; there is no
 skipping a map inside a set) and "Play again" after it, and the Stats sheet's random line reads "Random sets: 4
 played, average 71".
@@ -247,8 +271,9 @@ at a fixed place under that row, never on the country, cut short with an ellipsi
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). While sign-in is on, the header's last tool
 is the account button (`AccountButton.tsx`, Peter, 9 December 2026): a person, "Sign in", or filled and "Account (signed
 in)", opening `/account` in the app, so going back finds the round as it was. Each round page passes it in, drawn per
-request as the footer's link is. Under 420 px the palette menu shows three dots of colour instead of its words (by
-width alone, sign-in on or off), so the four round tools fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
+request as the footer's link is. The header's first tool is the theme button (see "Light and dark"), in the place of the
+palette menu, which under 420 px had shown three dots of colour instead of its words to make room for the account
+button: the four round tools, all 44 px, fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
 the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
 streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
 (`Calendar.tsx`) and a bar for each number of squares, with random rounds on a line of their own, and Share stats. It is fetched when it opens and after each guess, and it says the progress
@@ -257,10 +282,42 @@ is kept on this browser: the player is the cookie's. What the number box takes i
 midnight (`src/game/countdown.ts`), says what keeps the streak, names a streak milestone just reached, and shows
 today's spread (`RevealDaily.tsx`), the average and bars folded behind "Show how everyone did" so the panel keeps its
 height on a phone. Share sends `shareText` and Share stats `statsShareText` (`src/game/share.ts`) through the
-device's share sheet where there is one, the site's address as the sheet's own url and the lines before it as the text
+device's share sheet where there is one, the site's address as the sheet's own url and every other line as the text
 (`forShareSheet`; on an iPhone or iPad the whole text alone, since the sheet's Copy there keeps only the text:
 `shareDataFor`), and copies the whole text, address and all, where there is not or it fails (`src/lib/share.ts`). A
 result's squares are green for filled and white for empty: `🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯`.
+
+## Light and dark
+
+The site has a light theme and a dark one (Peter, 10 December 2026: "get rid of the color change, we should just add a
+dark mode theme"). Until then the round's header held a palette menu, "Ink and wash" or "Old atlas", kept under
+`gy_palette`; Ink and wash is now the light theme, Old atlas is gone, and a stored `gy_palette` is removed when seen (an
+Old atlas there simply gives the default). Every page takes the theme: the round, the globe, the reveal, the day and set
+cards, the sheets, the account and sign-in pages, the eras pages, Credits, Privacy and the not-found page. The link
+preview image stays in the light palette.
+
+- **Which theme.** The device's setting (`prefers-color-scheme`), followed live when it changes. The round's theme button,
+  first of the header's tools (`ThemeButton.tsx`: a round 44 px button, a moon in the light theme and a sun in the dark,
+  "Dark theme" with `aria-pressed` to a screen reader), picks the other theme, kept in `localStorage` (`gy_theme`). A
+  choice is kept only while it differs from the device's setting: pressing back to the device's own theme keeps
+  nothing, and a device that comes round to the theme chosen drops the choice, so the site follows the device again
+  (`src/game/theme.ts`, `src/components/useTheme.ts`). Another tab's choice is taken up at once.
+- **The page's colours** are CSS custom properties in `src/app/globals.css`: the light theme's in `:root`, the dark
+  theme's for a device set to dark (unless the player chose light) and for a player who chose dark (`data-theme` on
+  `<html>`). `test/theme-colours.test.ts` checks the two dark sets agree and every text colour reaches 4.5 to 1 on its
+  ground in both themes.
+- **The globe** is drawn in the theme's palette: in the dark one the same eight country colours a tenth of the way to
+  the night paper, on a dark sea, with dark borders, light names on halos washed towards the paper, and a ruled
+  territory washed towards a warm grey, so it reads as a paler tint of its ruler and stays clear of the sea and of
+  unclaimed land. `test/palette.test.ts` checks every name reaches 4.5 to 1 and that the colours stand apart as far as
+  the light palette's.
+- **No flash of the wrong theme.** A small fixed script in every page's `<head>` (`THEME_SCRIPT`) puts a kept choice on
+  `<html>`, and the browser's bar colour on both `theme-color` tags, before the page is drawn; with none kept the CSS
+  and the tags (one per device setting) follow the device. React puts the page's `<meta>` tags above the layout's own
+  `<head>` children, so the tags are in place when the script runs (`e2e/theme.spec.ts` checks with every script file
+  refused). The pages are prerendered, so the script cannot carry a request's nonce: the Content Security Policy allows
+  exactly its text by its SHA-256, as it does React's one fixed script (below). After that, `useTheme.ts` keeps both up
+  to date.
 
 ## The older eras
 
@@ -273,8 +330,8 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   holds an older era, a Change era button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
   its years and two links, Daily and Random, and the line beside the button names the page's era with its years
   ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a
-  fourth tool on a 375 px phone without squeezing the palette menu (the account button since takes that place, and the
-menu shows dots of colour on a phone). Without an older era the line is as it always was,
+  fifth tool on a 375 px phone (it holds the theme button, Stats, How to play and the account button). Without an older
+  era the line is as it always was,
   and an era's page says the era is not here.
 - **Years.** A year before AD 1 is negative and there is no year 0 (`src/game/years.ts`). The page writes "200 BC",
   and "AD 14" where BC years are about; the number box takes "200 BC", "AD 14" or "-200" in the ancient era, whose
@@ -318,8 +375,8 @@ the share sheet and the clipboard stay allowed for Share), and in production `St
 `preload` while the domain is not settled. `next.config.ts` sends these, and leaves out `X-Powered-By`.
 
 The Content Security Policy comes from the proxy (`src/proxy.ts`), because a page's policy carries a nonce that is new
-for each answer: `default-src 'self'`, scripts only from the site itself or with the nonce (and the hash of one fixed
-React script, below), styles only from the site's CSS files, `connect-src 'self'`, no plugins, no other base or form
+for each answer: `default-src 'self'`, scripts only from the site itself or with the nonce (and the hashes of two fixed
+inline scripts, React's and the theme's, below), styles only from the site's CSS files, `connect-src 'self'`, no plugins, no other base or form
 target, and `frame-ancestors 'none'`. No `'unsafe-inline'` for scripts ever; only `npm run dev` adds `'unsafe-eval'`
 (React's development build) and inline styles (Next.js's overlay). Next.js reads the nonce from the request's policy and
 puts it on the inline scripts it writes (the bootstrap and the page's data).
@@ -327,9 +384,11 @@ puts it on the inline scripts it writes (the bootstrap and the page's data).
 How that fits the prerendered pages: with Cache Components, a page's prerendered shell holds no inline script of
 Next.js's own, and Next.js writes those scripts when it finishes the page for a request, with that request's nonce.
 The root layout (`src/app/layout.tsx`) holds a small part that waits for the request, so every page is finished per
-request: its shell is still built ahead and sent at once, and the scripts follow it. The one inline script left in the
-shell is React's, always the same text, so the policy allows it by its SHA-256 (`test/security-headers.test.ts`
-checks the hash against the React that Next.js bundles). The cost: each page view runs a small render on the server,
+request: its shell is still built ahead and sent at once, and the scripts follow it. Two inline scripts are left in the
+shell, each always the same text, so the policy allows each by its SHA-256: React's (`test/security-headers.test.ts`
+checks the hash against the React that Next.js bundles) and the site's own theme script in `<head>`, which puts a
+player's light or dark choice on the page before it is drawn (`THEME_SCRIPT` in `src/game/theme.ts`;
+`test/theme.test.ts` checks its hash). The cost: each page view runs a small render on the server,
 and pages are sent `private, no-store`, so a shared cache will not keep them.
 
 `/credits` names the sources of the borders and their licences (for Cliopatria, the data build's credit line word for

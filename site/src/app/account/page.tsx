@@ -5,7 +5,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Account } from "@/components/Account";
-import { PageColours } from "@/components/PageColours";
 
 export const metadata: Metadata = {
   title: "Account · Globeyear",
@@ -16,7 +15,6 @@ export const metadata: Metadata = {
 export default function AccountPage() {
   return (
     <main className="plain">
-      <PageColours />
       <p className="plain-home">
         <Link href="/" prefetch={false}>Globeyear</Link>
       </p>

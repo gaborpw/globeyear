@@ -1,11 +1,12 @@
 // Why this file exists: the server limits new puzzles (and guesses) per client address (src/server/ratelimit.ts), and
 // takes the client's address from the second X-Forwarded-For entry from the right, the one before Railway's edge
 // (clientIp and TRUSTED_PROXY_HOPS in src/server/http.ts). Every browser test runs on this machine, so without this
-// file every test came from one address and the whole suite shared one budget of 60 new puzzles a minute, which
-// failed once the suite grew. The limits stay as they are; instead each test gets an address of its own and sends it
-// in X-Forwarded-For the way Railway's edge writes the header, "<client>, <edge>" (forwardedFor below). `next start`
-// with no proxy in front keeps an X-Forwarded-For header the client sends (it only fills one in when there is none,
-// and that one entry alone is a key shared by every such request), so the server counts each test on its own.
+// file every test came from one address and the whole suite shared one budget of 60 new puzzles a minute (an
+// address's limit then; 300 since 10 December 2026), which failed once the suite grew. The limits stay as they are;
+// instead each test gets an address of its own and sends it in X-Forwarded-For the way Railway's edge writes the
+// header, "<client>, <edge>" (forwardedFor below). `next start` with no proxy in front keeps an X-Forwarded-For header
+// the client sends (it only fills one in when there is none, and that one entry alone is a key shared by every such
+// request), so the server counts each test on its own.
 //
 // Every spec in e2e/ imports `test` and `expect` from here, not from @playwright/test. The address goes on:
 // - the test's browser context (so its pages, and the API calls those pages make),

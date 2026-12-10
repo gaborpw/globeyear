@@ -40,7 +40,7 @@
   border-radius: 50%;
   background: var(--accent);
   border: 3px solid var(--card);
-  box-shadow: 0 1px 4px rgba(40, 32, 24, 0.35);
+  box-shadow: 0 1px 4px rgb(var(--shadow-rgb) / 0.35);
 }
 
 .slider::-moz-range-thumb {
@@ -49,7 +49,7 @@
   border-radius: 50%;
   background: var(--accent);
   border: 3px solid var(--card);
-  box-shadow: 0 1px 4px rgba(40, 32, 24, 0.35);
+  box-shadow: 0 1px 4px rgb(var(--shadow-rgb) / 0.35);
 }
 
 /* No year picked yet: the thumb is a hollow ring where it rests, so it reads as not set, and can still be grabbed. */
@@ -98,7 +98,7 @@
 }
 
 .box[aria-invalid="true"] {
-  border-color: #8a1f1f;
+  border-color: var(--error);
 }
 
 /* An era with BC years: the box holds "1000 BC" or "AD 499", so it is wider and its type a little smaller. */

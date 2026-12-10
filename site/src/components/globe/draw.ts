@@ -1,5 +1,6 @@
-// Drawing the globe on a canvas: the prototype's draw(), typed. Sea disc, land by colour, coast and borders in ink,
-// the names, and a soft shading that makes the disc read as a ball.
+// Drawing the globe on a canvas: the prototype's draw(), typed. Sea disc, land by colour, coast and borders (in the
+// ink in the light theme, in a dark line of their own in the dark one: palette.ts), the names, and a soft shading that
+// makes the disc read as a ball.
 import { geoArea, geoCentroid, geoPath } from "d3-geo";
 import type { Feature, Geometry, MultiLineString, MultiPolygon, Polygon, Position } from "geojson";
 import { feature, mesh } from "topojson-client";
@@ -126,12 +127,12 @@ export function draw(ctx: CanvasRenderingContext2D, map: GlobeMap, view: View, p
   });
   ctx.beginPath();
   lines(map.coast, map.caps.coast);
-  ctx.strokeStyle = mix(palette.ink, palette.sea, 0.5);
+  ctx.strokeStyle = mix(palette.border, palette.sea, 0.5);
   ctx.lineWidth = 0.6;
   ctx.stroke();
   ctx.beginPath();
   lines(map.borders, map.caps.borders);
-  ctx.strokeStyle = palette.ink;
+  ctx.strokeStyle = palette.border;
   ctx.lineWidth = 0.8;
   ctx.stroke();
   let names = 0;
@@ -144,9 +145,9 @@ export function draw(ctx: CanvasRenderingContext2D, map: GlobeMap, view: View, p
   if (view.zoom === 1) {
     // a soft light from the upper left and a shadow at the rim, so the disc reads as a ball
     const g = ctx.createRadialGradient(s * 0.38, s * 0.34, r * 0.2, half, half, r);
-    g.addColorStop(0, "rgba(255,250,235,0.16)");
+    g.addColorStop(0, palette.shine);
     g.addColorStop(0.7, "rgba(0,0,0,0)");
-    g.addColorStop(1, "rgba(40,30,20,0.22)");
+    g.addColorStop(1, palette.shadow);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
   }

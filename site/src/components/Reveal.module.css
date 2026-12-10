@@ -15,7 +15,7 @@
   background: var(--card);
   border-top: 1px solid var(--line);
   border-radius: 16px 16px 0 0;
-  box-shadow: 0 -4px 20px rgba(40, 32, 24, 0.14);
+  box-shadow: 0 -4px 20px rgb(var(--shadow-rgb) / 0.14);
   touch-action: manipulation;
 }
 
@@ -72,7 +72,8 @@
 /* The line under the span (SlideLine.tsx): the era's years from end to end, the span a band in the accent, the guess a
    tick in the ink, and the accent dot that slides from it along an ink stroke until it touches the band. The years off
    ride over the stroke's middle, held inside the line's ends; the era's first and last years sit under the ends. About
-   46 px tall, so the reveal keeps its buttons in view. Colours are the page's own (--ink follows the palette picked). */
+   46 px tall, so the reveal keeps its buttons in view. Colours are the page's own, in the theme that shows
+   (globals.css). */
 .slide {
   position: relative;
   margin: 6px 0 0;
@@ -215,7 +216,7 @@
 }
 
 .primary {
-  color: #fff8ec;
+  color: var(--on-accent);
   background: var(--accent);
   border: 1px solid var(--accent);
 }
@@ -584,7 +585,7 @@
     padding: 12px 18px 16px;
     border: 1px solid var(--line);
     border-radius: 16px;
-    box-shadow: 0 4px 24px rgba(40, 32, 24, 0.16);
+    box-shadow: 0 4px 24px rgb(var(--shadow-rgb) / 0.16);
   }
 
   .folded {

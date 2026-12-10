@@ -12,7 +12,6 @@
 // and 7). The index is read when the page is built, from the same data/ the image serves (site/Dockerfile).
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageColours } from "@/components/PageColours";
 import { RECOGNISED_FROM, creditsFor } from "@/lib/credits";
 import { loadCatalogue } from "@/server/catalogue";
 
@@ -25,7 +24,6 @@ export default function Credits() {
   const { firstYear, before } = creditsFor(loadCatalogue().firstYear);
   return (
     <main className="plain">
-      <PageColours />
       <p className="plain-home">
         <Link href="/" prefetch={false}>Globeyear</Link>
       </p>

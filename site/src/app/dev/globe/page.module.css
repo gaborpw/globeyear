@@ -1,8 +1,6 @@
 /* The development page for the globe: the globe fills the window, the controls sit small in its corners.
-   Colours come from the palette (DevGlobe sets --paper and --ink). */
+   Colours are the page's own, in the theme that shows (globals.css). */
 .page {
-  --paper: #ece7dc;
-  --ink: #2f3540;
   background: var(--paper);
   color: var(--ink);
   font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;

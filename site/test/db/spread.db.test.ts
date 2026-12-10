@@ -304,7 +304,7 @@ describe("GET /api/puzzle/{id}/spread", () => {
     });
   });
 
-  test("is limited with new puzzles and stats: 60 a minute from one address, together", async () => {
+  test("is limited with new puzzles and stats: 60 a minute from one player, together, and from any address", async () => {
     await withDb(async (db) => {
       const { as } = setup(db);
       const { puzzleId } = await day(db, 10, [10, 20, 30, 40, 50]);

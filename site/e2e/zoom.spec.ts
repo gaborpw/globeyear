@@ -5,9 +5,10 @@
 // whatever a tap lands on, the sea included, so a press that reached the globe would show there.
 //
 // Only three tests open a round, one per screen size, and each does all it can there. When this was written every
-// test's player came from the same address, and the server takes 60 new puzzles a minute from one address
-// (src/server/ratelimit.ts): the other browser tests used 52 of them in a run on 2 December 2026. Each test now has an
-// address of its own (e2e/fixtures.ts). The rest use the development page, which asks the API for nothing.
+// test's player came from the same address, and the server took 60 new puzzles a minute from one address
+// (src/server/ratelimit.ts; 300 since 10 December 2026): the other browser tests used 52 of them in a run on 2
+// December 2026. Each test now has an address of its own (e2e/fixtures.ts). The rest use the development page, which
+// asks the API for nothing.
 //
 // The globe writes its zoom on its canvas (data-zoom) for these tests. Touch and pinch go through Chrome's own input
 // pipeline (the DevTools protocol), as a finger's would, so the browser's scrolling and page zoom get their chance to
@@ -193,7 +194,7 @@ async function guessAndCheckPlace(page: Page, touch: boolean) {
 
 /**
  * The + and = keys zoom in and the - keys out wherever the focus is on the page, but not while typing in the year box,
- * nor in the slider or the colours menu. Starts and ends at 1x.
+ * nor in the slider. Starts and ends at 1x.
  */
 async function keys(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -215,9 +216,8 @@ async function keys(page: Page) {
   await box.press("=");
   await box.press("-");
   await expect(box).toHaveValue("+=-");
-  // and in the slider and the colours menu
+  // and in the slider
   await page.getByRole("slider", { name: "Year" }).press("+");
-  await page.getByLabel("Colours").press("+");
   await page.waitForTimeout(400);
   expect(await zoomOf(page)).toBe(1);
 

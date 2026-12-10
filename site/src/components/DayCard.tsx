@@ -6,9 +6,13 @@
 // day's spread), Share as its main button, and Play random. It is the reveal's panel (Reveal.module.css): along the bottom on a phone, the card at the right on a wide
 // screen, and "Hide" folds it to its score line, to give the globe back. The page still never scrolls.
 //
-// Share sends the day's text (dayShareText): a row per map, the total and the average, never a year, a span or a clue.
-// The card shows the maps in the player's own order, as they played them; the share text's rows go in the day's common
-// order (`common`), so row 3 is the same map for everyone (docs/five-map-daily.md, "Order per player").
+// Share sends the day's text (dayShareText, Peter's look of 10 December 2026): the day's date, the daily's streak and
+// average, a coloured square per map and the total, then the address and #globeyear; never a year, a span or a clue.
+// The streak and the average are the Stats sheet's, from the stats the round asks for after the fifth guess
+// (`streak` and `dailyAverage`); while they are on their way, or when they could not be loaded, the text leaves their
+// line out. The card shows the maps in the player's own order, as they played them; the share text's squares go in
+// the day's common order (`common`), so the third square is the same map for everyone (docs/five-map-daily.md, "Order
+// per player").
 import { useEffect, useRef, useState } from "react";
 import { daySummary } from "../game/day";
 import { dailyPath } from "../game/eras";
@@ -25,20 +29,21 @@ type Props = {
   /** The player's map numbers in the day's common order (DayView's `common`), for the share text; null when not known. */
   common: number[] | null;
   era: Era;
-  /** The era's first and last years: an older era's share text names them. */
-  range: { min: number; max: number };
-  /** The day's number ("Daily #12"). */
-  number: number;
-  /** The player's local date the day was started on (YYYY-MM-DD): the countdown runs to the midnight ending it. */
+  /**
+   * The player's local date the day was started on (YYYY-MM-DD): the countdown runs to the midnight ending it, and the
+   * share text gives it as the day's date.
+   */
   day: string;
-  /** The current daily streak, once the stats after the day are in; null until then. */
+  /** The current daily streak, once the stats after the day are in; null until then, or when they failed. */
   streak: number | null;
+  /** The daily's average over every day played (the Stats sheet's), from the same stats; null as `streak` is. */
+  dailyAverage: number | null;
   onRandom: () => void;
   /** True right after the day was finished here: the card takes focus, and only then is a milestone reached now. */
   justFinished: boolean;
 };
 
-export function DayCard({ played, common, era, range, number, day, streak, onRandom, justFinished }: Props) {
+export function DayCard({ played, common, era, day, streak, dailyAverage, onRandom, justFinished }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
   const summary = daySummary(played.map((p) => p.result.score));
@@ -48,8 +53,13 @@ export function DayCard({ played, common, era, range, number, day, streak, onRan
     if (justFinished) scoreRef.current?.focus();
   }, [justFinished]);
 
-  // an older era's share links to its own daily, the modern one to the site
-  const share = () => dayShareText({ number, ...summary, common, era, range }, window.location.origin + (era === "modern" ? "" : dailyPath(era)));
+  // an older era's share links to its own daily, the modern one to the site; the streak line only once both numbers
+  // are in, read when Share is pressed
+  const share = () =>
+    dayShareText(
+      { ...summary, date: day, common, era, daily: streak !== null && dailyAverage !== null ? { streak, average: dailyAverage } : null },
+      window.location.origin + (era === "modern" ? "" : dailyPath(era)),
+    );
 
   return (
     <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your day">

@@ -295,6 +295,8 @@ server. The site ships only the compiled files.
 
 - Antique: parchment sea, muted earth tones for land, dark brown ink
   borders, a faint grid of latitude and longitude. One theme. **(Peter)**
+  Since 10 December 2026 there are two, light and dark (see section 17,
+  item 3).
 - Muted colours make neighbours harder to tell apart, the cost Peter
   accepted. The build assigns colours so neighbours always differ, and
   borders are drawn dark enough to read on a phone.
@@ -412,6 +414,14 @@ These replace what the sections above say where they differ.
    `~/Globeyear/prototype/index.html` is the reference.
 3. **Palette.** "Ink and wash" is the default; "Old atlas" is offered as
    a second choice. This settles section 11's palette mockup.
+   Replaced on 10 December 2026 (Peter: "get rid of the color change, we
+   should just add a dark mode theme. round sign in button works"): the
+   palette menu and Old atlas are gone. Ink and wash is the light theme,
+   and the whole site has a dark theme, the globe included. The site
+   follows the device's light or dark setting, and a round sun and moon
+   button where the menu was picks the other theme, kept on the device
+   until it matches the device's setting again. The Sign in button stays
+   as it is. `site/README.md`, "Light and dark", has the details.
 4. **One repository.** The whole game lives in `gaborpw/globeyear`
    (renamed from `globeyear-data`). The data build stays at the root; the
    site goes in `site/`. This replaces the two repositories of section 13.

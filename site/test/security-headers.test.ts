@@ -1,7 +1,8 @@
 // The security headers (src/server/security-headers.ts), the proxy that sends the Content Security Policy
 // (src/proxy.ts) and the fixed headers in next.config.ts. The browser tests (e2e/headers.spec.ts) check them on a
 // running production server; these check the parts a production server cannot show: the policy `next dev` gets, the
-// headers `next dev` leaves out, and that React's one fixed inline script still has the hash the policy allows.
+// headers `next dev` leaves out, and that React's one fixed inline script still has the hash the policy allows (the
+// theme's own fixed script and its hash are checked in test/theme.test.ts).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,7 @@ import {
   PERMISSIONS_POLICY,
   REACT_SHELL_TIME_SCRIPT,
   REACT_SHELL_TIME_SCRIPT_SHA256,
+  THEME_SCRIPT_SHA256,
   contentSecurityPolicy,
   newNonce,
   securityHeaders,
@@ -32,10 +34,10 @@ function directives(policy: string): Map<string, string[]> {
 }
 
 describe("contentSecurityPolicy", () => {
-  test("in production: the site's own scripts, the nonce and React's shell script by hash; no inline, no eval, no framing", () => {
+  test("in production: the site's own scripts, the nonce, and React's shell script and the theme script by hash; no inline, no eval, no framing", () => {
     const d = directives(contentSecurityPolicy({ nonce: "abc123", dev: false }));
     expect(d.get("default-src")).toEqual(["'self'"]);
-    expect(d.get("script-src")).toEqual(["'self'", "'nonce-abc123'", `'sha256-${REACT_SHELL_TIME_SCRIPT_SHA256}'`]);
+    expect(d.get("script-src")).toEqual(["'self'", "'nonce-abc123'", `'sha256-${REACT_SHELL_TIME_SCRIPT_SHA256}'`, `'sha256-${THEME_SCRIPT_SHA256}'`]);
     expect(d.get("style-src")).toEqual(["'self'"]);
     expect(d.get("connect-src")).toEqual(["'self'"]);
     expect(d.get("object-src")).toEqual(["'none'"]);

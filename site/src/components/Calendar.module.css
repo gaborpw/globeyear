@@ -99,10 +99,12 @@
 .s5 { background: color-mix(in srgb, var(--accent) 35%, var(--card)); }
 .s6 { background: color-mix(in srgb, var(--accent) 45%, var(--card)); }
 .s7 { background: color-mix(in srgb, var(--accent) 55%, var(--card)); }
-/* from eight squares the shade is dark enough for light text: at least 4.5 to 1 either side of the switch */
-.s8 { background: color-mix(in srgb, var(--accent) 88%, var(--card)); color: #fff8ec; }
-.s9 { background: color-mix(in srgb, var(--accent) 94%, var(--card)); color: #fff8ec; }
-.s10 { background: var(--accent); color: #fff8ec; }
+/* from eight squares the shade is strong enough for the accent's own text colour (light on the light theme's dark
+   accent, dark on the dark theme's light one): at least 4.5 to 1 either side of the switch in both themes
+   (test/theme-colours.test.ts) */
+.s8 { background: color-mix(in srgb, var(--accent) 88%, var(--card)); color: var(--on-accent); }
+.s9 { background: color-mix(in srgb, var(--accent) 94%, var(--card)); color: var(--on-accent); }
+.s10 { background: var(--accent); color: var(--on-accent); }
 
 /* read by screen readers, not shown */
 .hidden {

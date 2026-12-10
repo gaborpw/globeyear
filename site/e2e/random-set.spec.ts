@@ -164,9 +164,15 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       const scores = results.map((r) => r.score);
-      expect(copied).toBe(setShareText(daySummary(scores), `${new URL(baseURL!).origin}/random`));
+      const address = `${new URL(baseURL!).origin}/random`;
+      expect(copied).toBe(setShareText(daySummary(scores), address));
+      // the day's look (Peter, 10 December 2026) with "Random set" for the date and no streak line: a square per map,
+      // coloured by its score, the total, the era's random address and #globeyear
+      const square = (score: number) => (score >= 90 ? "🟩" : score >= 75 ? "🟨" : score >= 50 ? "🟧" : "🟥");
       const total = scores.reduce((a, b) => a + b, 0);
-      expect(copied.split("\n").at(-2)).toBe(`Total ${total}/500 · Average ${Math.round(total / 5)}/100`);
+      expect(copied.split("\n")).toEqual(["🌍 Random set 🌍", `${scores.map(square).join("")} = ${total}`, "", address, "#globeyear"]);
+      // no four digits but the address's port
+      expect(copied.split("\n").filter((line) => line !== address).join("\n")).not.toMatch(/[0-9]{4}/);
       for (const r of results) {
         expect(copied).not.toContain(String(r.span.startYear));
         expect(copied).not.toContain(String(r.guess));

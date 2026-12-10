@@ -9,8 +9,9 @@
 // globe from its first frame). The year, the span and the clues arrive only in the guess's answer, once the guess is
 // stored. A daily already played comes back with its result and opens on the reveal.
 //
-// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet), How to play and, while
-// sign-in is on, the account button (AccountButton.tsx), which its page passes in. The round
+// The header holds the theme button (ThemeButton.tsx: light or dark, in the palette menu's place since 10 December
+// 2026), Stats (Stats.tsx, the player's own stats as a sheet), How to play and, while sign-in is on, the account button
+// (AccountButton.tsx), which its page passes in. The round
 // holds the stats (useStats): asked for when the sheet opens, after each guess, and when a played daily opens on its
 // reveal, which shows the current streak from them (Task 10b).
 //
@@ -50,7 +51,6 @@ import { mapOf, nextMapLabel, DAY_MAPS } from "../game/day";
 import { SEE_SET, SET_LABEL } from "../game/set";
 import { ERA_NAMES, randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
-import { PALETTES, PALETTE_LABELS, isPaletteName } from "../game/palette";
 import { parseYear } from "../game/yearInput";
 import { nextRoundLabel } from "../game/nextRound";
 import { rangeText, yearText } from "../game/years";
@@ -65,7 +65,8 @@ import { HowToPlay, useSeenHowToPlay } from "./HowToPlay";
 import { Reveal } from "./Reveal";
 import { SetCard } from "./SetCard";
 import { Stats, useStats } from "./Stats";
-import { usePalette } from "./usePalette";
+import { ThemeButton } from "./ThemeButton";
+import { useTheme } from "./useTheme";
 import { YearPicker } from "./YearPicker";
 import styles from "./Round.module.css";
 
@@ -166,7 +167,7 @@ function useKeyboardFit(): void {
  */
 export function Round({ kind, era = "modern", account = null }: { kind: "daily" | "random"; era?: Era; account?: ReactNode }) {
   const router = useRouter();
-  const [palette, setPalette] = usePalette();
+  const [theme] = useTheme();
   const [seen, markSeen] = useSeenHowToPlay();
   const [helpAsked, setHelpAsked] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -202,17 +203,6 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
   const startedAt = useRef(0);
 
   useKeyboardFit();
-
-  // The page takes the palette's paper and ink, so the globe sits on its own page colour (the prototype's way).
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--paper", PALETTES[palette].paper);
-    root.style.setProperty("--ink", PALETTES[palette].ink);
-    return () => {
-      root.style.removeProperty("--paper");
-      root.style.removeProperty("--ink");
-    };
-  }, [palette]);
 
   // Load the round: the puzzle, then its map and names together. Again on "Try again" and on a new random round.
   useEffect(() => {
@@ -462,7 +452,7 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
         {status === "ready" && round ? (
           <div className={styles.globe}>
             {/* keyed by the puzzle, so the next map of a day starts a globe of its own */}
-            <Globe key={round.puzzle.puzzleId} map={round.map} names={round.names} view={round.puzzle.view} palette={palette} onPick={onPick} />
+            <Globe key={round.puzzle.puzzleId} map={round.map} names={round.names} view={round.puzzle.view} theme={theme} onPick={onPick} />
             {/* in the globe's box, so on a wide screen, where the header has a band of its own, it sits just under it */}
             {tapped ? (
               <p className={styles.tapped} role="status" data-testid="tapped">
@@ -480,16 +470,7 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
             </h1>
           </div>
           <div className={styles.tools}>
-            <select
-              className={styles.palette}
-              aria-label="Colours"
-              value={palette}
-              onChange={(e) => { if (isPaletteName(e.target.value)) setPalette(e.target.value); }}
-            >
-              {Object.entries(PALETTE_LABELS).map(([name, title]) => (
-                <option key={name} value={name}>{title}</option>
-              ))}
-            </select>
+            <ThemeButton className={styles.theme} />
             <button type="button" className={styles.stats} aria-label="Stats" onClick={() => setStatsOpen(true)}>
               {/* three bars of a chart */}
               <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
@@ -597,16 +578,15 @@ export function Round({ kind, era = "modern", account = null }: { kind: "daily" 
       </div>
 
       {status === "ready" && round && result && inSet && dayShown ? (
-        <SetCard played={fiveDay.played} era={era} range={round.puzzle.range} onAgain={playRandom} justFinished={justGuessed} />
+        <SetCard played={fiveDay.played} era={era} onAgain={playRandom} justFinished={justGuessed} />
       ) : status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
         <DayCard
           played={fiveDay.played}
           common={fiveDay.common ?? null}
           era={era}
-          range={round.puzzle.range}
-          number={round.puzzle.number}
           day={round.day}
           streak={stats ? stats.daily.current : null}
+          dailyAverage={stats ? stats.daily.average : null}
           onRandom={playRandom}
           justFinished={justGuessed}
         />
