@@ -71,6 +71,15 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
 - **Database.** Migration `0004_five-map-daily` adds `day_round`, and a puzzle kind `day_round` that names its day
   and round in two new columns, `round_day` and `round_no`, never in `daily_number` or `era_day`, so the one-a-day
   indexes and every statement of the previous version run as before (`test/db/schema.db.test.ts` checks).
+- **The modern days stored ahead, drawn again once (10 December 2026).** A stored day is never changed, with one
+  exception: migration `0008_redraw-modern-days` deletes the modern days nobody has opened, so they are drawn again
+  from data release v0.4.0, which added 1880 to 1944 (Peter: "get rid of the future set dates, tomorrow should have
+  the new years added to the modern potential years played"). The rule goes by what players opened, not by the clock:
+  every modern day up to and including the last one with a puzzle row (a five-map round or a one-map daily; a result
+  always has one) stays as it was, and the days after it go, from `day_round` and from the one-map `daily`. The older
+  eras' days stay. The next request starts a whole new cycle the day after the last kept one, keeping the rules
+  against the days before it; the cycle the cut falls in is left short. It runs once, at the deploy that ships it,
+  under the schedules' locks (`test/db/redraw-modern-days.db.test.ts`).
 - **Server.** `GET /api/day` (below) gives a player's day: the rounds played with their results and the next round,
   so a reload resumes on the next unplayed map. A round's puzzle (kind `day_round`) is made from its `day_round` row
   when it is first asked for; the next round's id is sent only once the guess before it is stored, and a guess on

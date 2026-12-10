@@ -6,6 +6,15 @@
 // after the last stored day, as ensureSchedule does for the one-map days; the last day of a cycle may be short, and is
 // stored as it is: the next cycle starts by finishing it (the open day). A stored round is never changed.
 //
+// One exception, once (Peter, 10 December 2026, as in src/server/schedule.ts): migration 0008_redraw-modern-days deletes
+// the modern days after the last one anyone opened (the last with a puzzle row), so they are drawn again with the maps
+// data release v0.4.0 added, 1880 to 1944. It holds this module's lock for the modern era while it deletes. Every kept
+// day is whole (a round's puzzle is made only once its day's fifth round is stored), so the schedule then ends on a
+// whole day part way through a cycle, with no open day. The next call starts a whole new cycle the day after, reading
+// the kept days (and the one-map days before the switch) as the days before, so rules 1 to 4 hold across the cut as
+// at any join of cycles. The cycle the cut falls in is left short: its maps not shown yet wait for the new cycle, where
+// every place has its slot, and its maps already shown may come back in the new cycle after R days.
+//
 // An era's places are the generator's: an older era's spans in time order, each with its id (a world that comes back is
 // one map at two places), a year from that span, and a view near its largest polity (src/server/era-view.ts), as its
 // one-map days have; the modern era's distinct map ids in time order, a year from any of the id's spans and a random
@@ -132,7 +141,8 @@ function placesByDay(rows: { number: number; roundNo: number; mapId: string; yea
  * starts at the day asked for less two (eraStart), or at the switch day when that is later, and its first cycle keeps
  * away from the one-map days before it. A day before the first stored one (a request admitted for an earlier date that
  * reached the lock after a later date had started the schedule) is filled in backwards, from the first stored day down
- * to it and never past the switch day, keeping the rules against the days after it. Stored rounds are never changed.
+ * to it and never past the switch day, keeping the rules against the days after it. Stored rounds are never changed
+ * (one exception: migration 0008, in the header above).
  *
  * The same refusals and the same safety as ensureEraSchedule (src/server/schedule.ts): schedule_too_far more than
  * MAX_SCHEDULE_GAP days from the stored days, writing nothing; one transaction, so a failure writes nothing; and an
@@ -149,7 +159,9 @@ export async function ensureDaySchedule(era: Era, upTo: number, deps: DaySchedul
   const database = deps.db ?? defaultDb();
   const rng = deps.rng ?? secureRandom;
 
-  // Most calls find the day already complete; stored days are never removed.
+  // Most calls find the day already complete; stored days are never removed. (Migration 0008 removed modern days once,
+  // under this module's lock: a day seen complete here just before has no row when its round is read, which fails that
+  // one request; its retry draws the day again.)
   if (await isComplete(database, era, upTo)) return true;
   // Checked once, before the lock: days are never removed, so the gap can only be smaller once the lock is held.
   const seen = await boundsOf(database, era);

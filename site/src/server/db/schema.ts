@@ -31,6 +31,9 @@
 // existing rule: puzzle_round_no_check also takes a round of a set. A set belongs to its player alone (only they may
 // guess on its rounds, src/server/rounds.ts), so deleting the player deletes their sets, and with them the sets' rounds
 // and results, which are only ever theirs.
+//
+// Migration 0008 changes no table: it deletes, once, the modern days of day_round and daily that nobody had opened, so
+// they are drawn again with the maps data release v0.4.0 added (src/server/schedule.ts, the header).
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";

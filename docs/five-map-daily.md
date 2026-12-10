@@ -231,6 +231,19 @@ Rules:
   one-map code stays for days before the switch; it can be removed in a
   later pull request, once no request can ask for a day before it (two
   days after). The tables stay.
+- **The modern days stored ahead were drawn again, once** (Peter, 10
+  December 2026: "get rid of the future set dates, tomorrow should have
+  the new years added to the modern potential years played"). They had
+  been drawn from 1945 to 2025 only; data release v0.4.0 added 1880 to
+  1944. Migration `0008_redraw-modern-days` deletes every modern day
+  after the last one anyone opened (the last with a puzzle row, a
+  five-map round or a one-map daily; a result always has one), from
+  `day_round` and from `daily`, and the schedule draws them again from
+  the current catalogue, with rule 4's gap across days. The rule goes by
+  what players opened, not by the clock, since a player at UTC+14 is a
+  day ahead. Days opened, and every day before them, stay as they were;
+  the older eras' days are not touched. It is the one exception to
+  stored days never changing.
 - **Numbering**: day numbers do not change, so "Daily #N" carries on and
   every old result keeps its number and date.
 - **Stats** (Peter, B1): an old one-map day is a
