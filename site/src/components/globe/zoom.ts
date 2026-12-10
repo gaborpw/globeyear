@@ -3,15 +3,15 @@
 import { ZOOM_EXTENT } from "./view";
 
 /**
- * One press zooms by this much: the square root of 2, so 1x to 4x takes four presses, and four presses back go
- * through the same zooms (1, 1.41, 2, 2.83, 4).
+ * One press zooms by this much: the square root of 2, so 1x to 8x takes six presses, and six presses back go
+ * through the same zooms (1, 1.41, 2, 2.83, 4, 5.66, 8).
  */
 export const ZOOM_STEP = Math.SQRT2;
 
 /**
  * The zoom one step in (1) or out (-1) from `zoom`, kept within ZOOM_EXTENT. It is worked out in steps (half
- * doublings) and a zoom within a hair of a whole step counts as on it, so a step lands exactly on 1, 1.41, 2, 2.83 or
- * 4 however that zoom was reached. Multiplying by the square root of 2 again and again drifts (two steps in and two
+ * doublings) and a zoom within a hair of a whole step counts as on it, so a step lands exactly on 1, 1.41, 2, 2.83, 4,
+ * 5.66 or 8 however that zoom was reached. Multiplying by the square root of 2 again and again drifts (two steps in and two
  * out can end at 1.0000000000000002), and the drawing shades the ball and draws its rim only at exactly 1x.
  */
 export function stepZoom(zoom: number, direction: 1 | -1): number {
@@ -21,7 +21,7 @@ export function stepZoom(zoom: number, direction: 1 | -1): number {
   return Math.min(ZOOM_EXTENT[1], Math.max(ZOOM_EXTENT[0], next));
 }
 
-/** Whether there is room to zoom in and out from `zoom`: the + button is disabled at 4x, the − button at 1x. */
+/** Whether there is room to zoom in and out from `zoom`: the + button is disabled at 8x, the − button at 1x. */
 export function zoomRoom(zoom: number): { zoomIn: boolean; zoomOut: boolean } {
   return { zoomIn: zoom < ZOOM_EXTENT[1], zoomOut: zoom > ZOOM_EXTENT[0] };
 }

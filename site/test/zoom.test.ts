@@ -11,15 +11,15 @@ function steps(start: number, direction: 1 | -1, presses: number): number[] {
   return seen;
 }
 
-test("a step is the square root of 2, so four presses go from 1x to exactly 4x, and a fifth stays there", () => {
+test("a step is the square root of 2, so six presses go from 1x to exactly 8x, and a seventh stays there", () => {
   expect(ZOOM_STEP).toBe(Math.SQRT2);
-  expect(ZOOM_EXTENT).toEqual([1, 4]);
-  expect(steps(1, 1, 5)).toEqual([Math.SQRT2, 2, 2 ** 1.5, 4, 4]);
+  expect(ZOOM_EXTENT).toEqual([1, 8]);
+  expect(steps(1, 1, 7)).toEqual([Math.SQRT2, 2, 2 ** 1.5, 4, 2 ** 2.5, 8, 8]);
   expect(2 ** 1.5).toBeCloseTo(2 * Math.SQRT2, 12);
 });
 
-test("four presses back go from 4x to exactly 1x through exactly the same zooms, and a fifth stays there", () => {
-  expect(steps(4, -1, 5)).toEqual([2 ** 1.5, 2, Math.SQRT2, 1, 1]);
+test("six presses back go from 8x to exactly 1x through exactly the same zooms, and a seventh stays there", () => {
+  expect(steps(8, -1, 7)).toEqual([2 ** 2.5, 4, 2 ** 1.5, 2, Math.SQRT2, 1, 1]);
 });
 
 test("a zoom a hair off a step, as repeated multiplying leaves it, steps onto the next one exactly", () => {
@@ -37,18 +37,20 @@ test("a zoom a hair off a step, as repeated multiplying leaves it, steps onto th
 test("from a zoom a pinch left between the steps, a press goes one step further and stops at the limits", () => {
   expect(stepZoom(2.5, 1)).toBeCloseTo(2.5 * Math.SQRT2, 12);
   expect(stepZoom(2.5, -1)).toBeCloseTo(2.5 / Math.SQRT2, 12);
-  expect(stepZoom(3.5, 1)).toBe(4);
+  expect(stepZoom(3.5, 1)).toBeCloseTo(3.5 * Math.SQRT2, 12);
+  expect(stepZoom(7, 1)).toBe(8);
   expect(stepZoom(1.2, -1)).toBe(1);
   // a zoom outside the range (never given by d3-zoom, which clamps) is brought back into it
-  expect(stepZoom(9, 1)).toBe(4);
+  expect(stepZoom(9, 1)).toBe(8);
   expect(stepZoom(0.5, -1)).toBe(1);
 });
 
-test("the buttons have room to zoom in below 4x and out above 1x", () => {
+test("the buttons have room to zoom in below 8x and out above 1x", () => {
   expect(zoomRoom(1)).toEqual({ zoomIn: true, zoomOut: false });
   expect(zoomRoom(Math.SQRT2)).toEqual({ zoomIn: true, zoomOut: true });
-  expect(zoomRoom(3.99)).toEqual({ zoomIn: true, zoomOut: true });
-  expect(zoomRoom(4)).toEqual({ zoomIn: false, zoomOut: true });
+  expect(zoomRoom(4)).toEqual({ zoomIn: true, zoomOut: true });
+  expect(zoomRoom(7.99)).toEqual({ zoomIn: true, zoomOut: true });
+  expect(zoomRoom(8)).toEqual({ zoomIn: false, zoomOut: true });
 });
 
 test("+ and = zoom in, - and the minus sign zoom out, and no other key does", () => {

@@ -12,14 +12,21 @@ import versor from "versor";
  */
 export const NUDGE: readonly [number, number] = [0.0137, 0.0071];
 
-/** The zoom runs from the whole globe (1) to four times closer (4): the map files are drawn for that range. */
-export const ZOOM_EXTENT: readonly [number, number] = [1, 4];
+/**
+ * The zoom runs from the whole globe (1) to eight times closer (8). It stopped at 4 until Peter's phone test of
+ * 10 December 2026: the small countries of the former Yugoslavia (Slovenia, Bosnia and Herzegovina, Montenegro, Kosovo,
+ * North Macedonia) were too small to see or name at 4x, and + was already greyed out (he chose "Up to 8x"). The map
+ * files are simplified with a 4.6 km tolerance (SIMPLIFY_INTERVAL_M in the data build's src/compile.ts): on a phone's
+ * globe (a radius of about 200 px at 1x) that is about 1.3 px at 8x, so borders stay sharp; on a big desktop globe it
+ * is about 2 px, slightly rough on a close look.
+ */
+export const ZOOM_EXTENT: readonly [number, number] = [1, 8];
 
 /** The view's latitude stops 2 degrees short of the poles, as in the prototype, so a drag never turns the globe over. */
 export const LAT_LIMIT = 88;
 
 /**
- * What the globe shows: the point at the middle of the disc (degrees), the zoom (1 to 4), and the side of the square
+ * What the globe shows: the point at the middle of the disc (degrees), the zoom (1 to 8), and the side of the square
  * canvas in CSS pixels.
  */
 export type View = { lon: number; lat: number; zoom: number; size: number };
