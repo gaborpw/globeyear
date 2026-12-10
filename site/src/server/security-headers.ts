@@ -57,11 +57,12 @@ export const REACT_SHELL_TIME_SCRIPT_SHA256 = "7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M
 
 /**
  * The SHA-256, in base64, of the site's own fixed inline script, THEME_SCRIPT in src/game/theme.ts: the one in every
- * page's <head> that puts the player's light or dark choice on the page before it is drawn. Like React's, it is in the
+ * page's <head> that puts the player's light or dark choice on the page, and in the browser's bar, before the page is
+ * drawn. Like React's, it is in the
  * prerendered shell and cannot carry a nonce, so the policy allows exactly its text (test/theme.test.ts checks the hash
  * against the text). A change to the script changes the hash: the unit test then fails until this is updated.
  */
-export const THEME_SCRIPT_SHA256 = "iE54nqDhAT/bGVUPCOf9/QsW/Z89UA737L6YRGnttbg=";
+export const THEME_SCRIPT_SHA256 = "dQh9Z+gYUzDI1EnRCsct307gkxQ9nAouJSKfTLY9QQQ=";
 
 /**
  * The Content Security Policy for one answer.

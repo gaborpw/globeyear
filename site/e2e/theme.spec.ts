@@ -5,12 +5,15 @@
 // What is checked: the site follows the device's setting and changes with it while open; the button picks the other
 // theme, kept after a reload and put on the page before any of the site's script files run (so no flash of the wrong
 // theme); pressing back to the device's own theme, or the device coming round to the one chosen, keeps nothing; the
-// palette menu and Old atlas are gone, an Old atlas kept by an earlier visit included; and the pages round the game take
-// the theme too. The header's fit at 320 px with all four tools is in e2e/sign-in.spec.ts, the one server with the
-// account button.
+// palette menu and Old atlas are gone, an Old atlas kept by an earlier visit included; the pages round the game take
+// the theme too; and the header holds the title and its four tools on a 320 or 375 px phone in either theme, against
+// the server with sign-in on (playwright.config.ts), the one that draws the account button.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { signInURL } from "../playwright.config";
 import { PALETTES } from "../src/game/palette";
+
+type Box = { x: number; y: number; width: number; height: number };
 
 /** A #rrggbb colour as getComputedStyle writes it. */
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
@@ -20,6 +23,9 @@ const DARK = rgb(PALETTES.dark.paper);
 /** The page's ground colour, as drawn. */
 const ground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const kept = (page: Page) => page.evaluate(() => ({ choice: localStorage.getItem("gy_theme"), attribute: document.documentElement.dataset.theme ?? null }));
+/** The browser's bar colour each theme-color tag asks for, in the page's order, with the device setting it is for. */
+const bar = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((m) => `${m.media} ${m.content}`));
+const DEVICE_BAR = [`(prefers-color-scheme: light) ${PALETTES.light.paper}`, `(prefers-color-scheme: dark) ${PALETTES.dark.paper}`];
 const themeButton = (page: Page) => page.locator("header").getByRole("button", { name: "Dark theme", exact: true });
 
 async function openRound(page: Page, path = "/") {
@@ -61,11 +67,22 @@ test("the button picks the other theme; it is kept after a reload and on the pag
   await expect(themeButton(page)).toHaveAttribute("aria-pressed", "true");
 
   // No flash of the light theme: with every one of the site's script files refused, only the fixed script in the
-  // page's head can have put the choice on the page, and it is there, so it is there before the page is first drawn
+  // page's head can have put the choice on the page, and it is there, so it is there before the page is first drawn.
+  // The browser's bar too: both theme-color tags ask for the dark paper, though the device is light.
   await page.route("**/_next/static/**/*.js", (route) => route.abort());
   await page.goto("/credits");
   expect(await kept(page)).toEqual({ choice: "dark", attribute: "dark" });
   expect(await ground(page)).toBe(DARK);
+  expect(await bar(page)).toEqual([`(prefers-color-scheme: light) ${PALETTES.dark.paper}`, `(prefers-color-scheme: dark) ${PALETTES.dark.paper}`]);
+});
+
+test("with no choice kept, the browser's bar follows the device: each theme-color tag keeps its own theme's paper", async ({ page }) => {
+  await page.route("**/_next/static/**/*.js", (route) => route.abort());
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/credits");
+    expect(await bar(page), colorScheme).toEqual(DEVICE_BAR);
+  }
 });
 
 test("a dark choice on a light device works the other way round too, from the device's dark", async ({ page }) => {
@@ -128,4 +145,46 @@ test("the pages round the game take the device's theme and the player's choice",
   await page.evaluate(() => localStorage.setItem("gy_theme", "light"));
   await page.goto("/credits");
   expect(await ground(page)).toBe(LIGHT);
+});
+
+// The header on a phone with all four tools (Peter, 10 December 2026: the theme button in the palette menu's place, and
+// "round sign in button works"): the title, the theme button, Stats, How to play and Sign in, left to right on one row,
+// each inside the screen, none overlapping another, the buttons 44 px. Against the server with sign-in on.
+test.describe("the header with sign-in on", () => {
+  test.use({ baseURL: signInURL });
+  const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const width of [320, 375]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`at ${width} px in the ${colorScheme} theme, the title and the four tools are on the screen and do not overlap`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 700 });
+        await page.emulateMedia({ colorScheme });
+        await openRound(page);
+        expect(await ground(page)).toBe(colorScheme === "dark" ? DARK : LIGHT);
+        const header = page.locator("header");
+        const items = [
+          header.getByRole("link", { name: "Globeyear", exact: true }),
+          header.getByRole("button", { name: "Dark theme", exact: true }),
+          header.getByRole("button", { name: "Stats", exact: true }),
+          header.getByRole("button", { name: "How to play", exact: true }),
+          header.getByRole("link", { name: "Sign in", exact: true }),
+        ];
+        await expect(items[4]).toBeVisible();
+        const boxes: Box[] = [];
+        for (const item of items) boxes.push((await item.boundingBox())!);
+        const names = ["the title", "Dark theme", "Stats", "How to play", "Sign in"];
+        for (const [i, b] of boxes.entries()) {
+          expect(b.x, `${names[i]} starts on the screen`).toBeGreaterThanOrEqual(0);
+          expect(b.x + b.width, `${names[i]} ends on the screen`).toBeLessThanOrEqual(width);
+          expect(b.y, `${names[i]} is below the screen's top`).toBeGreaterThanOrEqual(0);
+          if (i > 0) {
+            expect(b.width, `${names[i]} is 44 px wide`).toBeGreaterThanOrEqual(44);
+            expect(b.height, `${names[i]} is 44 px tall`).toBeGreaterThanOrEqual(44);
+            // one row: every tool level with the first
+            expect(Math.abs(b.y - boxes[1].y), `${names[i]} in the tools' row`).toBeLessThanOrEqual(1);
+          }
+          for (let j = 0; j < i; j++) expect(overlap(boxes[j], b), `${names[j]} and ${names[i]} overlap`).toBe(false);
+        }
+      });
+    }
+  }
 });

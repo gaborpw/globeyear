@@ -8,6 +8,7 @@
 // wash is now the light theme; Old atlas is gone, and its key is removed when seen (forgetOldPalette).
 //
 // This file reads no DOM at load, so the server, the proxy's policy (THEME_SCRIPT's hash) and the unit tests import it.
+import { PALETTES } from "./palette";
 
 export type Theme = "light" | "dark";
 
@@ -91,11 +92,21 @@ export function forgetOldPalette(storage: Writer | null = deviceStorage()): void
 
 /**
  * Puts the player's choice on the page before it is first drawn, so a page never shows the other theme first: the root
- * layout writes it into every page's <head>, where it runs before the body is read. It sets data-theme on <html> to a
- * kept choice, which globals.css reads; with none kept, nothing is set and the CSS follows the device's setting. It
- * never throws (storage may be blocked), and it is the same text for every page, so the Content Security Policy allows
- * it by its SHA-256 (THEME_SCRIPT_SHA256 in src/server/security-headers.ts; test/theme.test.ts checks the two agree):
- * a page's prerendered shell is built once, so this script cannot carry a request's nonce.
+ * layout writes it into every page's <head>, where it runs before the body is read. With a kept choice it sets
+ * data-theme on <html>, which globals.css reads, and moves the browser's bar to that theme's paper: both theme-color
+ * tags (one per device setting, from the layout's viewport) take it. Those tags are already in place when it runs:
+ * React puts the page's <meta> tags at the top of the <head>, above the layout's own children, so above this script
+ * (e2e/theme.spec.ts checks the bar's colour with every script file refused). With none kept, nothing is set and the CSS
+ * and the tags follow the device's setting. It never throws (storage may be blocked).
+ *
+ * It is the same text for every page, so the Content Security Policy allows it by its SHA-256 (THEME_SCRIPT_SHA256 in
+ * src/server/security-headers.ts; test/theme.test.ts checks the two agree): a page's prerendered shell is built once,
+ * so this script cannot carry a request's nonce. The papers are written in from palette.ts, so a change to either
+ * paper changes the text, and the hash test fails until the hash is updated.
  */
 export const THEME_SCRIPT =
-  'try{var t=localStorage.getItem("gy_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}';
+  'try{var t=localStorage.getItem("gy_theme"),' +
+  `p=t==="light"?"${PALETTES.light.paper}":t==="dark"?"${PALETTES.dark.paper}":"";` +
+  "if(p){document.documentElement.dataset.theme=t;" +
+  'var m=document.querySelectorAll(\'meta[name="theme-color"]\');for(var i=0;i<m.length;i++)m[i].content=p}' +
+  "}catch(e){}";

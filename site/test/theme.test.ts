@@ -14,6 +14,7 @@ import {
   settled,
   shownTheme,
 } from "../src/game/theme";
+import { PALETTES } from "../src/game/palette";
 import { THEME_SCRIPT_SHA256, contentSecurityPolicy } from "../src/server/security-headers";
 
 /** A storage that holds what it is given, like localStorage. */
@@ -97,22 +98,41 @@ describe("the choice kept on the device", () => {
 });
 
 describe("the script that puts a kept choice on the page before it is drawn", () => {
-  /** Runs the script as the page's <head> does, against a storage of its own; returns the <html> element's data. */
-  function run(storage: unknown): Record<string, string> {
+  /** The two theme-color tags the layout's viewport writes, one per device setting, as the head holds them. */
+  const tags = () => [
+    { media: "(prefers-color-scheme: light)", content: PALETTES.light.paper },
+    { media: "(prefers-color-scheme: dark)", content: PALETTES.dark.paper },
+  ];
+  /**
+   * Runs the script as the page's <head> does, against a storage of its own; returns the <html> element's data and
+   * the bar colours the theme-color tags then hold.
+   */
+  function run(storage: unknown): { dataset: Record<string, string>; bar: string[] } {
     const dataset: Record<string, string> = {};
-    runInNewContext(THEME_SCRIPT, { localStorage: storage, document: { documentElement: { dataset } } });
-    return dataset;
+    const metas = tags();
+    const querySelectorAll = (selector: string) => (selector === 'meta[name="theme-color"]' ? metas : []);
+    runInNewContext(THEME_SCRIPT, { localStorage: storage, document: { documentElement: { dataset }, querySelectorAll } });
+    return { dataset, bar: metas.map((m) => m.content) };
   }
+  const device = [PALETTES.light.paper, PALETTES.dark.paper];
 
   test("sets data-theme to a kept choice, and only to a theme", () => {
-    expect(run(memory({ gy_theme: "dark" }))).toEqual({ theme: "dark" });
-    expect(run(memory({ gy_theme: "light" }))).toEqual({ theme: "light" });
-    expect(run(memory())).toEqual({});
-    expect(run(memory({ gy_theme: "\"><script>" }))).toEqual({});
+    expect(run(memory({ gy_theme: "dark" })).dataset).toEqual({ theme: "dark" });
+    expect(run(memory({ gy_theme: "light" })).dataset).toEqual({ theme: "light" });
+    expect(run(memory()).dataset).toEqual({});
+    expect(run(memory({ gy_theme: "\"><script>" })).dataset).toEqual({});
+    expect(run(memory({ gy_theme: "constructor" })).dataset).toEqual({});
+  });
+
+  test("moves the browser's bar to the kept theme's paper, whatever the device's setting; with none kept, leaves it", () => {
+    expect(run(memory({ gy_theme: "dark" })).bar).toEqual([PALETTES.dark.paper, PALETTES.dark.paper]);
+    expect(run(memory({ gy_theme: "light" })).bar).toEqual([PALETTES.light.paper, PALETTES.light.paper]);
+    expect(run(memory()).bar).toEqual(device);
+    expect(run(memory({ gy_theme: "constructor" })).bar).toEqual(device);
   });
 
   test("never throws, so a blocked storage or none at all leaves the page following the device", () => {
-    expect(run(blocked)).toEqual({});
+    expect(run(blocked)).toEqual({ dataset: {}, bar: device });
     expect(() => runInNewContext(THEME_SCRIPT, { document: { documentElement: { dataset: {} } } })).not.toThrow();
   });
 

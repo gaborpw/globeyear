@@ -288,9 +288,12 @@ preview image stays in the light palette.
   unclaimed land. `test/palette.test.ts` checks every name reaches 4.5 to 1 and that the colours stand apart as far as
   the light palette's.
 - **No flash of the wrong theme.** A small fixed script in every page's `<head>` (`THEME_SCRIPT`) puts a kept choice on
-  `<html>` before the page is drawn; with none kept the CSS alone follows the device. The pages are prerendered, so the
-  script cannot carry a request's nonce: the Content Security Policy allows exactly its text by its SHA-256, as it
-  does React's one fixed script (below). The browser's bar colour (`theme-color`) follows the theme too.
+  `<html>`, and the browser's bar colour on both `theme-color` tags, before the page is drawn; with none kept the CSS
+  and the tags (one per device setting) follow the device. React puts the page's `<meta>` tags above the layout's own
+  `<head>` children, so the tags are in place when the script runs (`e2e/theme.spec.ts` checks with every script file
+  refused). The pages are prerendered, so the script cannot carry a request's nonce: the Content Security Policy allows
+  exactly its text by its SHA-256, as it does React's one fixed script (below). After that, `useTheme.ts` keeps both up
+  to date.
 
 ## The older eras
 

@@ -73,6 +73,9 @@ export function Globe({ map, names, view, theme, onPick, onFrame, controls = tru
   const controlsRef = useRef<HTMLDivElement>(null);
   // Which zoom buttons have room to act: the one React state of the globe's, changed only at the limits.
   const [room, setRoom] = useState(() => zoomRoom(ZOOM_EXTENT[0]));
+  // The theme the globe is first drawn in, so its state starts in the page's theme; the theme effect below keeps it
+  // up to date after that. A ref, so the set-up effect, which runs once, can read it.
+  const firstTheme = useRef(theme);
   // What every frame reads. Filled by the effects below, never during render.
   const live = useRef<{
     map: GlobeMap | null;
@@ -100,7 +103,7 @@ export function Globe({ map, names, view, theme, onPick, onFrame, controls = tru
       map: null as GlobeMap | null,
       labels: null as Label[] | null,
       view: { lon: 0, lat: 0, zoom: 1, size: 0 } as View,
-      theme: "light" as Theme,
+      theme: firstTheme.current,
       onPick: undefined as Props["onPick"],
       onFrame: undefined as Props["onFrame"],
       hold: null as Hold | null,
