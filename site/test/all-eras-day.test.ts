@@ -9,7 +9,7 @@
 import { describe, expect, test } from "vitest";
 import { ERAS } from "../src/game/eras";
 import type { Era } from "../src/game/eras";
-import { MAX_PER_ERA, TIME_ORDER, allErasDay, allErasWindow, eraOrders } from "../src/server/all-eras-day";
+import { MAX_PER_ERA, TIME_ORDER, allErasDay, allErasWindow, eraOrders, historyDays, slotsFor } from "../src/server/all-eras-day";
 import type { AllErasDayOptions, AllErasRound, AroundDay, EraPlaces } from "../src/server/all-eras-day";
 import { DAY_MAPS, dayGapOf } from "../src/server/day-schedule";
 import { pickSet } from "../src/server/set-pick";
@@ -26,13 +26,11 @@ const REAL: EraPlaces[] = [
   { era: "modern", ids: idsOf("mo", 104) },
 ];
 
-/** The days of history each day is drawn with: the largest R there is (60, for 151 places). */
-const HISTORY = 60;
-
 type Run = { days: AllErasRound[][]; dailies: Partial<Record<Era, number[]>>[] };
 
 /**
- * Draws `count` days in order, each with the HISTORY days before it as its days around, and, when `withDailies`, each
+ * Draws `count` days in order, each with the historyDays(eras) days before it as its days around, as the stored
+ * schedule will read them, and, when `withDailies`, each
  * era's own daily of the day: five places at least the era's gap apart (pickSet), as a day of the five-map daily is.
  */
 function run(eras: EraPlaces[], count: number, rng: () => number, withDailies = true, cap?: number): Run {
@@ -40,7 +38,7 @@ function run(eras: EraPlaces[], count: number, rng: () => number, withDailies = 
   const dailies: Partial<Record<Era, number[]>>[] = [];
   for (let d = 0; d < count; d++) {
     const around: AroundDay[] = [];
-    for (let j = Math.max(0, d - HISTORY); j < d; j++) around.push({ offset: j - d, rounds: days[j] });
+    for (let j = Math.max(0, d - historyDays(eras)); j < d; j++) around.push({ offset: j - d, rounds: days[j] });
     const today: Partial<Record<Era, number[]>> = {};
     if (withDailies) for (const e of eras) today[e.era] = pickSet(e.ids.length, rng, { gap: dayGapOf(e.era) });
     dailies.push(today);
@@ -116,15 +114,25 @@ function expectGaps(days: AllErasRound[][], eras: EraPlaces[]): void {
   expect(broken).toEqual([]);
 }
 
-/** Rule 4: each round at least its era's gap from its era's own daily of the day. */
-function expectDailyGap({ days, dailies }: Run): void {
+/**
+ * Rule 4: each round at least its era's gap from its era's own daily of the day, except on at most `short` days, where
+ * it steps down by at most `places` places; never one of the daily's own maps.
+ */
+function expectDailyGap({ days, dailies }: Run, short = 0, places = 0): void {
   const broken: string[] = [];
+  const shortDays = new Set<number>();
   days.forEach((day, d) => {
     for (const r of day) {
-      for (const q of dailies[d][r.era] ?? []) if (Math.abs(r.place - q) < dayGapOf(r.era)) broken.push(`day ${d + 1}: ${r.era} ${r.place} by its daily's ${q}`);
+      for (const q of dailies[d][r.era] ?? []) {
+        const dist = Math.abs(r.place - q);
+        if (dist >= dayGapOf(r.era)) continue;
+        shortDays.add(d);
+        if (dist === 0 || dist < dayGapOf(r.era) - places) broken.push(`day ${d + 1}: ${r.era} ${r.place} by its daily's ${q}`);
+      }
     }
   });
   expect(broken).toEqual([]);
+  expect(shortDays.size).toBeLessThanOrEqual(short);
 }
 
 describe("the constants", () => {
@@ -141,6 +149,14 @@ describe("the constants", () => {
     expect([104, 116, 151].map(allErasWindow)).toEqual([40, 44, 60]);
     expect([0, 1, 9, 10].map(allErasWindow)).toEqual([4, 4, 4, 4]);
   });
+
+  test("the history read is the largest R of the eras held now: 60 on v0.5.0, 64 once an era grows to 160", () => {
+    expect(historyDays(REAL)).toBe(60);
+    expect(historyDays([...REAL.filter((e) => e.era !== "medieval"), { era: "medieval", ids: idsOf("me", 160) }])).toBe(64);
+    expect(historyDays(REAL.filter((e) => e.era === "modern"))).toBe(40);
+    expect(historyDays([{ era: "modern", ids: [] }])).toBe(0);
+    expect(historyDays([])).toBe(0);
+  });
 });
 
 describe("the orders of eras", () => {
@@ -152,6 +168,21 @@ describe("the orders of eras", () => {
       expect(o).toHaveLength(DAY_MAPS);
       for (const e of range(4)) expect(o.filter((x) => x === e).length).toBeLessThanOrEqual(2);
     }
+  });
+
+  test("the slots: the cap, raised for fewer eras and for five different maps, never past an era's maps", () => {
+    expect(slotsFor([151, 151, 116, 104], MAX_PER_ERA)).toEqual([2, 2, 2, 2]);
+    expect(slotsFor([151, 104], MAX_PER_ERA)).toEqual([3, 3]);
+    expect(slotsFor([104], MAX_PER_ERA)).toEqual([5]);
+    // two eras of 1 and 4 maps: a cap of 3 would allow only 4 different maps, so it rises to 4
+    expect(slotsFor([1, 4], MAX_PER_ERA)).toEqual([1, 4]);
+    expect(slotsFor([1, 1, 1, 2], MAX_PER_ERA)).toEqual([1, 1, 1, 2]);
+    expect(slotsFor([1, 1, 3], MAX_PER_ERA)).toEqual([1, 1, 3]);
+    // under five maps in all, five different maps cannot be: each era takes what five rounds need
+    expect(slotsFor([1, 2], MAX_PER_ERA)).toEqual([3, 3]);
+    expect(slotsFor([1, 1, 1, 1], MAX_PER_ERA)).toEqual([2, 2, 2, 2]);
+    expect(slotsFor([3], MAX_PER_ERA)).toEqual([5]);
+    expect(slotsFor([], MAX_PER_ERA)).toEqual([]);
   });
 
   test("fewer eras and other caps", () => {
@@ -174,13 +205,15 @@ describe("the eras of v0.5.0, over 20,000 days", () => {
     return drawn;
   };
 
-  test("every rule holds on every day", () => {
+  test("rules 1 to 3 hold on every day, and rule 4 on all but a few, a place short at most", () => {
     const r = long();
     expectCap(r.days, MAX_PER_ERA);
     expectNoMapTwice(r.days, REAL);
     expectWindow(r.days, REAL);
     expectGaps(r.days, REAL);
-    expectDailyGap(r);
+    // the day's order of eras is never drawn again, so on a rare day (1 to 5 in 20,000) its rounds cannot all keep
+    // the full gap from their eras' own dailies, and rule 4 steps down one place
+    expectDailyGap(r, 10, 1);
   }, 30_000);
 
   test("the eras come as the counting says: a quarter each, all four on 40% of days, one missing on 15%", () => {
@@ -240,12 +273,33 @@ describe("the eras of v0.5.0, over 20,000 days", () => {
   }, 30_000);
 });
 
+describe("the order of eras is drawn once, whatever the maps' rules find", () => {
+  test("an era with one open map still comes twice on 40% of days, its second round stepping down", () => {
+    // every modern place but 50 was shown yesterday: at the full rules modern has one open map, and none at all while
+    // the gap against yesterday holds. Were the order drawn again after a failed try, modern would almost never come
+    // twice; drawn once, it comes twice on the 240 of the 600 orders that ask it, as on any day.
+    const around: AroundDay[] = [{ offset: -1, rounds: range(104).filter((p) => p !== 50).map((p) => ({ era: "modern", place: p })) }];
+    const rng = seeded(19);
+    const days = range(3_000).map(() => allErasDay(rng, { eras: REAL, around }));
+    expectCap(days, MAX_PER_ERA);
+    expectNoMapTwice(days, REAL);
+    const share = (k: number) => days.filter((day) => day.filter((r) => r.era === "modern").length === k).length / days.length;
+    expect(Math.abs(share(2) - 0.4), `twice on ${share(2)}`).toBeLessThan(0.03);
+    expect(Math.abs(share(0) - 0.15), `missing on ${share(0)}`).toBeLessThan(0.03);
+    // one modern round takes the one open map: rule 2 holds for it, and only a second steps down
+    for (const day of days) {
+      const modern = day.filter((r) => r.era === "modern");
+      if (modern.length === 1) expect(modern[0].place).toBe(50);
+    }
+  });
+});
+
 describe("the days around, either side", () => {
   test("a day drawn before the days after it keeps the rules against them", () => {
     for (const seed of range(20).map((i) => i + 1)) {
       const rng = seeded(seed);
       // days 1 to 60 stored first (as a player at UTC+14 may have tomorrow drawn first), then day 0
-      const later = run(REAL, HISTORY, rng, false).days;
+      const later = run(REAL, historyDays(REAL), rng, false).days;
       const day = allErasDay(rng, { eras: REAL, around: later.map((rounds, i) => ({ offset: i + 1, rounds })) });
       const all = [day, ...later];
       expectNoMapTwice([day], REAL);
@@ -372,15 +426,59 @@ describe("what the data and the database may hold", () => {
               expect(e, `${r.era} is held`).toBeDefined();
               expect(Number.isInteger(r.place) && r.place >= 0 && r.place < e!.ids.length).toBe(true);
             }
-            const cap = Math.max(MAX_PER_ERA, Math.ceil(DAY_MAPS / held.length));
-            for (const e of held) expect(day.filter((r) => r.era === e.era).length).toBeLessThanOrEqual(cap);
-            // rule 1 holds whenever the held eras have five different maps between them under their caps
-            const room = held.reduce((n, e) => n + Math.min(cap, e.ids.length), 0);
-            if (room >= DAY_MAPS) expectNoMapTwice([day], eras);
+            const maps = held.map((e) => new Set(e.ids).size);
+            const slots = slotsFor(maps, MAX_PER_ERA);
+            held.forEach((e, i) => expect(day.filter((r) => r.era === e.era).length).toBeLessThanOrEqual(slots[i]));
+            // rule 1 holds whenever the held eras have five different maps between them
+            if (maps.reduce((a, b) => a + b, 0) >= DAY_MAPS) expectNoMapTwice([day], eras);
           }
         }
       }
     }
+  });
+
+  test("two eras of 1 and 4 maps: every day shows all five, the cap rising for it", () => {
+    const eras: EraPlaces[] = [
+      { era: "medieval", ids: idsOf("me", 1) },
+      { era: "modern", ids: idsOf("mo", 4) },
+    ];
+    const rng = seeded(16);
+    for (let t = 0; t < 200; t++) {
+      const day = allErasDay(rng, { eras });
+      expectNoMapTwice([day], eras);
+      expect(day.filter((r) => r.era === "medieval")).toHaveLength(1);
+    }
+  });
+
+  test("under five maps in all, a map repeats only once its era has shown all of its own", () => {
+    const eras: EraPlaces[] = [
+      { era: "medieval", ids: idsOf("me", 1) },
+      { era: "modern", ids: idsOf("mo", 2) },
+    ];
+    const rng = seeded(17);
+    for (let t = 0; t < 200; t++) {
+      const day = allErasDay(rng, { eras });
+      expect(day).toHaveLength(DAY_MAPS);
+      // each era takes 2 or 3 rounds (slots of 3), so both of modern's maps and medieval's one are always there
+      expect(new Set(day.map(idOf(eras))).size).toBe(3);
+    }
+  });
+
+  test("an era grown to 160 places keeps its R of 64: a map shown 64 days ago waits, one shown 65 days ago may come", () => {
+    const eras: EraPlaces[] = [{ era: "medieval", ids: idsOf("me", 160) }];
+    const around: AroundDay[] = [
+      { offset: -historyDays(eras), rounds: range(70).map((p) => ({ era: "medieval", place: p })) },
+      { offset: -historyDays(eras) - 1, rounds: range(70).map((p) => ({ era: "medieval", place: 70 + p })) },
+    ];
+    const rng = seeded(18);
+    let open = 0;
+    for (let t = 0; t < 300; t++) {
+      for (const r of allErasDay(rng, { eras, around })) {
+        expect(r.place, `${r.place}`).toBeGreaterThanOrEqual(70);
+        if (r.place < 140) open += 1;
+      }
+    }
+    expect(open).toBeGreaterThan(0);
   });
 
   test("no era at all gives an empty day", () => {
