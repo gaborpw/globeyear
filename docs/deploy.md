@@ -442,6 +442,13 @@ needed; no test showed a problem.
   the site rolls forward again; nothing is lost, and rolling forward restores them ("Pinning a new data release").
   A rollback of the code alone (the deployment's **Rollback**) brings back the image built with the earlier release,
   so it does the same.
+- **Never back past the All eras access rule** once All eras rounds have been handed out (the server change that
+  follows migration `0010_all-eras-daily`, `docs/all-eras-daily.md` section 9, PR 3). From the change that added
+  `0010` (PR 2) on, the site serves a round's map and names, and takes a guess, only for the puzzle kinds it knows
+  (`SERVED_KINDS` in `site/src/server/rounds.ts`): every other kind is `not_found`. A version before PR 2 serves the
+  map and names of any kind but `day_round` to anyone holding the id, an All eras round's included, so a rollback to
+  it would show any All eras round to whoever holds its id, before they have played the rounds before it. Roll back
+  no further than PR 2's deployment; if older code is ever needed, roll forward a fix instead.
 - **A migration.** A rollback does not undo one (see "Pre-deploy command"). Restore the Postgres volume from the
   last backup taken before it (checklist step 3 turns the schedule on); restoring one is its own decision, with
   Peter, since it loses every result stored after that backup.

@@ -201,13 +201,9 @@ describe("the orders of eras", () => {
 
 describe("the eras of v0.5.0, over 20,000 days", () => {
   // drawn once, for every test below
-  let drawn: (Run & { ms: number }) | null = null;
+  let drawn: Run | null = null;
   const long = () => {
-    if (!drawn) {
-      const started = performance.now();
-      const r = run(REAL, 20_000, seeded(1));
-      drawn = { ...r, ms: performance.now() - started };
-    }
+    drawn ??= run(REAL, 20_000, seeded(1));
     return drawn;
   };
 
@@ -273,9 +269,20 @@ describe("the eras of v0.5.0, over 20,000 days", () => {
     }
   }, 30_000);
 
-  test("a day takes well under a millisecond", () => {
-    const { days, ms } = long();
-    expect(ms / days.length).toBeLessThan(1);
+  // How long a day takes is measured on allErasDay alone, its history and dailies made beforehand, with a bound far
+  // above what it takes (about 0.1 ms a day on a laptop): a slow runner must not fail a draw that is right. The time
+  // the long run above takes is no measure: most of it is the test's own dailies (pickSet) and checks.
+  test("a day takes far less than the stored schedule's request could notice: under 20 ms on average", () => {
+    const { days, dailies } = long();
+    const rng = seeded(2);
+    const asked = range(500).map((i) => 1_000 + i * 30);
+    const started = performance.now();
+    for (const d of asked) {
+      const around: AroundDay[] = [];
+      for (let j = d - historyDays(REAL); j < d; j++) around.push({ offset: j - d, rounds: days[j] });
+      allErasDay(rng, { eras: REAL, around, eraDailies: dailies[d] });
+    }
+    expect((performance.now() - started) / asked.length).toBeLessThan(20);
   }, 30_000);
 });
 
@@ -324,7 +331,9 @@ describe("the days around, either side", () => {
       { offset: -41, rounds: range(50).map((p) => ({ era: "modern", place: p + 50 })) },
     ];
     for (let t = 0; t < 200; t++) {
-      for (const r of allErasDay(rng, { eras: modern, around })) expect(r.place, `${r.place}`).toBeGreaterThanOrEqual(50);
+      const day = allErasDay(rng, { eras: modern, around });
+      expectFull([day]);
+      for (const r of day) expect(r.place, `${r.place}`).toBeGreaterThanOrEqual(50);
     }
   });
 });
@@ -338,7 +347,9 @@ describe("the gap across the join of two eras", () => {
     const around: AroundDay[] = [{ offset: -1, rounds: [{ era: "classical-ancient", place: 150 }] }];
     let medieval = 0;
     for (let t = 0; t < 2_000; t++) {
-      for (const r of allErasDay(rng, { eras, around })) {
+      const day = allErasDay(rng, { eras, around });
+      expectFull([day]);
+      for (const r of day) {
         if (r.era === "medieval") {
           medieval += 1;
           expect(r.place).toBeGreaterThanOrEqual(4);
@@ -354,7 +365,7 @@ describe("the gap across the join of two eras", () => {
     const around: AroundDay[] = [{ offset: 1, rounds: [{ era: "modern", place: 0 }] }];
     for (let t = 0; t < 2_000; t++) {
       const day = allErasDay(rng, { eras, around });
-      expect(day).toHaveLength(DAY_MAPS);
+      expectFull([day]);
       for (const r of day) {
         if (r.era === "early-modern") expect(r.place, "early modern").toBeLessThanOrEqual(115 - 7);
         else expect(r.place, "modern").toBeGreaterThanOrEqual(8);
@@ -367,7 +378,11 @@ describe("the gap across the join of two eras", () => {
     const rng = seeded(9);
     const around: AroundDay[] = [{ offset: -1, rounds: [{ era: "early-modern", place: 0 }] }];
     let last = 0;
-    for (let t = 0; t < 3_000; t++) last += allErasDay(rng, { eras, around }).filter((r) => r.era === "classical-ancient" && r.place === 150).length;
+    for (let t = 0; t < 3_000; t++) {
+      const day = allErasDay(rng, { eras, around });
+      expectFull([day]);
+      last += day.filter((r) => r.era === "classical-ancient" && r.place === 150).length;
+    }
     expect(last).toBeGreaterThan(0);
   });
 });
@@ -384,7 +399,7 @@ describe("the era's own daily of the day", () => {
     const rng = seeded(11);
     for (let t = 0; t < 200; t++) {
       const day = allErasDay(rng, { eras, eraDailies: { modern: own } });
-      expect(day).toHaveLength(DAY_MAPS);
+      expectFull([day]);
       for (const r of day) if (r.era === "modern") expect(own, `modern ${r.place}`).not.toContain(r.place);
     }
   });
@@ -401,7 +416,7 @@ describe("what the data and the database may hold", () => {
     const rng = seeded(12);
     for (let t = 0; t < 200; t++) {
       const day = allErasDay(rng, options);
-      expect(day).toHaveLength(DAY_MAPS);
+      expectFull([day]);
       expect(day.some((r) => r.era === "medieval")).toBe(false);
     }
   });
@@ -455,6 +470,7 @@ describe("what the data and the database may hold", () => {
     const rng = seeded(16);
     for (let t = 0; t < 200; t++) {
       const day = allErasDay(rng, { eras });
+      expectFull([day]);
       expectNoMapTwice([day], eras);
       expect(day.filter((r) => r.era === "medieval")).toHaveLength(1);
     }
@@ -466,12 +482,26 @@ describe("what the data and the database may hold", () => {
       { era: "modern", ids: idsOf("mo", 2) },
     ];
     const rng = seeded(17);
+    const id = idOf(eras);
+    let repeats = 0;
     for (let t = 0; t < 200; t++) {
       const day = allErasDay(rng, { eras });
-      expect(day).toHaveLength(DAY_MAPS);
+      expectFull([day]);
+      // round by round: an era's map comes again only once every map of that era has come
+      const seen = new Map<Era, Set<string>>();
+      for (const [k, r] of day.entries()) {
+        const ofEra = seen.get(r.era) ?? new Set<string>();
+        if (ofEra.has(id(r))) {
+          repeats += 1;
+          expect(ofEra.size, `round ${k + 1} of ${show(day)}`).toBe(new Set(eras.find((e) => e.era === r.era)!.ids).size);
+        }
+        ofEra.add(id(r));
+        seen.set(r.era, ofEra);
+      }
       // each era takes 2 or 3 rounds (slots of 3), so both of modern's maps and medieval's one are always there
-      expect(new Set(day.map(idOf(eras))).size).toBe(3);
+      expect(new Set(day.map(id)).size).toBe(3);
     }
+    expect(repeats).toBeGreaterThan(0);
   });
 
   test("an era grown to 160 places keeps its R of 64: a map shown 64 days ago waits, one shown 65 days ago may come", () => {
@@ -483,7 +513,9 @@ describe("what the data and the database may hold", () => {
     const rng = seeded(18);
     let open = 0;
     for (let t = 0; t < 300; t++) {
-      for (const r of allErasDay(rng, { eras, around })) {
+      const day = allErasDay(rng, { eras, around });
+      expectFull([day]);
+      for (const r of day) {
         expect(r.place, `${r.place}`).toBeGreaterThanOrEqual(70);
         if (r.place < 140) open += 1;
       }

@@ -278,7 +278,8 @@ const viewerOf = (deps: ApiDeps) => () => findPlayer({ db: deps.db, secret: deps
 
 /**
  * GET /api/puzzle/{id}/map: the puzzle's play file, exactly as built. A round of a five-map day answers only the
- * player whose next or played round it is; anyone else gets not_found. Private, no-store, as every answer: a cache
+ * player whose next or played round it is; anyone else gets not_found. A puzzle of a kind this code does not serve
+ * (SERVED_KINDS in rounds.ts: an All eras round, until the server's next pull request) is not_found for everyone. Private, no-store, as every answer: a cache
  * between must never hand one player's round to another.
  */
 export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
