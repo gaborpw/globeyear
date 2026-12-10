@@ -1,4 +1,4 @@
-// The globe on its own, for building and testing it (Task 8): the newest map, a palette switch, and the name of a
+// The globe on its own, for building and testing it (Task 8): the newest map, a theme switch, and the name of a
 // tapped country. A development page (src/server/devpages.ts): it answers only in `next dev` or when
 // GLOBEYEAR_DEV_PAGES is "1" (the browser tests), and otherwise shows the not-found page and sends no map.
 //

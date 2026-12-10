@@ -1,4 +1,4 @@
-// Small maps and a fake canvas for the globe's tests (palette, draw, pick, labels).
+// Small maps and a fake canvas for the globe's tests (palette, draw, pick, labels), and colour measures.
 //
 // Rings are written as d3-geo wants a shape's outer ring: clockwise on a map with north up, so the shape is the small
 // side of the ring. Each test checks that its shapes come out small, so a ring written the wrong way round fails
@@ -91,6 +91,8 @@ export function recordingContext(width: number, height = width) {
   const fills: FillCall[] = [];
   const strokes: StrokeCall[] = [];
   const transforms: Matrix[] = [];
+  /** Every gradient made, with its colour stops as [offset, colour]. */
+  const gradients: Array<{ stops: Array<[number, string]> }> = [];
   /** Every point of every path, as "x,y" to 6 places, in the order drawn. */
   const points: string[] = [];
   const apply = (x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -154,9 +156,13 @@ export function recordingContext(width: number, height = width) {
       texts.push({ text, x: px, y: py, originX: m[4], originY: m[5], angle: (Math.atan2(m[1], m[0]) * 180) / Math.PI, font: styles.font, alpha: styles.globalAlpha, style: styles.fillStyle });
     },
     measureText(text: string) { return { width: text.length * 7 }; },
-    createRadialGradient() { return { addColorStop() {} }; },
+    createRadialGradient() {
+      const gradient = { stops: [] as Array<[number, string]>, addColorStop(offset: number, colour: string) { gradient.stops.push([offset, colour]); } };
+      gradients.push(gradient);
+      return gradient;
+    },
   };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts, halos, fills, strokes, transforms, points };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts, halos, fills, strokes, transforms, points, gradients };
 }
 
 /** The names drawn, one per place a name was centred on: its texts joined in the order they were drawn. */
@@ -182,4 +188,25 @@ export function luminance(hex: string): number {
 export function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * How far apart two #rrggbb colours look: the distance between them in CIE L*a*b* (CIE76, D65 white). About 2 is the
+ * least difference most people see side by side; the land colours of the light palette are at least 16 apart.
+ */
+export function colourDistance(a: string, b: string): number {
+  const lab = (hex: string) => {
+    const lin = (i: number) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    const [r, g, b] = [lin(1), lin(3), lin(5)];
+    const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const [p, q] = [lab(a), lab(b)];
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }

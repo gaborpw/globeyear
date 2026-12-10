@@ -217,7 +217,7 @@ test.describe("the globe", () => {
   test("the round-view guard: centred exactly on 0, 0 the middle of the disc is sea, as it should be", async ({ page }) => {
     await open(page, "?lon=0&lat=0");
     const [r, g, b] = await pixelAt(page, 0.5, 0.5);
-    const ink = PALETTES["ink-and-wash"];
+    const ink = PALETTES.light;
     const sea = distance([r, g, b], hex(ink.sea));
     // the shading lightens the middle a little, so the colour is the sea's give or take that, and nearer the sea than
     // to any land colour
@@ -241,25 +241,24 @@ test.describe("the globe", () => {
     await expect(page.getByRole("status")).toHaveText("The sea.");
   });
 
-  test("switching the palette changes the land's colours and is kept after a reload", async ({ page }) => {
-    await open(page, "?lon=20&lat=10");
-    const select = page.getByLabel("Colours");
-    await expect(select).toHaveValue("ink-and-wash");
-    const before = await pixelAt(page, 0.5, 0.5);
-    expect(distance(before, hex(PALETTES["ink-and-wash"].sea))).toBeGreaterThan(30);   // land, not sea
+  test("the globe takes the theme: the device's dark setting draws the dark palette, and the theme button's choice is kept after a reload", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await open(page, "?lon=0&lat=0");   // the middle of the disc is sea
+    // the shading lightens the middle a little, so the colour is the sea's give or take that
+    await expect.poll(async () => distance(await pixelAt(page, 0.5, 0.5), hex(PALETTES.dark.sea))).toBeLessThan(25);
+    expect(distance(await pixelAt(page, 0.5, 0.5), hex(PALETTES.light.sea))).toBeGreaterThan(100);
+    const button = page.getByRole("button", { name: "Dark theme", exact: true });
+    await expect(button).toHaveAttribute("aria-pressed", "true");
     const n = await frameCount(page);
-    await select.selectOption({ label: "Old atlas" });
+    await button.click();
     await nextFrame(page, n);
-    const after = await pixelAt(page, 0.5, 0.5);
-    expect(distance(after, before)).toBeGreaterThan(10);
-    expect(await page.evaluate(() => localStorage.getItem("gy_palette"))).toBe("old-atlas");
+    await expect.poll(async () => distance(await pixelAt(page, 0.5, 0.5), hex(PALETTES.light.sea))).toBeLessThan(25);
+    expect(await page.evaluate(() => localStorage.getItem("gy_theme"))).toBe("light");
 
     await page.reload();
     await nextFrame(page, 0);
-    await expect(page.getByLabel("Colours")).toHaveValue("old-atlas");
-    // the first frame may come before the kept palette is read; the picture settles on the Old atlas one (a globe
-    // left in Ink and wash stays more than 10 away from it, so this fails)
-    await expect.poll(async () => distance(await pixelAt(page, 0.5, 0.5), after)).toBeLessThan(3);
+    await expect(page.getByRole("button", { name: "Dark theme", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => distance(await pixelAt(page, 0.5, 0.5), hex(PALETTES.light.sea))).toBeLessThan(25);
   });
 
   test("taking the globe off the page stops its drawing and removes its listeners and observer", async ({ page }) => {

@@ -193,7 +193,7 @@ async function guessAndCheckPlace(page: Page, touch: boolean) {
 
 /**
  * The + and = keys zoom in and the - keys out wherever the focus is on the page, but not while typing in the year box,
- * nor in the slider or the colours menu. Starts and ends at 1x.
+ * nor in the slider. Starts and ends at 1x.
  */
 async function keys(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -215,9 +215,8 @@ async function keys(page: Page) {
   await box.press("=");
   await box.press("-");
   await expect(box).toHaveValue("+=-");
-  // and in the slider and the colours menu
+  // and in the slider
   await page.getByRole("slider", { name: "Year" }).press("+");
-  await page.getByLabel("Colours").press("+");
   await page.waitForTimeout(400);
   expect(await zoomOf(page)).toBe(1);
 

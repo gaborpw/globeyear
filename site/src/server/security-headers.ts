@@ -42,7 +42,7 @@ const FEATURES_OFF = [
 export const PERMISSIONS_POLICY = FEATURES_OFF.map((feature) => `${feature}=()`).join(", ");
 
 /**
- * The one inline script a page's prerendered shell holds, and so the one that cannot carry the nonce: React writes it,
+ * One of the two inline scripts a page's prerendered shell holds, which cannot carry the nonce: React writes it,
  * always this exact text, into a prerendered shell that has parts still to come (react-dom's shellTimeRuntimeScript).
  * It notes when the shell was first painted, so React can pace how it shows the parts that follow.
  */
@@ -56,14 +56,22 @@ export const REACT_SHELL_TIME_SCRIPT = "requestAnimationFrame(function(){$RT=per
 export const REACT_SHELL_TIME_SCRIPT_SHA256 = "7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M2E4jXw5WZs=";
 
 /**
+ * The SHA-256, in base64, of the site's own fixed inline script, THEME_SCRIPT in src/game/theme.ts: the one in every
+ * page's <head> that puts the player's light or dark choice on the page before it is drawn. Like React's, it is in the
+ * prerendered shell and cannot carry a nonce, so the policy allows exactly its text (test/theme.test.ts checks the hash
+ * against the text). A change to the script changes the hash: the unit test then fails until this is updated.
+ */
+export const THEME_SCRIPT_SHA256 = "iE54nqDhAT/bGVUPCOf9/QsW/Z89UA737L6YRGnttbg=";
+
+/**
  * The Content Security Policy for one answer.
  *
  * - `nonce`: the page's own, made fresh by the proxy for each answer; API answers hold no HTML and get none.
  * - `dev`: `next dev` only. React's development build needs eval (it rebuilds server error stacks in the browser), and
  *   Next.js's development overlay writes inline styles. Never in production.
  *
- * Scripts come only from the site itself ('self': the files under /_next/static), carry the nonce, or are React's
- * one fixed shell script (by its hash). There is no 'unsafe-inline' and no 'strict-dynamic': with 'strict-dynamic',
+ * Scripts come only from the site itself ('self': the files under /_next/static), carry the nonce, or are one of two
+ * fixed inline scripts (by their hashes): React's shell script and the theme script. There is no 'unsafe-inline' and no 'strict-dynamic': with 'strict-dynamic',
  * browsers ignore 'self', and the page's script files, which a prerendered shell lists without a nonce, would be
  * refused. Styles are the site's own CSS files: the game sets colours and sizes from script
  * through the style object (CSSOM), which a policy does not govern, and writes no inline style into the HTML.
@@ -71,7 +79,7 @@ export const REACT_SHELL_TIME_SCRIPT_SHA256 = "7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M
  */
 export function contentSecurityPolicy({ nonce, dev }: { nonce?: string; dev: boolean }): string {
   const scripts = ["'self'"];
-  if (nonce) scripts.push(`'nonce-${nonce}'`, `'sha256-${REACT_SHELL_TIME_SCRIPT_SHA256}'`);
+  if (nonce) scripts.push(`'nonce-${nonce}'`, `'sha256-${REACT_SHELL_TIME_SCRIPT_SHA256}'`, `'sha256-${THEME_SCRIPT_SHA256}'`);
   if (dev) scripts.push("'unsafe-eval'");
   const styles = dev ? ["'self'", "'unsafe-inline'"] : ["'self'"];
   const directives: Array<[string, string[]]> = [

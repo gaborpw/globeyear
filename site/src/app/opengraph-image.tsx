@@ -1,7 +1,7 @@
 // The picture on a shared link's preview card (src/lib/page-metadata.ts), for every page of the site: a globe in the
-// default palette, Ink and wash (src/game/palette.ts), with a graticule over a wash of colour that suggests land and is
-// no land at all, beside the site's name. It shows no map of any day or set and no year, so it can never give an answer
-// away. Built once at build time (no request data), as a 1200 by 630 PNG, in Next.js's own font: the site loads no font
+// light theme's palette, Ink and wash (src/game/palette.ts), whatever theme the one sharing sees, with a graticule over
+// a wash of colour that suggests land and is no land at all, beside the site's name. It shows no map of any day or set
+// and no year, so it can never give an answer away. Built once at build time (no request data), as a 1200 by 630 PNG, in Next.js's own font: the site loads no font
 // of its own (src/app/globals.css), and nothing is fetched from another host.
 import { ImageResponse } from "next/og";
 import { PALETTES } from "@/game/palette";
@@ -11,7 +11,7 @@ export const alt = PREVIEW_ALT;
 export const size = PREVIEW_SIZE;
 export const contentType = "image/png";
 
-const { sea, ink, paper, land } = PALETTES["ink-and-wash"];
+const { sea, ink, paper, land } = PALETTES.light;
 /** The page's own soft text, rule and accent colours (src/app/globals.css :root). */
 const SOFT = "#5f5246";
 const LINE = "#d7c9aa";

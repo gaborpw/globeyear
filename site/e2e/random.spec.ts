@@ -195,14 +195,14 @@ async function checkLayout(page: Page, width: number, name: string) {
   expect(random.width).toBeGreaterThanOrEqual(44);
   expect(random.x).toBeGreaterThanOrEqual(0);
   expect(random.x + random.width).toBeLessThanOrEqual(width);
-  const palette = await box(page.getByRole("combobox", { name: "Colours" }));
-  // the header's row is as it was (on a phone the palette menu is a 44 px round button showing dots of colour, beside
-  // the account button: Round.module.css), and on a phone the button is in a row under it; on a wide window the header
-  // is one line above the globe (Peter, 5 December 2026), the button between the title and the tools
-  expect(palette.width).toBeGreaterThanOrEqual(width >= 420 ? 100 : 44);
-  if (width < 800) expect(random.y).toBeGreaterThanOrEqual(palette.y + palette.height);
-  else expect(random.x + random.width).toBeLessThanOrEqual(palette.x);
-  const others = [page.getByRole("link", { name: "Globeyear" }), page.getByRole("combobox", { name: "Colours" }), button(page, "Stats"), button(page, "How to play"), button(page, "Zoom in"), button(page, "Zoom out")];
+  const theme = await box(button(page, "Dark theme"));
+  // the header's row is as it was (the theme button first of its 44 px round tools: Round.module.css), and on a phone
+  // the button is in a row under it; on a wide window the header is one line above the globe (Peter, 5 December 2026),
+  // the button between the title and the tools
+  expect(theme.width).toBeGreaterThanOrEqual(44);
+  if (width < 800) expect(random.y).toBeGreaterThanOrEqual(theme.y + theme.height);
+  else expect(random.x + random.width).toBeLessThanOrEqual(theme.x);
+  const others = [page.getByRole("link", { name: "Globeyear" }), button(page, "Dark theme"), button(page, "Stats"), button(page, "How to play"), button(page, "Zoom in"), button(page, "Zoom out")];
   if (HAS_ERAS) others.push(button(page, "Change era"));
   for (const other of others) expect(apart(random, await box(other)), await other.textContent() ?? "").toBe(true);
   // the line beside it fits on the screen and keeps clear of the zoom buttons

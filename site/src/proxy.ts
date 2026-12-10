@@ -7,9 +7,9 @@
 //
 //    Why this works with the prerendered pages: with Cache Components, Next.js keeps its inline scripts out of a
 //    page's prerendered shell and writes them only when it finishes the page for a request, with that request's
-//    nonce (React's one fixed script in the shell is allowed by its hash, security-headers.ts). The root layout holds
-//    a part that waits for the request (src/app/layout.tsx), so every page is finished per request: its shell is
-//    still prerendered at build time and sent at once, and the inline scripts follow it.
+//    nonce (the shell's two fixed scripts, React's and the theme's, are allowed by their hashes, security-headers.ts).
+//    The root layout holds a part that waits for the request (src/app/layout.tsx), so every page is finished per
+//    request: its shell is still prerendered at build time and sent at once, and the inline scripts follow it.
 //
 // 2. The development pages (src/app/dev/) answer 404 with the not-found page unless they are switched on
 //    (src/server/devflag.ts). A page under Cache Components sends its prerendered shell, with status 200, before its

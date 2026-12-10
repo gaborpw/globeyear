@@ -1,6 +1,7 @@
 // The page for an address the site does not have, and for the development pages when they are off (src/proxy.ts).
 // Next.js answers it with status 404. A Server Component with no Client Component in it, as the docs advise for the
-// root not-found page, since it is sent with every route: so it keeps the default palette's paper and ink.
+// root not-found page, since it is sent with every route. It takes the theme that shows from the page's CSS and the
+// root layout's theme script, as every page does (src/app/globals.css, src/game/theme.ts).
 import type { Metadata } from "next";
 import Link from "next/link";
 

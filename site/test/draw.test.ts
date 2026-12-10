@@ -1,7 +1,7 @@
 // Drawing the globe (src/components/globe/draw.ts) into a fake canvas that measures what each fill covers.
 import { geoArea } from "d3-geo";
 import { expect, test } from "vitest";
-import { PALETTES } from "../src/game/palette";
+import { PALETTES, mix } from "../src/game/palette";
 import { draw, prepare } from "../src/components/globe/draw";
 import { NUDGE, projectionFor } from "../src/components/globe/view";
 import type { View } from "../src/components/globe/view";
@@ -10,7 +10,7 @@ import { box, playFileOf, recordingContext } from "./globe-fixtures";
 /** A cap that is never left out and never taken as wholly in view: everything goes through d3's clipping. */
 const all = { x: 0, y: 0, z: 0, near: -Infinity, whole: Infinity };
 
-const ink = PALETTES["ink-and-wash"];
+const ink = PALETTES.light;
 const size = 400;
 const disc = Math.PI * (size * 0.475) ** 2;
 
@@ -78,6 +78,19 @@ test("each shape is filled with its own colour, a dependency washed, unclaimed l
   expect(styles).toContain(ink.land[5]);
   expect(styles).toContain(ink.neutral);
   expect(styles.filter((s) => typeof s === "string" && s !== ink.land[5] && s !== ink.neutral && s !== ink.sea)).toHaveLength(1);
+});
+
+// The light theme draws as the prototype did (borders in the ink, the coast half way to the sea); the dark one has its
+// own border colour, as its ink is the light colour of its names (Peter, 10 December 2026).
+test.each(["light", "dark"] as const)("the %s globe: sea, land, coast, borders, rim and shading in its palette's colours", (theme) => {
+  const p = PALETTES[theme];
+  const map = prepare(playFileOf([{ parts: [box(-30, 0, -20, 10)], c: 1 }, { parts: [box(-20, 0, -10, 10)], c: 2, d: 1 }]));
+  const { ctx, fills, strokes, gradients } = recordingContext(size);
+  draw(ctx, map, { lon: -20, lat: 5, zoom: 1, size }, p, null);
+  expect(fills.map((f) => f.style).slice(0, 3)).toEqual([p.sea, p.land[1], mix(p.land[2], p.wash, 0.55)]);
+  expect(strokes.map((s) => s.style)).toEqual([mix(p.border, p.sea, 0.5), p.border, mix(p.ink, p.paper, 0.4)]);
+  expect(gradients.map((g) => g.stops)).toEqual([[[0, p.shine], [0.7, "rgba(0,0,0,0)"], [1, p.shadow]]]);
+  if (theme === "light") expect([p.border, p.wash]).toEqual([p.ink, p.paper]);
 });
 
 test("leaving out what is wholly on the far side, and not clipping what is wholly on the near side, changes nothing that is drawn", () => {

@@ -185,7 +185,7 @@ one client usually holds a whole /64; an IPv4-mapped IPv6 address counts as its 
 
 The globe is drawn on a canvas by `src/components/Globe.tsx`, ported from the tested prototype: the drawing in
 `src/components/globe/draw.ts`, the names in `labels.ts`, tapping in `pick.ts`, and the view and dragging in `view.ts`.
-The two palettes are in `src/game/palette.ts`; the one the player picks is kept in `localStorage` (`gy_palette`).
+Its two palettes, one for each theme ("Light and dark" below), are in `src/game/palette.ts`.
 
 Names are worked out once per map (`labelsFor`) and placed every frame (`drawLabels`), biggest country first, no two
 overlapping. Since Peter's report of 4 December 2026 they stay calm while zooming: a name grows with the square root
@@ -205,7 +205,7 @@ and handed to d3-zoom as a 200 ms transition, so every way of zooming shares one
 `--globe-zoom-inset` (bottom right without it). The canvas carries the current zoom as `data-zoom`, for the browser
 tests.
 
-`/dev/globe` shows the globe on its own, on the newest map, with a palette switch: a development page, for building
+`/dev/globe` shows the globe on its own, on the newest map, with a theme switch: a development page, for building
 and testing it. It answers in `npm run dev`, and in a production build only when `GLOBEYEAR_DEV_PAGES` is `1`, which
 the browser tests set for the server they start. A deployed site must never set it; without it every address under
 `/dev` answers 404 with the not-found page (the proxy, `src/proxy.ts`) and no map is sent. `/dev/globe?lon=0&lat=0`
@@ -247,8 +247,9 @@ at a fixed place under that row, never on the country, cut short with an ellipsi
 (`HowToPlay.tsx`) opens once per device (`localStorage`, `gy_seen_howto`). While sign-in is on, the header's last tool
 is the account button (`AccountButton.tsx`, Peter, 9 December 2026): a person, "Sign in", or filled and "Account (signed
 in)", opening `/account` in the app, so going back finds the round as it was. Each round page passes it in, drawn per
-request as the footer's link is. Under 420 px the palette menu shows three dots of colour instead of its words (by
-width alone, sign-in on or off), so the four round tools fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
+request as the footer's link is. The header's first tool is the theme button (see "Light and dark"), in the place of the
+palette menu, which under 420 px had shown three dots of colour instead of its words to make room for the account
+button: the four round tools, all 44 px, fit beside the title at 320 px. Stats (`Stats.tsx`) opens from the header:
 the daily's games played, average, best score, current and best streak (`src/game/streak.ts`), the streak rule, the
 streak badges at 5, 14, 30 and 100 days (`src/game/milestones.ts`), a month calendar of the dailies played
 (`Calendar.tsx`) and a bar for each number of squares, with random rounds on a line of their own, and Share stats. It is fetched when it opens and after each guess, and it says the progress
@@ -262,6 +263,35 @@ device's share sheet where there is one, the site's address as the sheet's own u
 `shareDataFor`), and copies the whole text, address and all, where there is not or it fails (`src/lib/share.ts`). A
 result's squares are green for filled and white for empty: `🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯`.
 
+## Light and dark
+
+The site has a light theme and a dark one (Peter, 10 December 2026: "get rid of the color change, we should just add a
+dark mode theme"). Until then the round's header held a palette menu, "Ink and wash" or "Old atlas", kept under
+`gy_palette`; Ink and wash is now the light theme, Old atlas is gone, and a stored `gy_palette` is removed when seen (an
+Old atlas there simply gives the default). Every page takes the theme: the round, the globe, the reveal, the day and set
+cards, the sheets, the account and sign-in pages, the eras pages, Credits, Privacy and the not-found page. The link
+preview image stays in the light palette.
+
+- **Which theme.** The device's setting (`prefers-color-scheme`), followed live when it changes. The round's theme button,
+  first of the header's tools (`ThemeButton.tsx`: a round 44 px button, a moon in the light theme and a sun in the dark,
+  "Dark theme" with `aria-pressed` to a screen reader), picks the other theme, kept in `localStorage` (`gy_theme`). A
+  choice is kept only while it differs from the device's setting: pressing back to the device's own theme keeps
+  nothing, and a device that comes round to the theme chosen drops the choice, so the site follows the device again
+  (`src/game/theme.ts`, `src/components/useTheme.ts`). Another tab's choice is taken up at once.
+- **The page's colours** are CSS custom properties in `src/app/globals.css`: the light theme's in `:root`, the dark
+  theme's for a device set to dark (unless the player chose light) and for a player who chose dark (`data-theme` on
+  `<html>`). `test/theme-colours.test.ts` checks the two dark sets agree and every text colour reaches 4.5 to 1 on its
+  ground in both themes.
+- **The globe** is drawn in the theme's palette: in the dark one the same eight country colours a tenth of the way to
+  the night paper, on a dark sea, with dark borders, light names on halos washed towards the paper, and a ruled
+  territory washed towards a warm grey, so it reads as a paler tint of its ruler and stays clear of the sea and of
+  unclaimed land. `test/palette.test.ts` checks every name reaches 4.5 to 1 and that the colours stand apart as far as
+  the light palette's.
+- **No flash of the wrong theme.** A small fixed script in every page's `<head>` (`THEME_SCRIPT`) puts a kept choice on
+  `<html>` before the page is drawn; with none kept the CSS alone follows the device. The pages are prerendered, so the
+  script cannot carry a request's nonce: the Content Security Policy allows exactly its text by its SHA-256, as it
+  does React's one fixed script (below). The browser's bar colour (`theme-color`) follows the theme too.
+
 ## The older eras
 
 Three older eras are built from Cliopatria by the data build at the root of the repository (its README, and
@@ -273,8 +303,8 @@ Three older eras are built from Cliopatria by the data build at the root of the 
   holds an older era, a Change era button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
   its years and two links, Daily and Random, and the line beside the button names the page's era with its years
   ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a
-  fourth tool on a 375 px phone without squeezing the palette menu (the account button since takes that place, and the
-menu shows dots of colour on a phone). Without an older era the line is as it always was,
+  fifth tool on a 375 px phone (it holds the theme button, Stats, How to play and the account button). Without an older
+  era the line is as it always was,
   and an era's page says the era is not here.
 - **Years.** A year before AD 1 is negative and there is no year 0 (`src/game/years.ts`). The page writes "200 BC",
   and "AD 14" where BC years are about; the number box takes "200 BC", "AD 14" or "-200" in the ancient era, whose
@@ -318,8 +348,8 @@ the share sheet and the clipboard stay allowed for Share), and in production `St
 `preload` while the domain is not settled. `next.config.ts` sends these, and leaves out `X-Powered-By`.
 
 The Content Security Policy comes from the proxy (`src/proxy.ts`), because a page's policy carries a nonce that is new
-for each answer: `default-src 'self'`, scripts only from the site itself or with the nonce (and the hash of one fixed
-React script, below), styles only from the site's CSS files, `connect-src 'self'`, no plugins, no other base or form
+for each answer: `default-src 'self'`, scripts only from the site itself or with the nonce (and the hashes of two fixed
+inline scripts, React's and the theme's, below), styles only from the site's CSS files, `connect-src 'self'`, no plugins, no other base or form
 target, and `frame-ancestors 'none'`. No `'unsafe-inline'` for scripts ever; only `npm run dev` adds `'unsafe-eval'`
 (React's development build) and inline styles (Next.js's overlay). Next.js reads the nonce from the request's policy and
 puts it on the inline scripts it writes (the bootstrap and the page's data).
@@ -327,9 +357,11 @@ puts it on the inline scripts it writes (the bootstrap and the page's data).
 How that fits the prerendered pages: with Cache Components, a page's prerendered shell holds no inline script of
 Next.js's own, and Next.js writes those scripts when it finishes the page for a request, with that request's nonce.
 The root layout (`src/app/layout.tsx`) holds a small part that waits for the request, so every page is finished per
-request: its shell is still built ahead and sent at once, and the scripts follow it. The one inline script left in the
-shell is React's, always the same text, so the policy allows it by its SHA-256 (`test/security-headers.test.ts`
-checks the hash against the React that Next.js bundles). The cost: each page view runs a small render on the server,
+request: its shell is still built ahead and sent at once, and the scripts follow it. Two inline scripts are left in the
+shell, each always the same text, so the policy allows each by its SHA-256: React's (`test/security-headers.test.ts`
+checks the hash against the React that Next.js bundles) and the site's own theme script in `<head>`, which puts a
+player's light or dark choice on the page before it is drawn (`THEME_SCRIPT` in `src/game/theme.ts`;
+`test/theme.test.ts` checks its hash). The cost: each page view runs a small render on the server,
 and pages are sent `private, no-store`, so a shared cache will not keep them.
 
 `/credits` names the sources of the borders and their licences (for Cliopatria, the data build's credit line word for

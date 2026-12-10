@@ -29,7 +29,7 @@
 /* The zoom buttons, + over −, laid over the globe. The page puts them where nothing of its own covers them by setting
    --globe-zoom-inset (top, right, bottom and left, as for inset); without it they sit at the bottom right. Setting
    --globe-zoom-direction to row sets them side by side, + first. They look like the round's other round buttons:
-   the palette's ink on the card's paper, with the soft line round them. */
+   the theme's ink on its card colour, with the soft line round them. */
 .zoom {
   position: absolute;
   z-index: 1;

@@ -1,15 +1,72 @@
 /* The site's page: its colours, the page's own content, and the foot line under it (src/app/layout.tsx).
    Fonts are the reader's own: nothing is loaded from another host.
-   --paper and --ink start as the default palette's (Ink and wash); the round sets them to the palette picked.
-   --soft, --line, --accent and --card are the prototype's (~/Globeyear/prototype/index.html), --soft darkened a little
-   so small grey text reads at 4.5 to 1 on either palette's paper. */
+
+   Colours come from here, in two themes (Peter, 10 December 2026: "get rid of the color change, we should just add a
+   dark mode theme"; src/game/theme.ts). The light theme is the one the site always had: --paper and --ink are the
+   globe's Ink and wash palette's (src/game/palette.ts), and --soft, --line, --accent and --card the prototype's
+   (~/Globeyear/prototype/index.html), --soft darkened a little so small grey text reads at 4.5 to 1. The dark theme
+   follows the device's dark setting, unless the player chose light with the round's button (data-theme="light" on
+   <html>), and shows when the player chose dark (data-theme="dark") whatever the device says. Its colours are written
+   twice below, once for each way in: test/theme-colours.test.ts checks the two are the same, that both themes set
+   every colour, that --paper and --ink are the globe's, and that every text colour reaches 4.5 to 1 on its ground.
+
+   --on-accent is text on the accent (Guess, Share, a full calendar square); --error a refused year or a failed sign-in
+   and --error-line the border round it; --scrim darkens the page behind a sheet; --shadow-rgb is the colour of shadows,
+   given an alpha where used (rgb(var(--shadow-rgb) / 0.18)). --in-light and --in-dark show the theme button's moon
+   and sun (ThemeButton.tsx). color-scheme gives the browser's own parts (scroll bars, a text box's caret) the theme. */
 :root {
+  color-scheme: light;
   --paper: #ece7dc;
   --ink: #2f3540;
   --soft: #5f5246;
   --line: #d7c9aa;
   --accent: #8a4b2f;
   --card: #fffaf0;
+  --on-accent: #fff8ec;
+  --error: #8a1f1f;
+  --error-line: #d9b2a8;
+  --scrim: rgba(40, 32, 24, 0.4);
+  --shadow-rgb: 40 32 24;
+  --in-light: block;
+  --in-dark: none;
+}
+
+/* The device is set to dark and the player has not chosen light. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #1a1b1f;
+    --ink: #ece4d4;
+    --soft: #b3a897;
+    --line: #3e3c37;
+    --accent: #d0875c;
+    --card: #26272c;
+    --on-accent: #1a1b1f;
+    --error: #f0907f;
+    --error-line: #6b3a33;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --shadow-rgb: 0 0 0;
+    --in-light: none;
+    --in-dark: block;
+  }
+}
+
+/* The player chose dark: the same colours as above. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1a1b1f;
+  --ink: #ece4d4;
+  --soft: #b3a897;
+  --line: #3e3c37;
+  --accent: #d0875c;
+  --card: #26272c;
+  --on-accent: #1a1b1f;
+  --error: #f0907f;
+  --error-line: #6b3a33;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-rgb: 0 0 0;
+  --in-light: none;
+  --in-dark: block;
 }
 
 *,
@@ -80,7 +137,7 @@ body:has([data-one-screen]) .site {
 }
 
 /* The plain pages around the game: Credits, not found and the error pages. Reading pages on the round's paper and
-   ink (on Credits, PageColours sets them to the palette the player picked), with the round's serif for headings.
+   ink, in the theme that shows, with the round's serif for headings.
    Here rather than in a CSS module: the not-found page is sent with every route, so a module of its own would be
    preloaded, unused, on every page. */
 .plain {
@@ -156,7 +213,7 @@ body:has([data-one-screen]) .site {
   min-height: 48px;
   padding: 0 18px;
   font: 600 16px/1 system-ui, sans-serif;
-  color: #fff8ec;
+  color: var(--on-accent);
   background: var(--accent);
   border: 1px solid var(--accent);
   border-radius: 999px;
