@@ -15,7 +15,7 @@ import { dailyGet, guessPost, mapGet, namesGet, randomPost, spreadGet } from "..
 import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
-import { account, allErasRound, player, puzzle, result, session } from "../../src/server/db/schema";
+import { account, player, puzzle, result, session } from "../../src/server/db/schema";
 import { MAX_BODY_BYTES } from "../../src/server/http";
 import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
@@ -467,9 +467,10 @@ describe("refused requests", () => {
   });
 
   // docs/all-eras-daily.md, section 3, "Who may load a round's map and names, at every version": this code serves only
-  // the kinds it knows (SERVED_KINDS in rounds.ts), so a round of the All eras daily, whose rule comes with the next
-  // pull request, is not_found to everyone, though its map is in the data and its day is today.
-  test("a puzzle of a kind this code does not serve (an All eras round) is not_found for its map, names, guess and spread, to everyone", async () => {
+  // the kinds it knows (SERVED_KINDS in rounds.ts), so a puzzle of a kind a later version adds is not_found to everyone,
+  // though its map is in the data and its day is today. This database drops puzzle_kind_check to hold one, as a later
+  // version's migration would replace it.
+  test("a puzzle of a kind this code does not know is not_found for its map, names, guess and spread, to everyone", async () => {
     await withDb(async (db) => {
       const { as } = setup(db);
       const me: Browser = {};
@@ -477,19 +478,17 @@ describe("refused requests", () => {
       const daily: PuzzleView = await (await as(me, (d) => dailyGet(get(me, `/api/daily?date=${TODAY}`), d))).json();
       expect((await as(me, (d) => mapGet(get(me, `/api/puzzle/${daily.puzzleId}/map`), daily.puzzleId, d))).status).toBe(200);
       const [{ mapId, year }] = await db.select({ mapId: puzzle.mapId, year: puzzle.year }).from(puzzle).where(eq(puzzle.id, daily.puzzleId));
-      // an All eras round of today (day 10) on the same map
-      await db.insert(allErasRound).values({ number: 10, roundNo: 1, era: "modern", mapId, year, viewLon: 0, viewLat: 0 });
-      const [round] = await db
-        .insert(puzzle)
-        .values({ kind: "all_eras_round", era: "modern", mapId, year, viewLon: 0, viewLat: 0, allErasDay: 10, roundNo: 1 })
-        .returning({ id: puzzle.id });
+      await db.execute(sql`alter table puzzle drop constraint puzzle_kind_check`);
+      const [{ id }] = await db.execute<{ id: string }>(
+        sql`insert into puzzle (kind, map_id, year, view_lon, view_lat) values ('weekly', ${mapId}, ${year}, 0, 0) returning id`,
+      );
       const before = await counts(db);
-      // a browser with its cookie (a player of the day), and one with none
+      // a browser with its cookie (a player of the day), one with none, and one that blocks cookies
       for (const who of [me, {} as Browser, { blocked: true } as Browser]) {
-        await expectError(await as(who, (d) => mapGet(get(who, `/api/puzzle/${round.id}/map`), round.id, d)), 404, "not_found");
-        await expectError(await as(who, (d) => namesGet(get(who, `/api/puzzle/${round.id}/names`), round.id, d)), 404, "not_found");
-        await expectError(await as(who, (d) => guessPost(post(who, "/api/guess", guessBody(round.id, { year })), d)), 404, "not_found");
-        await expectError(await as(who, (d) => spreadGet(get(who, `/api/puzzle/${round.id}/spread`), round.id, d)), 404, "not_found");
+        await expectError(await as(who, (d) => mapGet(get(who, `/api/puzzle/${id}/map`), id, d)), 404, "not_found");
+        await expectError(await as(who, (d) => namesGet(get(who, `/api/puzzle/${id}/names`), id, d)), 404, "not_found");
+        await expectError(await as(who, (d) => guessPost(post(who, "/api/guess", guessBody(id, { year })), d)), 404, "not_found");
+        await expectError(await as(who, (d) => spreadGet(get(who, `/api/puzzle/${id}/spread`), id, d)), 404, "not_found");
       }
       // no result was stored on it
       expect((await counts(db)).results).toBe(before.results);

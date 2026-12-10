@@ -30,11 +30,13 @@ function orderKey(secret: string): Buffer {
 /**
  * The player's order of day `day` of `era`'s five-map daily: the day's round numbers (1 to 5, the common order) in the
  * order this player plays them. [3, 1, 5, 2, 4] means their map 1 is the day's round 3, their map 2 round 1, and so on.
+ * `era` is "all" for the All eras daily (docs/all-eras-daily.md), so its order is not the player's order of any era's
+ * day of the same number.
  *
  * The first 8 bytes of the HMAC, as a whole number, taken modulo 120 pick one of the 120 orders (as a Lehmer code). The
  * bias of the modulo is under one part in 10^17, so each order is as likely as another.
  */
-export function dayOrder(era: Era, day: number, playerId: string, secret: string): number[] {
+export function dayOrder(era: Era | "all", day: number, playerId: string, secret: string): number[] {
   if (!Number.isSafeInteger(day) || day < 1) throw new Error("day must be a whole number from 1");
   const digest = createHmac("sha256", orderKey(secret)).update(`${era}\n${day}\n${playerId}`, "utf8").digest();
   let code = Number(digest.readBigUInt64BE(0) % BigInt(FACTORIAL[MAPS]));

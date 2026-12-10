@@ -19,8 +19,9 @@
 //   daily puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random does, and
 //   so does a stats or spread request.
 // A five-map day (docs/five-map-daily.md) stays well inside a player's: five guesses a day per era (the order rule and
-// one result per round keep it at exactly five), at most 20 a day over the four eras, and per map one day call plus a
-// map and names fetch. An address's limits let a class of 30 each make a day's five guesses in the same minute.
+// one result per round keep it at exactly five), at most 20 a day over the four eras and 25 with the All eras daily,
+// and per map one day call plus a map and names fetch. An address's limits let a class of 30 each make a day's five
+// guesses in the same minute.
 // The map and names of a puzzle make nothing and need no player, but each request reads files (or, for an unknown id,
 // writes a log line), so each route is counted per address only: 600 a minute (PUZZLE_FILE_ADDRESS_LIMIT), unknown
 // ids too.
@@ -51,7 +52,7 @@ import {
 } from "./ratelimit";
 import { getRandomSet, newRandomSet, setsOn } from "./random-set";
 import type { Limiter, RateLimit } from "./ratelimit";
-import { PUZZLE_ID, dayNumber, erasOf, getDaily, getDay, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
+import { PUZZLE_ID, allErasHeld, dayNumber, erasOf, getAllErasDay, getDaily, getDay, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
 import { getSpread } from "./spread";
 import { spreadKey } from "./spread-count";
@@ -138,6 +139,21 @@ function held(era: Era, deps: ApiDeps): Era {
   return era;
 }
 
+/** The `era` of GET /api/day and GET /api/stats: one of the four, or "all" for the All eras daily (docs/all-eras-daily.md). */
+const DAILY = z.enum([...ERAS, "all"]);
+
+/**
+ * The one daily a GET's address names in `era`: an era, "all" for the All eras daily, or the modern one when it names
+ * none. Given twice, or anything else, is bad_request. Reads no database, so it runs before a player is made.
+ */
+function dailyOf(request: Request): Era | "all" {
+  const given = new URL(request.url).searchParams.getAll("era");
+  if (given.length === 0) return "modern";
+  const daily = DAILY.safeParse(given[0]);
+  if (given.length > 1 || !daily.success) throw new ApiError("bad_request");
+  return daily.data;
+}
+
 /**
  * GET /api/daily?date=YYYY-MM-DD[&era=<era>]: the daily puzzle of the era (the modern one unless named) for the
  * player's local date, as a PuzzleView. not_found for an era the data does not hold.
@@ -157,14 +173,21 @@ export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Re
 /**
  * GET /api/day?date=YYYY-MM-DD[&era=<era>]: this player's day of the era's daily (the modern one unless named) for
  * their local date, as a DayView (getDay in rounds.ts): the rounds played with their results and the next round, on a
- * five-map day or, before FIVE_MAP_FROM, a one-map one. not_found for an era the data does not hold. Counted with the
- * new puzzles, as the daily is.
+ * five-map day or, before FIVE_MAP_FROM, a one-map one. not_found for an era the data does not hold. With `era=all`,
+ * the All eras daily's day (getAllErasDay, an AllErasDayView: five maps, each round with its own era and range),
+ * not_found while the data holds fewer than two eras. Counted with the new puzzles, as the daily is.
  */
 export async function dayGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     countAddress(deps, "puzzle", clientIp(request.headers));
     const date = localDateOf(request, deps);
-    const era = held(eraOf(request), deps);
+    const daily = dailyOf(request);
+    if (daily === "all") {
+      if (!allErasHeld(deps)) throw new ApiError("not_found");
+      const { id: me } = await player(deps, "puzzle");
+      return json(await getAllErasDay(me, date, deps));
+    }
+    const era = held(daily, deps);
     const { id: me } = await player(deps, "puzzle");
     return json(await getDay(me, date, deps, era));
   } catch (e) {
@@ -174,7 +197,7 @@ export async function dayGet(request: Request, deps: ApiDeps = {}): Promise<Resp
 
 /**
  * GET /api/stats?date=YYYY-MM-DD[&era=<era>]: this player's stats in that era (src/server/stats.ts; the modern one
- * unless named), with today as the player's local date.
+ * unless named; `era=all` for the All eras daily's own), with today as the player's local date.
  * The player is the cookie's and nobody else's: nothing in the address names one. Counted with the new puzzles, since
  * with cookies blocked it makes a player row as they do.
  */
@@ -182,7 +205,7 @@ export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Re
   try {
     countAddress(deps, "puzzle", clientIp(request.headers));
     const date = localDateOf(request, deps);
-    const era = eraOf(request);
+    const era = dailyOf(request);
     const { id: me } = await player(deps, "puzzle");
     return json(await getStats(me, date, deps, era));
   } catch (e) {
@@ -278,8 +301,8 @@ const viewerOf = (deps: ApiDeps) => () => findPlayer({ db: deps.db, secret: deps
 
 /**
  * GET /api/puzzle/{id}/map: the puzzle's play file, exactly as built. A round of a five-map day answers only the
- * player whose next or played round it is; anyone else gets not_found. A puzzle of a kind this code does not serve
- * (SERVED_KINDS in rounds.ts: an All eras round, until the server's next pull request) is not_found for everyone. Private, no-store, as every answer: a cache
+ * player whose next or played round it is; anyone else gets not_found, and so does a round of an All eras day. A
+ * puzzle of a kind this code does not serve (SERVED_KINDS in rounds.ts) is not_found for everyone. Private, no-store, as every answer: a cache
  * between must never hand one player's round to another.
  */
 export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
