@@ -310,10 +310,10 @@ test.describe("a half-played day", () => {
   });
 });
 
-// The modern days from 10 December 2026 are drawn again once, played or not (the next pull request): a tab left open
-// on the day holds rounds the server no longer has. Played on, it asks for the day again rather than saying it cannot
-// reach the server. Here the server still has the day, so the not_found is made up, once, by the test; asked again,
-// the day opens as the server has it.
+// The modern days from 10 December 2026 were drawn again once, played or not (migration 0009): a tab left open on the
+// day held rounds the server no longer had. Played on, it asks for the day again rather than saying it cannot reach
+// the server. Here the server still has the day, so the not_found is made up, once, by the test; asked again, the day
+// opens as the server has it.
 test.describe("a round the server no longer has", () => {
   test.use(phone);
   const NOT_FOUND = JSON.stringify({ error: "Not found.", code: "not_found", requestId: "00000000-0000-4000-8000-000000000000" });

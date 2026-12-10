@@ -261,21 +261,31 @@ Rules:
   the current catalogue, with rule 4's gap across days. The rule goes by
   what players opened, not by the clock, since a player at UTC+14 is a
   day ahead. Days opened, and every day before them, stay as they were;
-  the older eras' days are not touched. It is the one exception to
+  the older eras' days are not touched. It was the first exception to
   stored days never changing.
-- **The modern days from day 8 are to be drawn again, at 8 places
-  apart** (Peter, 10 December 2026: "Do 8 apart and can you update
+- **The modern days from day 8 were drawn again, once more, the same day,
+  played or not** (Peter, 10 December 2026: "Do 8 apart and can you update
   today's so it has the 1880 ones as well"; told it deletes today's
   plays, his included, "Redraw today too"). Day 8 (10 December 2026,
   "Daily #8") was one of the days 0008 kept, up to the last one opened
-  when it ran, so it has its 1945 to 2025 maps, and the days after it
-  were drawn at the old gap of 5. The gap of 8 holds for every day the
-  schedule writes from now on. The stored days from day 8 on are deleted,
-  played or not, and drawn again by a migration in the next pull request,
-  merged once this one is live, so that the version still serving while
-  it runs already draws at 8. A tab left open on a round the server no
-  longer has asks for the day again on its next guess or map, which then
-  opens as unplayed; nothing of a day is kept in the browser.
+  when it ran, so it kept its 1945 to 2025 maps, and the days after it
+  were drawn at the old gap of 5. Migration
+  `0009_redraw-modern-days-8-apart` deletes every modern day from day 8
+  on, from `day_round`, with their rounds' puzzles and those puzzles'
+  results (today's plays and any of day 9 are wiped, as Peter chose), and
+  the one-map `daily` rows from day 8 on that nobody played; the schedule
+  draws them again from the whole 1880 to 2025 catalogue at 8 places
+  apart. Its guard goes by the database's clock: from 12:00 UTC on
+  11 December 2026, when day 8 is over everywhere, it deletes no played
+  day and keeps 0008's rule (only the days after the last one opened).
+  Days 1 to 7 and the older eras' days are never touched. A tab left open
+  on a deleted round asks for the day again on its next guess or map,
+  which then opens as unplayed; nothing of a day is kept in the browser.
+  Between the migration's commit and the new version taking the traffic
+  the previous version still serves, and draws a deleted day again if one
+  is asked for. So the migration ships in a pull request of its own,
+  merged once the gap of 8 is live: the previous version then already
+  draws at 8.
 - **Numbering**: day numbers do not change, so "Daily #N" carries on and
   every old result keeps its number and date.
 - **Stats** (Peter, B1): an old one-map day is a

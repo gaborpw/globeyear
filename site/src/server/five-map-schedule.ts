@@ -15,6 +15,15 @@
 // at any join of cycles. The cycle the cut falls in is left short: its maps not shown yet wait for the new cycle, where
 // every place has its slot, and its maps already shown may come back in the new cycle after R days.
 //
+// And once more, the same day (Peter, 10 December 2026: "Do 8 apart and can you update today's so it has the 1880 ones
+// as well"; told it would delete today's plays, "Redraw today too"): the modern era's gap became 8 places
+// (MODERN_DAY_GAP in src/server/day-schedule.ts), and migration 0009_redraw-modern-days-8-apart deletes the modern days
+// from day 8 (10 December 2026, drawn before 1880 to 1944 were in) on, played or not, with their rounds' puzzles and
+// results, so they are drawn again under the new gap from the whole 1880 to 2025 catalogue. It runs only while day 8
+// can still be played somewhere (before 12:00 UTC on 11 December 2026, by the database's clock); run later, it deletes
+// only the days after the last one anyone opened, as 0008 does. Either way days 1 to 7 stay, the last kept day is whole
+// (day 7, or the last day opened), and the next call starts a new cycle the day after it, as after 0008.
+//
 // An era's places are the generator's: an older era's spans in time order, each with its id (a world that comes back is
 // one map at two places), a year from that span, and a view near its largest polity (src/server/era-view.ts), as its
 // one-map days have; the modern era's distinct map ids in time order, a year from any of the id's spans and a random
@@ -143,7 +152,7 @@ function placesByDay(rows: { number: number; roundNo: number; mapId: string; yea
  * away from the one-map days before it. A day before the first stored one (a request admitted for an earlier date that
  * reached the lock after a later date had started the schedule) is filled in backwards, from the first stored day down
  * to it and never past the switch day, keeping the rules against the days after it. Stored rounds are never changed
- * (one exception: migration 0008, in the header above).
+ * (two exceptions, both on 10 December 2026: migrations 0008 and 0009, in the header above).
  *
  * The same refusals and the same safety as ensureEraSchedule (src/server/schedule.ts): schedule_too_far more than
  * MAX_SCHEDULE_GAP days from the stored days, writing nothing; one transaction, so a failure writes nothing; and an
@@ -160,9 +169,9 @@ export async function ensureDaySchedule(era: Era, upTo: number, deps: DaySchedul
   const database = deps.db ?? defaultDb();
   const rng = deps.rng ?? secureRandom;
 
-  // Most calls find the day already complete; stored days are never removed. (Migration 0008 removed modern days once,
-  // under this module's lock: a day seen complete here just before has no row when its round is read, which fails that
-  // one request; its retry draws the day again.)
+  // Most calls find the day already complete; stored days are never removed. (Migrations 0008 and 0009 removed modern
+  // days, once each, under this module's lock: a day seen complete here just before has no row when its round is read,
+  // which fails that one request; its retry draws the day again.)
   if (await isComplete(database, era, upTo)) return true;
   // Checked once, before the lock: days are never removed, so the gap can only be smaller once the lock is held.
   const seen = await boundsOf(database, era);
