@@ -10,17 +10,20 @@
 // per-player rate limit, and the round itself. So a refused request makes no player and stores nothing. Every answer,
 // errors included, has Cache-Control: private, no-store, and every error has the one shape of src/server/errors.ts.
 //
-// Rate limits (src/server/ratelimit.ts), per player and per address:
-// - guesses (POST /api/guess): 30 a minute;
-// - new puzzles: 60 a minute, counting POST /api/random, GET /api/daily, GET /api/day, GET /api/stats,
-//   GET /api/puzzle/{id}/spread, and POST and GET /api/random/set together. A new random set writes five puzzles, so
-//   it counts five (SET_COST): 12 sets a minute. A daily request makes a daily puzzle row only once a day, but with cookies blocked each one makes a
-//   player row, as /api/random does, and so does a stats or spread request.
-// A five-map day (docs/five-map-daily.md) stays well inside both: five guesses a day per era (the order rule and one
-// result per round keep it at exactly five), at most 20 a day over the four eras, and per map one day call plus a map
-// and names fetch.
+// Rate limits (src/server/ratelimit.ts), per player and, five times as many, per address (Peter, 10 December 2026, so
+// a classroom on one network can play together):
+// - guesses (POST /api/guess): 30 a minute per player, 150 per address;
+// - new puzzles: 60 a minute per player, 300 per address, counting POST /api/random, GET /api/daily, GET /api/day,
+//   GET /api/stats, GET /api/puzzle/{id}/spread, and POST and GET /api/random/set together. A new random set writes
+//   five puzzles, so it counts five (SET_COST): 12 sets a minute per player, 60 per address. A daily request makes a
+//   daily puzzle row only once a day, but with cookies blocked each one makes a player row, as /api/random does, and
+//   so does a stats or spread request.
+// A five-map day (docs/five-map-daily.md) stays well inside a player's: five guesses a day per era (the order rule and
+// one result per round keep it at exactly five), at most 20 a day over the four eras, and per map one day call plus a
+// map and names fetch. An address's limits let a class of 30 each make a day's five guesses in the same minute.
 // The map and names of a puzzle make nothing and need no player, but each request reads files (or, for an unknown id,
-// writes a log line), so each route is counted per address only: 120 a minute (PUZZLE_FILE_LIMIT), unknown ids too.
+// writes a log line), so each route is counted per address only: 600 a minute (PUZZLE_FILE_ADDRESS_LIMIT), unknown
+// ids too.
 import "server-only";
 import { z } from "zod";
 import { isLocalDate } from "../game/dates";
@@ -32,9 +35,17 @@ import type { CookieJar } from "./player";
 import { playerSecret } from "./env";
 import { ApiError, NO_STORE, answerError } from "./errors";
 import { checkPost, clientIp, json, parseJson, readBody } from "./http";
-import { GUESS_LIMIT, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, SET_COST, limit } from "./ratelimit";
+import {
+  GUESS_ADDRESS_LIMIT,
+  GUESS_PLAYER_LIMIT,
+  PUZZLE_ADDRESS_LIMIT,
+  PUZZLE_FILE_ADDRESS_LIMIT,
+  PUZZLE_PLAYER_LIMIT,
+  SET_COST,
+  limit,
+} from "./ratelimit";
 import { getRandomSet, newRandomSet, setsOn } from "./random-set";
-import type { Limiter } from "./ratelimit";
+import type { Limiter, RateLimit } from "./ratelimit";
 import { PUZZLE_ID, dayNumber, erasOf, getDaily, getDay, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
 import { getSpread } from "./spread";
@@ -45,28 +56,41 @@ import { SignedOutError, whileSignedIn } from "./session";
 /** What the handlers work with: the rounds' own, the player's cookie store and secret, and the rate limiter. */
 export type ApiDeps = RoundDeps & { cookies?: CookieJar; secret?: string; limiter?: Pick<Limiter, "limit"> };
 
-type Bucket = "guess" | "puzzle" | "map" | "names";
+/** Each bucket's limit per address. */
+const ADDRESS_LIMITS = {
+  guess: GUESS_ADDRESS_LIMIT,
+  puzzle: PUZZLE_ADDRESS_LIMIT,
+  map: PUZZLE_FILE_ADDRESS_LIMIT,
+  names: PUZZLE_FILE_ADDRESS_LIMIT,
+} satisfies Record<string, RateLimit>;
 
-const LIMITS = { guess: GUESS_LIMIT, puzzle: PUZZLE_LIMIT, map: PUZZLE_FILE_LIMIT, names: PUZZLE_FILE_LIMIT };
+/** Each bucket's limit per player: only the buckets whose requests have a player (the map and names have none). */
+const PLAYER_LIMITS = { guess: GUESS_PLAYER_LIMIT, puzzle: PUZZLE_PLAYER_LIMIT } satisfies Record<string, RateLimit>;
+
+type Bucket = keyof typeof ADDRESS_LIMITS;
+type PlayerBucket = keyof typeof PLAYER_LIMITS;
+
+/** Counts one call under `key` as `cost` calls, and refuses it (too_many) past `max` in the window. */
+function charge(deps: ApiDeps, key: string, { max, windowMs }: RateLimit, cost: number): void {
+  if (!(deps.limiter ?? { limit }).limit(key, max, windowMs, undefined, cost)) throw new ApiError("too_many");
+}
 
 /**
- * Counts one call against `bucket` for this address or player, as `cost` calls (1 unless given), and refuses it
- * (too_many) past the limit.
+ * Counts one call against `bucket` for this client address, under the bucket's limit per address, as `cost` calls (1
+ * unless given), and refuses it (too_many) past the limit.
  */
-function count(deps: ApiDeps, bucket: Bucket, who: "ip" | "player", key: string, cost = 1): void {
-  const { max, windowMs } = LIMITS[bucket];
-  const allowed = (deps.limiter ?? { limit }).limit(`${bucket}:${who}:${key}`, max, windowMs, undefined, cost);
-  if (!allowed) throw new ApiError("too_many");
+function countAddress(deps: ApiDeps, bucket: Bucket, address: string, cost = 1): void {
+  charge(deps, `${bucket}:ip:${address}`, ADDRESS_LIMITS[bucket], cost);
 }
 
 /**
  * The player making this request (src/server/identity.ts: the signed-in account's player, else the anonymous one, made
- * if new, the cookie set either way), then counted against `bucket`. `isNew` is true when the browser sent no cookie
- * that reads back to a player.
+ * if new, the cookie set either way), then counted against `bucket` under its limit per player, as `cost` calls.
+ * `isNew` is true when the browser sent no cookie that reads back to a player.
  */
-async function player(deps: ApiDeps, bucket: Bucket, cost = 1): Promise<RequestPlayer> {
+async function player(deps: ApiDeps, bucket: PlayerBucket, cost = 1): Promise<RequestPlayer> {
   const found = await getPlayer({ db: deps.db, secret: deps.secret, cookies: deps.cookies, now: deps.now });
-  count(deps, bucket, "player", found.id, cost);
+  charge(deps, `${bucket}:player:${found.id}`, PLAYER_LIMITS[bucket], cost);
   return found;
 }
 
@@ -115,7 +139,7 @@ function held(era: Era, deps: ApiDeps): Era {
  */
 export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "puzzle", "ip", clientIp(request.headers));
+    countAddress(deps, "puzzle", clientIp(request.headers));
     const date = localDateOf(request, deps);
     const era = held(eraOf(request), deps);
     const { id: me } = await player(deps, "puzzle");
@@ -133,7 +157,7 @@ export async function dailyGet(request: Request, deps: ApiDeps = {}): Promise<Re
  */
 export async function dayGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "puzzle", "ip", clientIp(request.headers));
+    countAddress(deps, "puzzle", clientIp(request.headers));
     const date = localDateOf(request, deps);
     const era = held(eraOf(request), deps);
     const { id: me } = await player(deps, "puzzle");
@@ -151,7 +175,7 @@ export async function dayGet(request: Request, deps: ApiDeps = {}): Promise<Resp
  */
 export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "puzzle", "ip", clientIp(request.headers));
+    countAddress(deps, "puzzle", clientIp(request.headers));
     const date = localDateOf(request, deps);
     const era = eraOf(request);
     const { id: me } = await player(deps, "puzzle");
@@ -168,7 +192,7 @@ export async function statsGet(request: Request, deps: ApiDeps = {}): Promise<Re
  */
 export async function spreadGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "puzzle", "ip", clientIp(request.headers));
+    countAddress(deps, "puzzle", clientIp(request.headers));
     // checked before a player is made, as a bad date is for the stats
     if (!PUZZLE_ID.test(puzzleId)) throw new ApiError("not_found");
     const { id: me } = await player(deps, "puzzle");
@@ -188,7 +212,7 @@ const RANDOM_BODY = z.strictObject({ era: ERA.optional() });
 export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     checkPost(request);
-    count(deps, "puzzle", "ip", clientIp(request.headers));
+    countAddress(deps, "puzzle", clientIp(request.headers));
     const text = await readBody(request);
     const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
     if (!body.success) throw new ApiError("bad_request");
@@ -211,7 +235,7 @@ export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promi
     checkPost(request);
     // before the count: while sets are off there is nothing to make, so the refusal costs the address nothing
     if (!setsOn(deps)) throw new ApiError("not_found");
-    count(deps, "puzzle", "ip", clientIp(request.headers), SET_COST);
+    countAddress(deps, "puzzle", clientIp(request.headers), SET_COST);
     const text = await readBody(request);
     const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
     if (!body.success) throw new ApiError("bad_request");
@@ -231,7 +255,7 @@ export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promi
  */
 export async function randomSetGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "puzzle", "ip", clientIp(request.headers));
+    countAddress(deps, "puzzle", clientIp(request.headers));
     const era = held(eraOf(request), deps);
     if (!setsOn(deps)) return json({ maps: 1, set: null });
     const { id: me } = await player(deps, "puzzle");
@@ -254,7 +278,7 @@ const viewerOf = (deps: ApiDeps) => () => findPlayer({ db: deps.db, secret: deps
  */
 export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "map", "ip", clientIp(request.headers));
+    countAddress(deps, "map", clientIp(request.headers));
     const bytes = await getMap(puzzleId, deps, viewerOf(deps));
     // The file's own bytes, not a copy. A Buffer from readFile is backed by a plain ArrayBuffer, never a shared one,
     // which is what TypeScript's Response wants to be told.
@@ -269,7 +293,7 @@ export async function mapGet(request: Request, puzzleId: string, deps: ApiDeps =
 /** GET /api/puzzle/{id}/names: `{ names }`, one per shape of the play file, in its order. Same rules as the map. */
 export async function namesGet(request: Request, puzzleId: string, deps: ApiDeps = {}): Promise<Response> {
   try {
-    count(deps, "names", "ip", clientIp(request.headers));
+    countAddress(deps, "names", clientIp(request.headers));
     return json(await getNames(puzzleId, deps, viewerOf(deps)));
   } catch (e) {
     return answerError(e, "GET /api/puzzle/[id]/names");
@@ -286,7 +310,7 @@ export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<R
   try {
     checkPost(request);
     const address = clientIp(request.headers);
-    count(deps, "guess", "ip", address);
+    countAddress(deps, "guess", address);
     const input = parseGuess(parseJson(await readBody(request)), deps);
     const me = await player(deps, "guess");
     const keyOf = me.isNew ? null : (subject: string) => spreadKey(subject, address, deps.secret ?? playerSecret());

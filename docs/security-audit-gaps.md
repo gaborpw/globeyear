@@ -17,10 +17,10 @@ hardened the area anyway, it says which; that change has its own tests but was n
 
 | Area | Status |
 | --- | --- |
-| Rate limits per player and per address (`src/server/ratelimit.ts`) | Not reviewed. The limiter's 10,000-key cap evicts live windows when full. |
+| Rate limits per player and per address (`src/server/ratelimit.ts`) | Not reviewed. The limiter's 50,000-key cap (10,000 until 10 December 2026, raised with the per-address limits) evicts live windows when full. Since 10 December 2026 an address's limits are five times a player's (Peter's choice, for classrooms on one network), so one address gets more before it is stopped. |
 | The client address rule (`clientIp`, IPv6 /64, `TRUSTED_PROXY_HOPS`) | Not reviewed. Railway's real `X-Forwarded-For` was measured on 4 December 2026 from the laptop ("<client>, <edge>", so `TRUSTED_PROXY_HOPS` is 2); the phone run is pending (docs/deploy.md, "Measuring the forwarded headers"). The spread's per-address cap (PR 18) now depends on it too. |
 | The 2 KB body cap under chunked bodies, and slow parsing | Not reviewed. |
-| `GET /api/puzzle/{id}/map` and `/names` without a rate limit | Hardened: 120 a minute per address each (PR 19). Each 404 still writes a log line. |
+| `GET /api/puzzle/{id}/map` and `/names` without a rate limit | Hardened: 120 a minute per address each (PR 19), 600 since 10 December 2026. Each 404 still writes a log line. |
 | Database pool starvation, and table and key growth over time | Not reviewed. `result.spread_key` (PR 18) is kept forever. |
 | Fatal errors and what a crash leaves behind | Not reviewed. |
 | `GET /_next/image` (found late, never hunted) | Hardened: the image optimiser is off, and a browser test checks it answers 404 (PR 19). |

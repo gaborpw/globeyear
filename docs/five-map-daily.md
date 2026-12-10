@@ -281,7 +281,9 @@ Rules:
   day over four eras, against 30 a minute. Each map load is one day call
   plus a map and names fetch, well inside 60 and 120 a minute. One result
   per round and the order rule keep it at exactly five guesses per day per
-  era.
+  era. (Since 10 December 2026 those are a player's limits; an address's
+  are five times them, 150, 300 and 600, so a classroom on one network can
+  play together. Peter's choice.)
 - **Share text** (after the fifth map only), with PR 36's green squares
   and its address handling (`forShareSheet`):
 
@@ -370,7 +372,8 @@ Rules:
   ```
 
 - **Rate limit**: a set writes five puzzle rows, so it counts 5 against
-  the 60 new puzzles a minute (12 sets a minute).
+  the 60 new puzzles a minute (12 sets a minute). Since 10 December 2026
+  that is a player's limit; an address has 300 (60 sets).
 - **Old tabs**: `POST /api/random` stays as it is and makes a single
   random round, which counts as a one-map set.
 - **Switch**: sets start with the daily's, once the server's UTC date

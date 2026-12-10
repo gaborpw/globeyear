@@ -1,6 +1,11 @@
 // Rate limits for the game API, kept in this server process's memory: a fixed window per key ("guess:ip:<address>",
 // "puzzle:player:<id>"), counting calls from the first call of the window until `windowMs` later.
 //
+// Each limit is counted per player and per address (a network address, as src/server/http.ts's clientIp reads it),
+// and the two differ: an address may make five times a player's calls. Peter chose that on 10 December 2026, so a
+// classroom, whose pupils all share one network address, can play together; a player's own limits stayed as they
+// were. The sign-in routes' limits (src/server/auth-api.ts, src/server/login-code.ts) are their own and did not change.
+//
 // At most MAX_KEYS keys are kept. The keys are held in a Map, which keeps the order keys were added in, and a key is
 // added again (at the end) each time its window starts, so the first key in the Map is always the one whose window
 // started longest ago. When a new key would pass the cap, keys whose window is over are dropped from the front first,
@@ -12,28 +17,44 @@
 // its own counts, so the real limit would be the sum. Restarting the server clears them.
 import "server-only";
 
-/** The most keys kept at once. */
-export const MAX_KEYS = 10_000;
+/**
+ * The most keys kept at once. With cookies blocked every request that makes a player is a new player with a key of its
+ * own, so one address can start up to 454 keys a minute: its 300 new puzzles and 150 guesses, and its four address
+ * keys. 50,000 then takes about 110 addresses at full speed to fill, as 10,000 did (106) when an address had 60 and 30;
+ * past that the oldest window is dropped early (above), never a wrong refusal. 50,000 player keys with their windows
+ * took about 10 MB of memory, measured in Node 24 (10,000 took about 2 MB).
+ */
+export const MAX_KEYS = 50_000;
 
-/** Guesses: 30 a minute, per player and per address. */
-export const GUESS_LIMIT = { max: 30, windowMs: 60_000 };
+/** A limit: at most `max` calls in a window of `windowMs`. */
+export type RateLimit = { max: number; windowMs: number };
+
+/** Guesses (POST /api/guess) per player: 30 a minute. */
+export const GUESS_PLAYER_LIMIT: RateLimit = { max: 30, windowMs: 60_000 };
+
+/** Guesses per address: 150 a minute, five times a player's. A class of 30 can each guess a five-map day's five. */
+export const GUESS_ADDRESS_LIMIT: RateLimit = { max: 150, windowMs: 60_000 };
 
 /**
- * New puzzles (POST /api/random and GET /api/daily, and the rest src/server/api.ts lists): 60 a minute, per player and
- * per address. A random set (POST /api/random/set) writes five puzzles, so it counts five (SET_COST): 12 sets a minute.
+ * New puzzles (POST /api/random and GET /api/daily, and the rest src/server/api.ts lists) per player: 60 a minute. A
+ * random set (POST /api/random/set) writes five puzzles, so it counts five (SET_COST): 12 sets a minute.
  */
-export const PUZZLE_LIMIT = { max: 60, windowMs: 60_000 };
+export const PUZZLE_PLAYER_LIMIT: RateLimit = { max: 60, windowMs: 60_000 };
 
-/** What a random set counts against PUZZLE_LIMIT: its five puzzles. */
+/** New puzzles per address: 300 a minute, five times a player's, 60 sets. */
+export const PUZZLE_ADDRESS_LIMIT: RateLimit = { max: 300, windowMs: 60_000 };
+
+/** What a random set counts against the new puzzles' limits, a player's and an address's: its five puzzles. */
 export const SET_COST = 5;
 
 /**
- * A puzzle's map and its names (GET /api/puzzle/{id}/map and /names): 120 a minute each, per address. A round fetches
- * each once, after the daily or random request that the 60 a minute of PUZZLE_LIMIT already counts, so a client within
- * that limit asks for at most 60 of each; twice that leaves room for a "Try again" and for players sharing an address,
- * and is never the limit a player meets first. They need no player, so they are counted by address only.
+ * A puzzle's map and its names (GET /api/puzzle/{id}/map and /names): 600 a minute each, per address. They need no
+ * player, so they are counted by address only. A round fetches each once, after the daily or random request that the
+ * address's 300 new puzzles a minute already count, so an address within that limit asks for at most 300 of each;
+ * twice that leaves room for a "Try again", and is never the limit an address meets first. It was 120 until 10
+ * December 2026, twice the 60 new puzzles an address had then, and grew five times with them.
  */
-export const PUZZLE_FILE_LIMIT = { max: 120, windowMs: 60_000 };
+export const PUZZLE_FILE_ADDRESS_LIMIT: RateLimit = { max: 600, windowMs: 60_000 };
 
 export type Limiter = {
   /**

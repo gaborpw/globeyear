@@ -467,28 +467,46 @@ describe("refused requests", () => {
   });
 });
 
+// Per address (network) the limits are five times a player's (Peter, 10 December 2026), so a classroom on one network
+// can play together; per player they are as before. The tests that spend an address's whole budget make hundreds of
+// requests, so they get 30 seconds, for slower machines: here each takes under a second.
+const SLOW = 30_000;
+
+/** `n` browsers that keep their cookies, all on one network: a class. */
+const classOf = (n: number): Browser[] => Array.from({ length: n }, () => ({}));
+
 describe("rate limits", () => {
-  test("guesses: 30 a minute from one address; the 31st is too_many, whatever the client puts on the left of X-Forwarded-For", async () => {
+  test("guesses: 150 a minute from one address, so a class of 30 can each make a five-map day's five; the 151st is too_many, whatever the client puts on the left of X-Forwarded-For", async () => {
     await withDb(async (db) => {
       const { as } = setup(db);
       const me: Browser = {};
       const view: PuzzleView = await (await as(me, (d) => randomPost(post(me, "/api/random", null), d))).json();
-      for (let i = 0; i < 30; i++) {
-        // A new player each time (cookies blocked), from the same address as the platform's proxy saw it.
-        const tab: Browser = { blocked: true };
-        const spoofed = { "x-forwarded-for": viaRailway(`10.0.${i}.1, 203.0.113.10`) };
-        expect((await as(tab, (d) => guessPost(post(tab, "/api/guess", guessBody(view.puzzleId), spoofed), d))).status).toBe(200);
+      const pupils = classOf(30);
+      let sent = 0;
+      for (const pupil of pupils) {
+        for (let i = 0; i < 5; i++) {
+          // From the same address as the platform's proxy saw it, whatever the client put on the left.
+          const spoofed = { "x-forwarded-for": viaRailway(`10.0.${sent}.1, 203.0.113.10`) };
+          const answer = await as(pupil, (d) => guessPost(post(pupil, "/api/guess", guessBody(view.puzzleId), spoofed), d));
+          expect(answer.status, `guess ${sent + 1}`).toBe(200);
+          sent += 1;
+        }
       }
+      // Five times the 30 one address used to be allowed.
+      expect(sent).toBe(150);
       const before = await counts(db);
       const tab: Browser = { blocked: true };
       await expectError(await as(tab, (d) => guessPost(post(tab, "/api/guess", guessBody(view.puzzleId)), d)), 429, "too_many");
       // Refused before a player is made.
       expect(await counts(db)).toEqual(before);
+      // A pupil with 25 of their own 30 left is refused too: it is the address that is spent.
+      const first = pupils[0];
+      await expectError(await as(first, (d) => guessPost(post(first, "/api/guess", guessBody(view.puzzleId)), d)), 429, "too_many");
       // Another address is still served.
       const other: Browser = { blocked: true, ip: "198.51.100.7" };
       expect((await as(other, (d) => guessPost(post(other, "/api/guess", guessBody(view.puzzleId)), d))).status).toBe(200);
     });
-  });
+  }, SLOW);
 
   test("guesses: 30 a minute from one player, from any address", async () => {
     await withDb(async (db) => {
@@ -504,29 +522,53 @@ describe("rate limits", () => {
     });
   });
 
-  test("new puzzles: 60 a minute from one address, random and daily together", async () => {
+  test("guesses: one player alone is still stopped at 30 on an address with room for 150, and the others there are not", async () => {
     await withDb(async (db) => {
       const { as } = setup(db);
-      for (let i = 0; i < 59; i++) {
-        const tab: Browser = { blocked: true };
-        expect((await as(tab, (d) => randomPost(post(tab, "/api/random", null), d))).status).toBe(200);
+      const me: Browser = {};
+      const view: PuzzleView = await (await as(me, (d) => randomPost(post(me, "/api/random", null), d))).json();
+      for (let i = 0; i < 30; i++) {
+        expect((await as(me, (d) => guessPost(post(me, "/api/guess", guessBody(view.puzzleId)), d))).status, `guess ${i + 1}`).toBe(200);
       }
-      const one: Browser = { blocked: true };
-      expect((await as(one, (d) => dailyGet(get(one, `/api/daily?date=${TODAY}`), d))).status).toBe(200);
+      await expectError(await as(me, (d) => guessPost(post(me, "/api/guess", guessBody(view.puzzleId)), d)), 429, "too_many");
+      const classmate: Browser = {};
+      expect((await as(classmate, (d) => guessPost(post(classmate, "/api/guess", guessBody(view.puzzleId)), d))).status).toBe(200);
+    });
+  });
+
+  test("new puzzles: 300 a minute from one address, random and daily together, so a class of 30 can each ask for ten; the 301st is too_many", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      const pupils = classOf(30);
+      let sent = 0;
+      for (const pupil of pupils) {
+        expect((await as(pupil, (d) => randomPost(post(pupil, "/api/random", null), d))).status, `puzzle ${++sent}`).toBe(200);
+        for (let i = 0; i < 9; i++) {
+          expect((await as(pupil, (d) => dailyGet(get(pupil, `/api/daily?date=${TODAY}`), d))).status, `puzzle ${++sent}`).toBe(200);
+        }
+      }
+      // Five times the 60 one address used to be allowed.
+      expect(sent).toBe(300);
       const before = await counts(db);
       const late: Browser = { blocked: true };
       await expectError(await as(late, (d) => randomPost(post(late, "/api/random", null), d)), 429, "too_many");
       await expectError(await as(late, (d) => dailyGet(get(late, `/api/daily?date=${TODAY}`), d)), 429, "too_many");
       expect(await counts(db)).toEqual(before);
+      // A pupil with 50 of their own 60 left is refused too: it is the address that is spent.
+      const first = pupils[0];
+      await expectError(await as(first, (d) => dailyGet(get(first, `/api/daily?date=${TODAY}`), d)), 429, "too_many");
       // Fetching a map or names is not counted with the new puzzles: each has a limit of its own.
       const view = (await db.select({ id: puzzle.id }).from(puzzle).limit(1))[0];
       expect((await as(late, (d) => mapGet(get(late, `/api/puzzle/${view.id}/map`), view.id, d))).status).toBe(200);
       expect((await as(late, (d) => namesGet(get(late, `/api/puzzle/${view.id}/names`), view.id, d))).status).toBe(200);
+      // Another address is still served.
+      const other: Browser = { blocked: true, ip: "198.51.100.7" };
+      expect((await as(other, (d) => randomPost(post(other, "/api/random", null), d))).status).toBe(200);
     });
-  });
+  }, SLOW);
 
   for (const [route, handler] of [["map", mapGet], ["names", namesGet]] as const) {
-    test(`a puzzle's ${route}: 120 a minute from one address, unknown ids included; the 121st is too_many, the ${route === "map" ? "names" : "map"} and other addresses still served`, async () => {
+    test(`a puzzle's ${route}: 600 a minute from one address, unknown ids included; the 601st is too_many, the ${route === "map" ? "names" : "map"} and other addresses still served`, async () => {
       await withDb(async (db) => {
         const { as, setCookies } = setup(db);
         const me: Browser = {};
@@ -534,11 +576,11 @@ describe("rate limits", () => {
         const unknown = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
         const ask = (browser: Browser, id: string, extra: Record<string, string> = {}) =>
           as(browser, (d) => handler(get(browser, `/api/puzzle/${id}/${route}`, extra), id, d));
-        for (let i = 0; i < 120; i++) {
+        for (let i = 0; i < 600; i++) {
           // Whatever the client puts on the left of X-Forwarded-For, the address is the one the proxy saw.
-          const spoofed = { "x-forwarded-for": viaRailway(`10.0.${i}.1, 203.0.113.10`) };
+          const spoofed = { "x-forwarded-for": viaRailway(`10.${i >> 8}.${i & 255}.1, 203.0.113.10`) };
           const answer = await ask(me, i % 2 === 0 ? view.puzzleId : unknown, spoofed);
-          expect(answer.status).toBe(i % 2 === 0 ? 200 : 404);
+          expect(answer.status, `${route} ${i + 1}`).toBe(i % 2 === 0 ? 200 : 404);
         }
         await expectError(await ask(me, view.puzzleId), 429, "too_many");
         await expectError(await ask(me, unknown), 429, "too_many");
@@ -550,7 +592,7 @@ describe("rate limits", () => {
         const elsewhere: Browser = { ip: "198.51.100.7" };
         expect((await ask(elsewhere, view.puzzleId)).status).toBe(200);
       });
-    });
+    }, SLOW);
   }
 
   test("new puzzles: 60 a minute from one player, from any address", async () => {
@@ -564,6 +606,20 @@ describe("rate limits", () => {
       }
       const tab: Browser = { cookie: me.cookie, ip: "198.51.100.250" };
       await expectError(await as(tab, (d) => randomPost(post(tab, "/api/random", null), d)), 429, "too_many");
+    });
+  });
+
+  test("new puzzles: one player alone is still stopped at 60 on an address with room for 300, and the others there are not", async () => {
+    await withDb(async (db) => {
+      const { as } = setup(db);
+      const me: Browser = {};
+      for (let i = 0; i < 60; i++) {
+        expect((await as(me, (d) => randomPost(post(me, "/api/random", null), d))).status, `puzzle ${i + 1}`).toBe(200);
+      }
+      await expectError(await as(me, (d) => randomPost(post(me, "/api/random", null), d)), 429, "too_many");
+      await expectError(await as(me, (d) => dailyGet(get(me, `/api/daily?date=${TODAY}`), d)), 429, "too_many");
+      const classmate: Browser = {};
+      expect((await as(classmate, (d) => randomPost(post(classmate, "/api/random", null), d))).status).toBe(200);
     });
   });
 });

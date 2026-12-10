@@ -1,6 +1,17 @@
-// The in-memory rate limiter (src/server/ratelimit.ts): a fixed window per key, and at most MAX_KEYS keys kept.
+// The in-memory rate limiter (src/server/ratelimit.ts): a fixed window per key, and at most MAX_KEYS keys kept, and the
+// site's limits, per player and per address (network).
 import { describe, expect, test } from "vitest";
-import { GUESS_LIMIT, MAX_KEYS, PUZZLE_FILE_LIMIT, PUZZLE_LIMIT, SET_COST, createLimiter, limit } from "../src/server/ratelimit";
+import {
+  GUESS_ADDRESS_LIMIT,
+  GUESS_PLAYER_LIMIT,
+  MAX_KEYS,
+  PUZZLE_ADDRESS_LIMIT,
+  PUZZLE_FILE_ADDRESS_LIMIT,
+  PUZZLE_PLAYER_LIMIT,
+  SET_COST,
+  createLimiter,
+  limit,
+} from "../src/server/ratelimit";
 
 const MINUTE = 60_000;
 
@@ -19,13 +30,21 @@ describe("limit", () => {
     expect(limit("guess:ip:203.0.113.9", 30, MINUTE, t0 + MINUTE + 100)).toBe(false);
   });
 
-  test("a call may count as several: a random set counts five of the 60 new puzzles a minute, 12 sets a minute", () => {
+  test("a call may count as several: a random set counts five of a player's 60 new puzzles a minute, 12 sets a minute", () => {
     expect(SET_COST).toBe(5);
     const { limit } = createLimiter();
-    const { max, windowMs } = PUZZLE_LIMIT;
-    for (let i = 0; i < 12; i++) expect(limit("puzzle:ip:a", max, windowMs, 0, SET_COST)).toBe(true);
-    expect(limit("puzzle:ip:a", max, windowMs, 1, SET_COST)).toBe(false);
+    const { max, windowMs } = PUZZLE_PLAYER_LIMIT;
+    for (let i = 0; i < 12; i++) expect(limit("puzzle:player:a", max, windowMs, 0, SET_COST)).toBe(true);
+    expect(limit("puzzle:player:a", max, windowMs, 1, SET_COST)).toBe(false);
     // nor any single call, once the 60 are taken
+    expect(limit("puzzle:player:a", max, windowMs, 1)).toBe(false);
+  });
+
+  test("an address's 300 new puzzles a minute hold 60 sets", () => {
+    const { limit } = createLimiter();
+    const { max, windowMs } = PUZZLE_ADDRESS_LIMIT;
+    for (let i = 0; i < 60; i++) expect(limit("puzzle:ip:a", max, windowMs, 0, SET_COST)).toBe(true);
+    expect(limit("puzzle:ip:a", max, windowMs, 1, SET_COST)).toBe(false);
     expect(limit("puzzle:ip:a", max, windowMs, 1)).toBe(false);
   });
 
@@ -76,21 +95,37 @@ describe("limit", () => {
     expect(limiter.limit("live", 30, MINUTE, 70_000)).toBe(false);
   });
 
-  test("the shared limiter holds at most MAX_KEYS (10,000) keys", () => {
-    expect(MAX_KEYS).toBe(10_000);
+  test("the shared limiter holds at most MAX_KEYS (50,000) keys", () => {
+    expect(MAX_KEYS).toBe(50_000);
     const limiter = createLimiter();
-    for (let i = 0; i < 10_050; i++) limiter.limit(`k${i}`, 1, MINUTE, 0);
-    expect(limiter.size()).toBe(10_000);
+    for (let i = 0; i < 50_050; i++) limiter.limit(`k${i}`, 1, MINUTE, 0);
+    expect(limiter.size()).toBe(50_000);
     // The module's own limit() is the shared instance; it answers like any other.
     expect(limit(`ratelimit-test-${Math.random()}`, 1, MINUTE)).toBe(true);
   });
 
-  test("the site's limits: guesses 30 a minute, new puzzles 60 a minute, a puzzle's map and names 120 a minute", () => {
-    expect(GUESS_LIMIT).toEqual({ max: 30, windowMs: MINUTE });
-    expect(PUZZLE_LIMIT).toEqual({ max: 60, windowMs: MINUTE });
-    expect(PUZZLE_FILE_LIMIT).toEqual({ max: 120, windowMs: MINUTE });
-    // Each round fetches its map and names once, after a new puzzle, so a player meets the new puzzles' limit first.
-    expect(PUZZLE_FILE_LIMIT.max).toBeGreaterThan(PUZZLE_LIMIT.max);
+  test("MAX_KEYS takes as many addresses at full speed to fill as before the address limits grew (about 110)", () => {
+    // In a window, an address with cookies blocked starts a key per request that makes a player (each is a new
+    // player): at most its new puzzles plus its guesses, and four keys of its own, one per bucket.
+    const keysPerAddress = PUZZLE_ADDRESS_LIMIT.max + GUESS_ADDRESS_LIMIT.max + 4;
+    expect(keysPerAddress).toBe(454);
+    // Before 10 December 2026: 60 new puzzles and 30 guesses per address, and 10,000 keys, so 106 addresses.
+    expect(MAX_KEYS / keysPerAddress).toBeGreaterThanOrEqual(10_000 / (60 + 30 + 4));
+  });
+
+  test("the site's limits per player: guesses 30 a minute, new puzzles 60 a minute", () => {
+    expect(GUESS_PLAYER_LIMIT).toEqual({ max: 30, windowMs: MINUTE });
+    expect(PUZZLE_PLAYER_LIMIT).toEqual({ max: 60, windowMs: MINUTE });
+  });
+
+  test("per address, five times as many (Peter, 10 December 2026, so a classroom on one network can play together): guesses 150, new puzzles 300, a puzzle's map and names 600 a minute", () => {
+    expect(GUESS_ADDRESS_LIMIT).toEqual({ max: 150, windowMs: MINUTE });
+    expect(PUZZLE_ADDRESS_LIMIT).toEqual({ max: 300, windowMs: MINUTE });
+    expect(PUZZLE_FILE_ADDRESS_LIMIT).toEqual({ max: 600, windowMs: MINUTE });
+    expect(GUESS_ADDRESS_LIMIT.max).toBe(5 * GUESS_PLAYER_LIMIT.max);
+    expect(PUZZLE_ADDRESS_LIMIT.max).toBe(5 * PUZZLE_PLAYER_LIMIT.max);
+    // Each round fetches its map and names once, after a new puzzle, so an address meets the new puzzles' limit first.
+    expect(PUZZLE_FILE_ADDRESS_LIMIT.max).toBeGreaterThan(PUZZLE_ADDRESS_LIMIT.max);
   });
 
   test("refuses nonsense limits", () => {
