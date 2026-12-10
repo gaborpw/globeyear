@@ -17,7 +17,9 @@ import type { Era, OlderEra } from "../../src/game/eras";
 import { spanFor } from "../../src/server/catalogue";
 import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
-import { daily, dayRound, eraDaily, player, puzzle, result } from "../../src/server/db/schema";
+import { daily, dayRound, eraDaily, player, result } from "../../src/server/db/schema";
+// the puzzle table as these migrations know it: the database here stops before 0010, which added a column
+import { puzzleBefore0010 as puzzle } from "./puzzle-before-0010";
 import { DAY_GAP, DAY_MAPS, repeatWindow } from "../../src/server/day-schedule";
 import { ensureDaySchedule } from "../../src/server/five-map-schedule";
 import { ensureEraSchedule, ensureSchedule } from "../../src/server/schedule";

@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Db } from "../../src/server/db/client";
 import { CATALOGUE_ERAS } from "../../src/server/catalogue-schema";
-import { daily, dayRound, eraDaily, player, puzzle, randomSet, result } from "../../src/server/db/schema";
+import { allErasRound, daily, dayRound, eraDaily, player, puzzle, randomSet, result } from "../../src/server/db/schema";
 import { MIGRATIONS, olderMigrations, requireDatabase, testTarget, withDb } from "./helpers";
 
 beforeAll(requireDatabase);
@@ -67,7 +67,7 @@ const CHECK = "23514";
 const FOREIGN_KEY = "23503";
 
 describe("tables", () => {
-  test("have the planned columns, types and nullability: only the six optional puzzle columns, a result's spread key and a code's use may be null", async () => {
+  test("have the planned columns, types and nullability: only the seven optional puzzle columns, a result's spread key and a code's use may be null", async () => {
     const columns = await withDb(async (db) => {
       const rows = await db.execute<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(
         sql`select table_name, column_name, data_type, is_nullable from information_schema.columns
@@ -80,6 +80,13 @@ describe("tables", () => {
       "account.player_id uuid",
       "account.email text",
       "account.created_at timestamp with time zone",
+      "all_eras_round.number integer",
+      "all_eras_round.round_no integer",
+      "all_eras_round.era text",
+      "all_eras_round.map_id text",
+      "all_eras_round.year integer",
+      "all_eras_round.view_lon real",
+      "all_eras_round.view_lat real",
       "auth_limit.key text",
       "auth_limit.window_start timestamp with time zone",
       "auth_limit.expires_at timestamp with time zone",
@@ -125,6 +132,7 @@ describe("tables", () => {
       "puzzle.round_day integer null",
       "puzzle.round_no integer null",
       "puzzle.set_id uuid null",
+      "puzzle.all_eras_day integer null",
       "random_set.id uuid",
       "random_set.player_id uuid",
       "random_set.era text",
@@ -176,7 +184,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["account", "auth_limit", "daily", "day_round", "era_daily", "login_code", "player", "puzzle", "random_set", "result", "session"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["account", "all_eras_round", "auth_limit", "daily", "day_round", "era_daily", "login_code", "player", "puzzle", "random_set", "result", "session"]);
         await newPlayer(db);
         return name;
       });
@@ -348,7 +356,7 @@ describe("player", () => {
 });
 
 describe("puzzle", () => {
-  test("a kind other than daily, random or day_round is refused", async () => {
+  test("a kind other than daily, random, day_round or all_eras_round is refused", async () => {
     await withDb(async (db) => {
       const p = await newPlayer(db);
       // The cast gets 'weekly' past the type, as a hand-written query could; the database must still refuse it.
@@ -794,6 +802,140 @@ describe("random sets", () => {
         expect(count).toBe(4);
         expect(await db.execute(sql`select 1 from puzzle where kind = 'day_round' and era = 'modern' and round_day = 1 and round_no = 1`)).toHaveLength(1);
       }, await olderMigrations(parent, await migrationsBefore("random-sets")));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+});
+
+// The All eras daily (migration 0010, docs/all-eras-daily.md, section 3): its days in all_eras_round, each round naming
+// its map's era, and a round's puzzle of the new kind all_eras_round naming its day in all_eras_day and its round in
+// round_no, its era held to the round's by the foreign key, so the previous version's statements see nothing new.
+const allErasRow = (number: number, roundNo: number, era: (typeof CATALOGUE_ERAS)[number] = "modern") =>
+  ({ number, roundNo, era, mapId: MAP, year: era === "classical-ancient" ? -200 : 1950, viewLon: 3, viewLat: 4 }) as const;
+const allErasPuzzle = (allErasDay: number, roundNo: number, era: (typeof CATALOGUE_ERAS)[number] = "modern") =>
+  ({ kind: "all_eras_round", era, mapId: MAP, year: era === "classical-ancient" ? -200 : 1950, viewLon: 3, viewLat: 4, allErasDay, roundNo }) as const;
+
+describe("the All eras daily", () => {
+  test("all_eras_round: days from 1, rounds 1 to 5, one row per day and round, any of the four eras, no year 0, a map id of the catalogue's form", async () => {
+    await withDb(async (db) => {
+      await db.insert(allErasRound).values([allErasRow(1, 1, "classical-ancient"), allErasRow(1, 2, "medieval"), allErasRow(1, 3, "medieval")]);
+      await db.insert(allErasRound).values([allErasRow(1, 4, "early-modern"), allErasRow(1, 5)]);
+      await refused(db.insert(allErasRound).values(allErasRow(1, 1, "modern")), UNIQUE, "all_eras_round_pkey");
+      await refused(db.insert(allErasRound).values({ ...allErasRow(2, 1), era: "renaissance" as "modern" }), CHECK, "all_eras_round_era_check");
+      await refused(db.insert(allErasRound).values(allErasRow(0, 1)), CHECK, "all_eras_round_number_check");
+      await refused(db.insert(allErasRound).values(allErasRow(2, 0)), CHECK, "all_eras_round_round_no_check");
+      await refused(db.insert(allErasRound).values(allErasRow(2, 6)), CHECK, "all_eras_round_round_no_check");
+      await refused(db.insert(allErasRound).values({ ...allErasRow(2, 1), year: 0 }), CHECK, "all_eras_round_year_check");
+      await refused(db.insert(allErasRound).values({ ...allErasRow(2, 1), mapId: "M0" }), CHECK, "all_eras_round_map_id_check");
+      expect(await db.select().from(allErasRound)).toHaveLength(5);
+    });
+  });
+
+  test("a round's puzzle names its day and round, which all_eras_round must hold in the puzzle's own era, and belongs to no player or schedule", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      await newDay(db, 1);
+      await db.insert(allErasRound).values([allErasRow(1, 1), allErasRow(1, 2, "medieval")]);
+      await refused(db.insert(puzzle).values(allErasPuzzle(1, 3)), FOREIGN_KEY, "puzzle_all_eras_round_fk");
+      await refused(db.insert(puzzle).values(allErasPuzzle(2, 1)), FOREIGN_KEY, "puzzle_all_eras_round_fk");
+      // the round is medieval: a puzzle that says modern for it is refused, so a puzzle's era is always its round's
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 2), era: "modern" }), FOREIGN_KEY, "puzzle_all_eras_round_fk");
+      // a null in either would let the composite foreign key pass with no all_eras_round row behind it
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 1), allErasDay: null }), CHECK, "puzzle_all_eras_shape_check");
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 1), roundNo: null }), CHECK, "puzzle_all_eras_shape_check");
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 1), roundNo: 6 }), CHECK, "puzzle_all_eras_shape_check");
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 1), playerId: p }), CHECK, "puzzle_all_eras_shape_check");
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 1), dailyNumber: 1 }), CHECK, "puzzle_all_eras_shape_check");
+      await db.insert(dayRound).values(dayRoundRow(1, 1));
+      await refused(db.insert(puzzle).values({ ...allErasPuzzle(1, 1), roundDay: 1 }), CHECK, "puzzle_all_eras_shape_check");
+      const [row] = await db.insert(puzzle).values(allErasPuzzle(1, 2, "medieval")).returning();
+      expect([row.kind, row.era, row.allErasDay, row.roundNo, row.roundDay, row.dailyNumber, row.eraDay, row.playerId, row.setId]).toEqual([
+        "all_eras_round", "medieval", 1, 2, null, null, null, null, null,
+      ]);
+      // one puzzle per day and round
+      await refused(db.insert(puzzle).values(allErasPuzzle(1, 2, "medieval")), UNIQUE, "puzzle_all_eras_round_unique");
+      await newPuzzle(db, allErasPuzzle(1, 1));
+    });
+  });
+
+  test("every other kind leaves all_eras_day empty, and a five-map round of the same day and number lives beside it", async () => {
+    await withDb(async (db) => {
+      const p = await newPlayer(db);
+      await newDay(db, 1);
+      await db.insert(allErasRound).values(allErasRow(1, 1));
+      await db.insert(dayRound).values(dayRoundRow(1, 1));
+      await refused(db.insert(puzzle).values({ ...dailyPuzzle(1), allErasDay: 1 }), CHECK, "puzzle_all_eras_day_check");
+      await refused(db.insert(puzzle).values({ ...randomPuzzle(p), allErasDay: 1 }), CHECK, "puzzle_all_eras_day_check");
+      await refused(db.insert(puzzle).values({ ...roundPuzzle(1, 1), allErasDay: 1 }), CHECK, "puzzle_all_eras_day_check");
+      // the modern five-map round 1 of day 1 and the All eras round 1 of day 1 are two puzzles
+      await newPuzzle(db, roundPuzzle(1, 1));
+      await newPuzzle(db, allErasPuzzle(1, 1));
+      expect(await db.select().from(puzzle)).toHaveLength(2);
+    });
+  });
+
+  test("the previous version's rows survive the migration, and its own statements still work after it", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "globeyear-migrations-"));
+    try {
+      // the tables as the previous version has them: every migration before all-eras-daily (0000 to 0009)
+      await withDb(async (db) => {
+        // written as the previous version writes them, with only the columns it knows
+        const [{ id: p }] = await db.execute<{ id: string }>(sql`insert into player default values returning id`);
+        await db.execute(sql`insert into daily (number, map_id, year, view_lon, view_lat) values (1, ${MAP}, 1950, 1, 2)`);
+        await db.execute(sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, daily_number) values ('daily', ${MAP}, 1950, 1, 2, 1)`);
+        await db.execute(sql`insert into day_round (era, number, round_no, map_id, year, view_lon, view_lat) values ('modern', 1, 1, ${MAP}, 1950, 1, 2)`);
+        const [{ id: round }] = await db.execute<{ id: string }>(
+          sql`insert into puzzle (kind, era, map_id, year, view_lon, view_lat, round_day, round_no) values ('day_round', 'modern', ${MAP}, 1950, 1, 2, 1, 1) returning id`,
+        );
+        const [{ id: s }] = await db.execute<{ id: string }>(sql`insert into random_set (player_id, era) values (${p}, 'modern') returning id`);
+        await db.execute(
+          sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id, set_id, round_no) values ('random', ${MAP}, 1950, 1, 2, ${p}, ${s}, 1)`,
+        );
+        await db.insert(result).values(aResult(p, round));
+
+        await migrate(db, { migrationsFolder: MIGRATIONS });
+
+        const rows = await db.select({ kind: puzzle.kind, allErasDay: puzzle.allErasDay, roundNo: puzzle.roundNo }).from(puzzle).orderBy(puzzle.kind);
+        expect(rows).toEqual([
+          { kind: "daily", allErasDay: null, roundNo: null },
+          { kind: "day_round", allErasDay: null, roundNo: 1 },
+          { kind: "random", allErasDay: null, roundNo: 1 },
+        ]);
+
+        // the new version's All eras day 1, written beside the previous version's day 1
+        await db.insert(allErasRound).values([allErasRow(1, 1), allErasRow(1, 2, "medieval")]);
+        await newPuzzle(db, allErasPuzzle(1, 1));
+        await newPuzzle(db, allErasPuzzle(1, 2, "medieval"));
+
+        // the previous version's own statements, as it runs them, still taken: replaced checks included
+        await db.execute(sql`insert into day_round (era, number, round_no, map_id, year, view_lon, view_lat) values ('modern', 1, 2, ${MAP}, 1951, 1, 2)`);
+        for (const k of [1, 2, 2]) {
+          await db.execute(
+            sql`insert into puzzle (kind, era, map_id, year, view_lon, view_lat, round_day, round_no) values ('day_round', 'modern', ${MAP}, 1950, 1, 2, 1, ${k}) on conflict (era, round_day, round_no) do nothing`,
+          );
+        }
+        await db.execute(
+          sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id, set_id, round_no) values ('random', ${MAP}, 1950, 1, 2, ${p}, ${s}, 2)`,
+        );
+        await db.execute(sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, player_id) values ('random', ${MAP}, 1951, 1, 2, ${p})`);
+        await db.execute(
+          sql`insert into puzzle (kind, map_id, year, view_lon, view_lat, daily_number) values ('daily', ${MAP}, 1951, 1, 2, 1) on conflict (daily_number) where kind = 'daily' do nothing`,
+        );
+        // its reads, by kind: they never meet an All eras round
+        const fiveMap = await db.execute<{ round_no: number }>(
+          sql`select round_no from puzzle where kind = 'day_round' and era = 'modern' and round_day = 1 order by round_no`,
+        );
+        expect(fiveMap.map((r) => r.round_no)).toEqual([1, 2]);
+        const [{ count }] = await db.execute<{ count: number }>(sql`select count(*)::int as count from puzzle where kind in ('daily', 'random', 'day_round')`);
+        expect(count).toBe(6);
+        const [{ rounds }] = await db.execute<{ rounds: number }>(sql`select count(*)::int as rounds from day_round where era = 'modern' and number = 1`);
+        expect(rounds).toBe(2);
+        // and deleting a player still takes their sets and results, as 0006 made it
+        await db.execute(sql`delete from player where id = ${p}`);
+        expect(await db.select().from(result)).toEqual([]);
+        expect(await db.execute(sql`select 1 from puzzle where kind = 'all_eras_round'`)).toHaveLength(2);
+      }, await olderMigrations(parent, await migrationsBefore("all-eras-daily")));
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

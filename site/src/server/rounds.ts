@@ -14,6 +14,11 @@
 //   a round of a five-map day, whose map and names only a player for whom it is their next round, or a played one,
 //   gets (mayView; not_found for anyone else, a request with no player included). The guess is stored under the guessing player, once: insert ... on conflict do nothing, then read what is stored, so a
 //   second guess, or twenty at once, all answer the first stored result.
+// - Only the kinds this code serves are served (SERVED_KINDS): a puzzle of any other kind, a round of the All eras daily
+//   (all_eras_round, whose access rule comes with the server's next pull request) or a kind a later version adds, is
+//   not_found for its map, its names and a guess, as an unknown id is, for everyone (docs/all-eras-daily.md, section 3,
+//   "Who may load a round's map and names, at every version"). So once a version has handed out ids of a new kind,
+//   this version, and any after it, never serves them to anyone holding an id.
 // - A daily takes a guess only on its own day: the guess's local date must be the date it is the daily of. The id of
 //   a daily is the same for everyone and never changes, so without this a player could store a result on an old day
 //   (with the answer read elsewhere) or on a day that is not theirs yet. A random puzzle takes any date the server
@@ -225,6 +230,18 @@ export function resultOf(row: ResultRow, entry: MapEntry): RoundResult {
     span: { startYear: entry.startYear, endYear: entry.endYear },
     clues: [...entry.clues],
   };
+}
+
+/**
+ * The kinds of puzzle this code serves (map, names and guess): every other kind is not_found, for everyone. A list of
+ * what is known rather than of what is not, so a kind added to the database by a later version (the All eras daily's
+ * all_eras_round, docs/all-eras-daily.md) is refused here until a version that knows its rule ships.
+ */
+export const SERVED_KINDS: ReadonlySet<string> = new Set(["daily", "random", "day_round"]);
+
+/** Throws not_found, as for an unknown id, for a puzzle of a kind this code does not serve (SERVED_KINDS). */
+function served(row: PuzzleRow): void {
+  if (!SERVED_KINDS.has(row.kind)) throw new ApiError("not_found");
 }
 
 /** The puzzle with this id. An id that is not a canonical uuid is not_found before the database is asked. */
@@ -516,10 +533,12 @@ export type Viewer = () => Promise<string | null>;
  * random round and a round of a random set: anyone holding the id, as before. A round of a five-map day: only a player
  * who already exists and for whom it is their next round or one they have played (orderOfDay). Each player's first map
  * is a different one of the day's five, so without this, new players (or ids passed around) would give every map of
- * the day before a guess, to be sorted in time by their borders (docs/five-map-daily.md, "Order per player").
+ * the day before a guess, to be sorted in time by their borders (docs/five-map-daily.md, "Order per player"). Any other
+ * kind (SERVED_KINDS): nobody, whatever the viewer.
  */
 async function mayView(row: PuzzleRow, deps: RoundDeps, viewer: Viewer | null): Promise<void> {
-  if (row.kind !== "day_round") return;
+  served(row);
+  if (row.kind === "daily" || row.kind === "random") return;
   const me = viewer ? await viewer() : null;
   if (me === null) throw new ApiError("not_found");
   const { played, order } = await orderOfDay(me, row.era, row.roundDay ?? 0, deps);
@@ -621,6 +640,8 @@ export async function guess(
 ): Promise<GuessResult> {
   parseGuess({ puzzleId, year, tookMs, localDate }, deps);
   const row = await findPuzzle(puzzleId, deps);
+  // a kind this code does not serve takes no guess, from anyone (SERVED_KINDS)
+  served(row);
   // a round of a random set is its player's alone: to anyone else it is not there
   const inSet = row.kind === "random" && row.setId !== null;
   if (inSet && (row.playerId !== playerId || (await latestSet(playerId, row.era, deps)) !== row.setId)) throw new ApiError("not_found");
