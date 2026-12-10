@@ -155,8 +155,9 @@ test.describe("with older eras in the data", () => {
     expect(eras.height).toBeGreaterThanOrEqual(44);
     expect(eras.width).toBeGreaterThanOrEqual(44);
     const palette = (await page.getByRole("combobox", { name: "Colours" }).boundingBox())!;
-    // the palette menu is as wide as on a page with no older era: its words are not cut short
-    expect(palette.width).toBeGreaterThanOrEqual(100);
+    // the palette menu is as on a page with no older era: on a phone a 44 px round button showing dots of colour
+    expect(palette.width).toBeGreaterThanOrEqual(44);
+    expect(palette.height).toBeGreaterThanOrEqual(44);
     for (const name of ["Stats", "How to play", "Zoom in"]) {
       const other = await box(name);
       const apart = eras.x + eras.width <= other.x || other.x + other.width <= eras.x || eras.y + eras.height <= other.y || other.y + other.height <= eras.y;

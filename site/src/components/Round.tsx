@@ -9,7 +9,8 @@
 // globe from its first frame). The year, the span and the clues arrive only in the guess's answer, once the guess is
 // stored. A daily already played comes back with its result and opens on the reveal.
 //
-// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet) and How to play. The round
+// The header holds the palette switch, Stats (Stats.tsx, the player's own stats as a sheet), How to play and, while
+// sign-in is on, the account button (AccountButton.tsx), which its page passes in. The round
 // holds the stats (useStats): asked for when the sheet opens, after each guess, and when a played daily opens on its
 // reveal, which shows the current streak from them (Task 10b).
 //
@@ -44,7 +45,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { mapOf, nextMapLabel, DAY_MAPS } from "../game/day";
 import { SEE_SET, SET_LABEL } from "../game/set";
 import { ERA_NAMES, randomPath } from "../game/eras";
@@ -159,7 +160,11 @@ function useKeyboardFit(): void {
   }, []);
 }
 
-export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?: Era }) {
+/**
+ * `account` is the header's account button (AccountSlot in AccountButton.tsx), which its page passes in: it is drawn by
+ * the server for each request, and the round only gives it its place, after How to play.
+ */
+export function Round({ kind, era = "modern", account = null }: { kind: "daily" | "random"; era?: Era; account?: ReactNode }) {
   const router = useRouter();
   const [palette, setPalette] = usePalette();
   const [seen, markSeen] = useSeenHowToPlay();
@@ -494,6 +499,7 @@ export function Round({ kind, era = "modern" }: { kind: "daily" | "random"; era?
             <button type="button" className={styles.help} aria-label="How to play" onClick={() => setHelpAsked(true)}>
               ?
             </button>
+            {account}
           </div>
           {/* Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css). */}
           <div className={styles.row}>

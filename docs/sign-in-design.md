@@ -438,7 +438,10 @@ signed in, so the page stays static. Before a code is checked it says both cases
 which applies); the sign-out text says the browser starts afresh (section 7). "Added N games from this browser to your
 new account" shows on this page right after sign-up, not on the stats sheet. While sign-in is dark the proxy answers
 404 for `/account` (read per request, `site/src/server/signin-flag.ts`), and the footer's "Sign in" link, rendered per
-request, is not there. After the feature's security review, a session also signs nobody in while sign-in is off (`requestPlayer` in
+request, is not there. Since Peter's ask of 9 December 2026 ("make the sign up / sign in option bigger ... and not at
+the bottom") the round's header also has an account button beside Stats and How to play (`AccountButton.tsx`), drawn
+per request the same way: "Sign in", or "Account (signed in)" with a filled person, opening `/account`; it is not there
+while sign-in is dark. On a phone the palette menu gives way to it, showing dots of colour instead of its words. After the feature's security review, a session also signs nobody in while sign-in is off (`requestPlayer` in
 `site/src/server/identity.ts`), so `SIGN_IN=off` turns sign-in off for those already signed in too, rather than
 leaving them signed in with sign-out and deletion answering 404; their cookies stay, and switching back on signs them
 in again. Writes other than guesses (a new random puzzle or set) still use the session read at the request's start,

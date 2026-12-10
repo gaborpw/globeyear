@@ -3,6 +3,7 @@
 // Any other name is not found. When the data has no such era, the round says so.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AccountSlot } from "@/components/AccountButton";
 import { Round } from "@/components/Round";
 import { ERA_NAMES, OLDER_ERAS, isOlderEra } from "@/game/eras";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -19,5 +20,5 @@ export async function generateMetadata({ params }: PageProps<"/era/[era]">): Pro
 export default async function EraDaily({ params }: PageProps<"/era/[era]">) {
   const { era } = await params;
   if (!isOlderEra(era)) notFound();
-  return <Round key={era} kind="daily" era={era} />;
+  return <Round key={era} kind="daily" era={era} account={<AccountSlot />} />;
 }

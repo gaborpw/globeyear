@@ -196,10 +196,10 @@ async function checkLayout(page: Page, width: number, name: string) {
   expect(random.x).toBeGreaterThanOrEqual(0);
   expect(random.x + random.width).toBeLessThanOrEqual(width);
   const palette = await box(page.getByRole("combobox", { name: "Colours" }));
-  // the header's row is as it was (the palette menu's words are cut short only under 375 px, as before), and on a
-  // phone the button is in a row under it; on a wide window the header is one line above the globe (Peter,
-  // 5 December 2026), the button between the title and the tools
-  if (width >= 375) expect(palette.width).toBeGreaterThanOrEqual(100);
+  // the header's row is as it was (on a phone the palette menu is a 44 px round button showing dots of colour, beside
+  // the account button: Round.module.css), and on a phone the button is in a row under it; on a wide window the header
+  // is one line above the globe (Peter, 5 December 2026), the button between the title and the tools
+  expect(palette.width).toBeGreaterThanOrEqual(width >= 420 ? 100 : 44);
   if (width < 800) expect(random.y).toBeGreaterThanOrEqual(palette.y + palette.height);
   else expect(random.x + random.width).toBeLessThanOrEqual(palette.x);
   const others = [page.getByRole("link", { name: "Globeyear" }), page.getByRole("combobox", { name: "Colours" }), button(page, "Stats"), button(page, "How to play"), button(page, "Zoom in"), button(page, "Zoom out")];
