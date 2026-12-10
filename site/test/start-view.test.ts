@@ -1,8 +1,9 @@
 // Every round opens on land (src/server/start-view.ts; Peter's phone test, 5 December 2026: maps 2 and 3 of a day
 // opened facing the Pacific, map 5 the Atlantic). A modern map's view is drawn as before (pickView) until its middle is
 // on a shape of the play file; an older era's stays near its largest polity (viewNear) and is drawn until its middle is
-// on held land. The view comes from the play file alone, which the browser is sent anyway, and is still only a
-// longitude and a latitude.
+// on held land. Since Peter's phone test of 9 December 2026 (a map opened on the open Pacific, its middle on a speck of
+// island) it is also drawn until there is land round its middle (landShare, MIDDLE). The view comes from the play file
+// alone, which the browser is sent anyway, and is still only a longitude and a latitude.
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import { feature } from "topojson-client";
 import { describe, expect, test } from "vitest";
 import { ERA_VIEW_OFFSET, heldCentre } from "../src/server/era-view";
 import { pickView } from "../src/server/schedule";
-import { LAND_CACHE, landOf, landShapes, landView, landViewOf, onLand } from "../src/server/start-view";
+import { LAND_CACHE, MIDDLE, landOf, landShapes, landShare, landView, landViewOf, onLand } from "../src/server/start-view";
 import { seeded } from "./seeded";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/data", import.meta.url));
@@ -69,6 +70,25 @@ describe("onLand", () => {
   });
 });
 
+describe("landShare", () => {
+  test("is the share of the view's middle that is land: all of it inside a continent, none on the open sea", () => {
+    // 80 degrees square round the equator: what is seen within 30 degrees of its middle is all inside it
+    const shapes = landShapes(playOf([[-40, -40, 80, 1]]), "modern");
+    expect(landShare(shapes, { lon: 0, lat: 0 })).toBe(1);
+    expect(landShare(shapes, { lon: -140, lat: 0 })).toBe(0);
+    // on the continent's west coast about half of what is seen round the middle is sea
+    const coast = landShare(shapes, { lon: -39, lat: 0 });
+    expect(coast).toBeGreaterThan(0.35);
+    expect(coast).toBeLessThan(0.65);
+  });
+
+  test("an island in an ocean has its middle on land and almost no land round it", () => {
+    const shapes = landShapes(playOf([[0, 0, 60, 1], [-150, 10, 3, 2]]), "modern");
+    expect(onLand(shapes, { lon: -148.5, lat: 11.5 })).toBe(true);
+    expect(landShare(shapes, { lon: -148.5, lat: 11.5 })).toBeLessThan(MIDDLE.share);
+  });
+});
+
 describe("landView, a modern map", () => {
   // one continent-sized square and the rest sea
   const play = playOf([[0, 0, 40, 1], [-90, 30, 3, 8]]);
@@ -90,6 +110,40 @@ describe("landView, a modern map", () => {
     expect(landView(play, "modern", seeded(1), { lon: 12.5, lat: 7.25 })).toEqual({ lon: 12.5, lat: 7.25 });
     const moved = landView(play, "modern", seeded(1), { lon: -150, lat: -20 });
     expect(inside(play, moved)).toBe(true);
+  });
+
+  // Peter's phone test, 9 December 2026: a map opened on the open Pacific, its middle on a speck of island. Here a
+  // continent and twelve islands, 3 degrees square, out in the ocean: about one view in sixteen drawn on land fell on an
+  // island before, and none does now.
+  test("opens with land round its middle, never on an island out in the ocean, for any seed", () => {
+    const islands: Array<[number, number, number, number]> = [-170, -140, -110, -80, 80, 110, 140, 170].flatMap((lon, i) => (i % 2 ? [[lon, -30, 3, 2]] : [[lon, 20, 3, 3], [lon, -40, 3, 4]]));
+    const ocean = playOf([[0, 0, 40, 1], ...islands]);
+    const shapes = landShapes(ocean, "modern");
+    for (let seed = 1; seed <= 200; seed++) {
+      const view = landView(ocean, "modern", seeded(seed));
+      expect(inside(ocean, view, (c) => c === 1), `seed ${seed}: ${JSON.stringify(view)}`).toBe(true);
+      expect(landShare(shapes, view)).toBeGreaterThanOrEqual(MIDDLE.share);
+    }
+  });
+
+  test("keeps a planned view only with land round its middle: one on an island moves to the continent", () => {
+    const play = playOf([[0, 0, 40, 1], [-150, 10, 3, 2]]);
+    expect(landView(play, "modern", seeded(1), { lon: 20.5, lat: 20.25 })).toEqual({ lon: 20.5, lat: 20.25 });
+    const moved = landView(play, "modern", seeded(1), { lon: -148.5, lat: 11.5 });
+    expect(inside(play, moved, (c) => c === 1), JSON.stringify(moved)).toBe(true);
+  });
+
+  test("on a map with only islands too small to pass, still opens on land, the view with the most land round it of those tried", () => {
+    // four islands 18 degrees square, none with a quarter of a view's middle, and one 2 degrees square
+    const play = playOf([[0, 0, 18, 1], [90, 0, 18, 1], [-90, 0, 18, 1], [-170, 20, 18, 1], [50, -30, 2, 2]]);
+    const shapes = landShapes(play, "modern");
+    for (let seed = 1; seed <= 20; seed++) {
+      const view = landView(play, "modern", seeded(seed));
+      expect(landShare(shapes, view)).toBeLessThan(MIDDLE.share);
+      expect(inside(play, view, (c) => c === 1), `seed ${seed}: ${JSON.stringify(view)}`).toBe(true);
+    }
+    // a planned view on the small island gives way to a view with more land round it
+    expect(inside(play, landView(play, "modern", seeded(1), { lon: 51, lat: -29 }), (c) => c === 1)).toBe(true);
   });
 
   test("is not the same view every time the map comes back", () => {
