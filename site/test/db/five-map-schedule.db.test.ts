@@ -12,7 +12,7 @@ import { loadEra, spanFor } from "../../src/server/catalogue";
 import type { Catalogue, MapEntry } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
 import { daily, dayRound, eraDaily } from "../../src/server/db/schema";
-import { DAY_GAP, DAY_MAPS, repeatWindow } from "../../src/server/day-schedule";
+import { DAY_GAP, DAY_MAPS, MODERN_DAY_GAP, repeatWindow } from "../../src/server/day-schedule";
 import { ensureDaySchedule } from "../../src/server/five-map-schedule";
 import { MAX_SCHEDULE_GAP } from "../../src/server/schedule";
 import { seeded } from "../seeded";
@@ -123,8 +123,14 @@ function expectWholeCycles(stored: Row[], c: Catalogue, n: number): void {
 }
 
 const MODERN = modernOf(46);
-/** The least gap 46 modern maps keep against the day before: the generator steps down from 5 (rule 4), usually to 3. */
-const MODERN_ACROSS = 2;
+/**
+ * The least gap 46 modern maps keep against the day before. The modern era asks for 8 places since 10 December 2026
+ * (MODERN_DAY_GAP), inside a day and against the day before; 46 maps keep 5 or more inside a day (7 or 8 mostly), and
+ * the generator steps the gap against the day before down to what is left, here 1 or 2 (it kept 2 or 3 at 5 places).
+ * 105 maps, as the real catalogue has, keep 8 inside a day and, in these runs, 5 or more against the day before
+ * ("each era's gap" below).
+ */
+const MODERN_ACROSS = 1;
 const EARLY = olderOf("early-modern", 116);
 
 describe("FIVE_MAP_FROM", () => {
@@ -190,7 +196,7 @@ describe("ensureDaySchedule", () => {
     });
   });
 
-  test("modern, call after call: five maps a day 5 places apart, R = 4, whole cycles, the open day finished by the next", async () => {
+  test("modern, call after call: five maps a day at least 5 places apart, R = 4, whole cycles, the open day finished by the next", async () => {
     await withDb(async (db) => {
       let day = 3;
       for (const seed of range(25)) {
@@ -326,6 +332,29 @@ describe("ensureDaySchedule", () => {
     await withDb(async (db) => {
       await expect(ensureDaySchedule("medieval", 5, { db, catalogue: EARLY, from: 1 })).rejects.toThrow("the catalogue is not this era's");
       await expect(ensureDaySchedule("modern", 0, { db, catalogue: MODERN, from: 1 })).rejects.toThrow("upTo must be a whole number from 1");
+    });
+  });
+});
+
+describe("each era's gap (Peter, 10 December 2026: \"Do 8 apart\")", () => {
+  test("the modern era's stored days are 8 places apart inside a day, an older era's 5, both kept against the day before", async () => {
+    // 105 modern maps, as data release v0.4.0 has from 1880; 116 early modern spans
+    const modern = modernOf(105, 1880);
+    await withDb(async (db) => {
+      for (const [upTo, seed] of [[30, 1], [70, 2]]) {
+        await ensureDaySchedule("modern", upTo, { db, catalogue: modern, rng: seeded(seed), from: 1 });
+        await ensureDaySchedule("early-modern", upTo, { db, catalogue: EARLY, rng: seeded(seed), from: 1, dataDir: FIXTURE });
+      }
+      // the first call starts two days before the day asked for, 28; three cycles of 105 places make 63 days
+      const days = expectRules(await rows(db, "modern"), modern, { first: 28, gap: MODERN_DAY_GAP, across: true, acrossGap: DAY_GAP });
+      expect(days).toHaveLength(63);
+      expectWholeCycles(await rows(db, "modern"), modern, 105);
+
+      const early = expectRules(await rows(db, "early-modern"), EARLY, { first: 28, gap: DAY_GAP, across: true });
+      // the older era is not held to 8: some day of it has two maps closer than that
+      const place = placer(EARLY);
+      const closest = Math.min(...early.filter((d) => d.length === DAY_MAPS).flatMap((d) => d.flatMap((a) => d.filter((b) => b !== a).map((b) => Math.abs(place(a) - place(b))))));
+      expect(closest).toBeLessThan(MODERN_DAY_GAP);
     });
   });
 });

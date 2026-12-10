@@ -18,9 +18,10 @@
 // An era's places are the generator's: an older era's spans in time order, each with its id (a world that comes back is
 // one map at two places), a year from that span, and a view near its largest polity (src/server/era-view.ts), as its
 // one-map days have; the modern era's distinct map ids in time order, a year from any of the id's spans and a random
-// view, as its one-map days have. The older eras keep the gap against the day before (rule 3), the modern one only
-// inside a day (rule 4). A stored view whose middle is on the sea is drawn again on land when the round's puzzle is made
-// (plannedOnLand, src/server/rounds.ts); the stored round keeps its own.
+// view, as its one-map days have. Every era keeps its gap inside a day and against the day before (rules 3 and 4): the
+// older eras DAY_GAP, 5 places, and the modern era MODERN_DAY_GAP, 8, since 10 December 2026 (dayGapOf). A stored view
+// whose middle is on the sea is drawn again on land when the round's puzzle is made (plannedOnLand, src/server/rounds.ts);
+// the stored round keeps its own.
 //
 // What was shown before is read back through the catalogue (spanFor), so a map a later release renamed, and aliased,
 // still counts as shown, and a map the data no longer has is passed over: the last R days (five-map days, or, before
@@ -33,7 +34,7 @@ import type { Catalogue, MapEntry } from "./catalogue";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
 import { daily, dayRound, eraDaily } from "./db/schema";
-import { cutIntoDays, DAY_MAPS, dayCycle, repeatWindow } from "./day-schedule";
+import { cutIntoDays, DAY_MAPS, dayCycle, dayGapOf, repeatWindow } from "./day-schedule";
 import { fiveMapDay } from "./env";
 import { eraCentre, viewNear } from "./era-view";
 import { eraStart, MAX_SCHEDULE_GAP, pickView, pickYear, secureRandom } from "./schedule";
@@ -175,8 +176,9 @@ export async function ensureDaySchedule(era: Era, upTo: number, deps: DaySchedul
   const centres = new Map<string, { lon: number; lat: number } | null>();
   if (era !== "modern") for (const p of places) if (!centres.has(p.id)) centres.set(p.id, await eraCentre(p.id, era, deps.dataDir));
 
-  // Every era keeps the gap against the day before too (rule 3; for modern since 9 December 2026, Peter: "yes add the gap").
-  const options = { ids: places.map((p) => p.id), acrossDays: true };
+  // Every era keeps the gap against the day before too (rule 3; for modern since 9 December 2026, Peter: "yes add the gap"),
+  // each its own gap: 5 places for the older eras, 8 for the modern one since 10 December 2026 (Peter: "Do 8 apart").
+  const options = { ids: places.map((p) => p.id), acrossDays: true, gap: dayGapOf(era) };
   /** The days of history the generator reads: R, the most any map keeps back. */
   const window = repeatWindow(n);
   const rowFor = (number: number, roundNo: number, place: number) => {

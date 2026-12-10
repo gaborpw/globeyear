@@ -1,0 +1,531 @@
+{
+ "why": "The modern spans of data release v0.4.0, copied from test/fixtures/v0.4.0-spans.json at the root of the repository (read from the index.json of the release's published archive, checked 9 December 2026): 105 spans from 1880 to 2025, each its own map id, the catalogue the live five-map daily was drawn from when Peter chose a gap of 8 places for the modern era (10 December 2026). test/day-schedule.test.ts and test/set-pick.test.ts check the modern gap on it.",
+ "release": "v0.4.0",
+ "modern": [
+  {
+   "id": "mee580747c4af",
+   "startYear": 1880,
+   "endYear": 1880
+  },
+  {
+   "id": "mcc85c16db25b",
+   "startYear": 1881,
+   "endYear": 1881
+  },
+  {
+   "id": "ma83dee45696e",
+   "startYear": 1882,
+   "endYear": 1882
+  },
+  {
+   "id": "m97c935a6247f",
+   "startYear": 1883,
+   "endYear": 1883
+  },
+  {
+   "id": "mbd3162dd5354",
+   "startYear": 1884,
+   "endYear": 1884
+  },
+  {
+   "id": "mfd07e99e2742",
+   "startYear": 1885,
+   "endYear": 1885
+  },
+  {
+   "id": "mff9af316f595",
+   "startYear": 1886,
+   "endYear": 1887
+  },
+  {
+   "id": "mc762863763df",
+   "startYear": 1888,
+   "endYear": 1888
+  },
+  {
+   "id": "m64552458912b",
+   "startYear": 1889,
+   "endYear": 1889
+  },
+  {
+   "id": "mf04fbb0baa24",
+   "startYear": 1890,
+   "endYear": 1890
+  },
+  {
+   "id": "mdaf7bc292163",
+   "startYear": 1891,
+   "endYear": 1891
+  },
+  {
+   "id": "md78c3cd57b0e",
+   "startYear": 1892,
+   "endYear": 1892
+  },
+  {
+   "id": "m2ac10c9233bf",
+   "startYear": 1893,
+   "endYear": 1894
+  },
+  {
+   "id": "m93938d37face",
+   "startYear": 1895,
+   "endYear": 1895
+  },
+  {
+   "id": "m86076f073b96",
+   "startYear": 1896,
+   "endYear": 1896
+  },
+  {
+   "id": "m1b6518cfe4a3",
+   "startYear": 1897,
+   "endYear": 1897
+  },
+  {
+   "id": "me2df8dc16de2",
+   "startYear": 1898,
+   "endYear": 1898
+  },
+  {
+   "id": "med73999e1475",
+   "startYear": 1899,
+   "endYear": 1899
+  },
+  {
+   "id": "m93ba23bb9aa3",
+   "startYear": 1900,
+   "endYear": 1900
+  },
+  {
+   "id": "md71989463ca8",
+   "startYear": 1901,
+   "endYear": 1901
+  },
+  {
+   "id": "mbdee963874ea",
+   "startYear": 1902,
+   "endYear": 1902
+  },
+  {
+   "id": "m80d86cc1ac51",
+   "startYear": 1903,
+   "endYear": 1903
+  },
+  {
+   "id": "m797bcc6f8829",
+   "startYear": 1904,
+   "endYear": 1904
+  },
+  {
+   "id": "mafdcff222103",
+   "startYear": 1905,
+   "endYear": 1905
+  },
+  {
+   "id": "mede7fc7cd094",
+   "startYear": 1906,
+   "endYear": 1906
+  },
+  {
+   "id": "mf6dda21e2fce",
+   "startYear": 1907,
+   "endYear": 1907
+  },
+  {
+   "id": "ma0c3ff27ec83",
+   "startYear": 1908,
+   "endYear": 1908
+  },
+  {
+   "id": "m13ef55593159",
+   "startYear": 1909,
+   "endYear": 1909
+  },
+  {
+   "id": "m613b02ca3ea2",
+   "startYear": 1910,
+   "endYear": 1910
+  },
+  {
+   "id": "mbfea5e0e2c60",
+   "startYear": 1911,
+   "endYear": 1911
+  },
+  {
+   "id": "me3015e268a0a",
+   "startYear": 1912,
+   "endYear": 1912
+  },
+  {
+   "id": "m771bca7e9560",
+   "startYear": 1913,
+   "endYear": 1913
+  },
+  {
+   "id": "m2ea1f2a9c2ec",
+   "startYear": 1914,
+   "endYear": 1914
+  },
+  {
+   "id": "m70aecff0aee3",
+   "startYear": 1915,
+   "endYear": 1915
+  },
+  {
+   "id": "m1817b168bb6d",
+   "startYear": 1916,
+   "endYear": 1916
+  },
+  {
+   "id": "m92aee1f7c83e",
+   "startYear": 1917,
+   "endYear": 1917
+  },
+  {
+   "id": "m9a14d7081762",
+   "startYear": 1918,
+   "endYear": 1918
+  },
+  {
+   "id": "m2e37385f6135",
+   "startYear": 1919,
+   "endYear": 1919
+  },
+  {
+   "id": "md7fed00a8056",
+   "startYear": 1920,
+   "endYear": 1920
+  },
+  {
+   "id": "mdfe213eb77f8",
+   "startYear": 1921,
+   "endYear": 1921
+  },
+  {
+   "id": "m081775353d28",
+   "startYear": 1922,
+   "endYear": 1922
+  },
+  {
+   "id": "m544a568d3966",
+   "startYear": 1923,
+   "endYear": 1923
+  },
+  {
+   "id": "mfa2be683ec01",
+   "startYear": 1924,
+   "endYear": 1924
+  },
+  {
+   "id": "m2252914eb8d4",
+   "startYear": 1925,
+   "endYear": 1927
+  },
+  {
+   "id": "me8c2d433a376",
+   "startYear": 1928,
+   "endYear": 1929
+  },
+  {
+   "id": "mcad5bcf1c367",
+   "startYear": 1930,
+   "endYear": 1930
+  },
+  {
+   "id": "m240587daba4a",
+   "startYear": 1931,
+   "endYear": 1931
+  },
+  {
+   "id": "mfd6d9165cfd1",
+   "startYear": 1932,
+   "endYear": 1932
+  },
+  {
+   "id": "m99e9db5d388c",
+   "startYear": 1933,
+   "endYear": 1933
+  },
+  {
+   "id": "m54afe5ac3b76",
+   "startYear": 1934,
+   "endYear": 1935
+  },
+  {
+   "id": "mb620a5ca7f30",
+   "startYear": 1936,
+   "endYear": 1936
+  },
+  {
+   "id": "maa5a9a5f3e3e",
+   "startYear": 1937,
+   "endYear": 1937
+  },
+  {
+   "id": "m10d70068fcaf",
+   "startYear": 1938,
+   "endYear": 1938
+  },
+  {
+   "id": "m0dcdc94c5ecb",
+   "startYear": 1939,
+   "endYear": 1939
+  },
+  {
+   "id": "m7769b85afddd",
+   "startYear": 1940,
+   "endYear": 1940
+  },
+  {
+   "id": "ma8beced3e32d",
+   "startYear": 1941,
+   "endYear": 1941
+  },
+  {
+   "id": "m3f8edf7f73ab",
+   "startYear": 1942,
+   "endYear": 1942
+  },
+  {
+   "id": "m7426e2b0f3c6",
+   "startYear": 1943,
+   "endYear": 1943
+  },
+  {
+   "id": "m90a03937841f",
+   "startYear": 1944,
+   "endYear": 1944
+  },
+  {
+   "id": "m0c4b4ebb9fc9",
+   "startYear": 1945,
+   "endYear": 1945
+  },
+  {
+   "id": "m4bdfe4625842",
+   "startYear": 1946,
+   "endYear": 1946
+  },
+  {
+   "id": "mddb0ff31f1d7",
+   "startYear": 1947,
+   "endYear": 1947
+  },
+  {
+   "id": "mf44c115bf658",
+   "startYear": 1948,
+   "endYear": 1948
+  },
+  {
+   "id": "m0b09736e01a6",
+   "startYear": 1949,
+   "endYear": 1949
+  },
+  {
+   "id": "m92e4987ae443",
+   "startYear": 1950,
+   "endYear": 1950
+  },
+  {
+   "id": "m4ffbbb7a7f63",
+   "startYear": 1951,
+   "endYear": 1951
+  },
+  {
+   "id": "mb2c2f57162bf",
+   "startYear": 1952,
+   "endYear": 1952
+  },
+  {
+   "id": "m6b5286628058",
+   "startYear": 1953,
+   "endYear": 1953
+  },
+  {
+   "id": "m10833bc6d5f0",
+   "startYear": 1954,
+   "endYear": 1954
+  },
+  {
+   "id": "m66a9cad1e486",
+   "startYear": 1955,
+   "endYear": 1955
+  },
+  {
+   "id": "ma11aace9294c",
+   "startYear": 1956,
+   "endYear": 1956
+  },
+  {
+   "id": "mddbc7146c822",
+   "startYear": 1957,
+   "endYear": 1957
+  },
+  {
+   "id": "m7632dc462bfd",
+   "startYear": 1958,
+   "endYear": 1959
+  },
+  {
+   "id": "m1c8ae3a23af9",
+   "startYear": 1960,
+   "endYear": 1960
+  },
+  {
+   "id": "mc2d734ed84e0",
+   "startYear": 1961,
+   "endYear": 1961
+  },
+  {
+   "id": "me09b4b46b1a6",
+   "startYear": 1962,
+   "endYear": 1962
+  },
+  {
+   "id": "m5100de26067b",
+   "startYear": 1963,
+   "endYear": 1963
+  },
+  {
+   "id": "m9c0fac793bfc",
+   "startYear": 1964,
+   "endYear": 1964
+  },
+  {
+   "id": "mc3d83564a2f9",
+   "startYear": 1965,
+   "endYear": 1965
+  },
+  {
+   "id": "m263dc4d9d8b8",
+   "startYear": 1966,
+   "endYear": 1966
+  },
+  {
+   "id": "m9b174b69c91e",
+   "startYear": 1967,
+   "endYear": 1967
+  },
+  {
+   "id": "m12aaff9de613",
+   "startYear": 1968,
+   "endYear": 1969
+  },
+  {
+   "id": "m4b17a0040c59",
+   "startYear": 1970,
+   "endYear": 1970
+  },
+  {
+   "id": "m13fb39be206e",
+   "startYear": 1971,
+   "endYear": 1972
+  },
+  {
+   "id": "m7d568e6d5d4f",
+   "startYear": 1973,
+   "endYear": 1973
+  },
+  {
+   "id": "me5bbc83b94be",
+   "startYear": 1974,
+   "endYear": 1974
+  },
+  {
+   "id": "m5224dccbd415",
+   "startYear": 1975,
+   "endYear": 1975
+  },
+  {
+   "id": "md736c3bdb6ac",
+   "startYear": 1976,
+   "endYear": 1976
+  },
+  {
+   "id": "m96c91c3fb1d2",
+   "startYear": 1977,
+   "endYear": 1977
+  },
+  {
+   "id": "m5c2236e9a215",
+   "startYear": 1978,
+   "endYear": 1978
+  },
+  {
+   "id": "me41d78f45efa",
+   "startYear": 1979,
+   "endYear": 1979
+  },
+  {
+   "id": "m3f952441f167",
+   "startYear": 1980,
+   "endYear": 1980
+  },
+  {
+   "id": "m3ee186ff1441",
+   "startYear": 1981,
+   "endYear": 1982
+  },
+  {
+   "id": "m341f7eecdb18",
+   "startYear": 1983,
+   "endYear": 1983
+  },
+  {
+   "id": "m1e8dab94561f",
+   "startYear": 1984,
+   "endYear": 1989
+  },
+  {
+   "id": "m90041452f38c",
+   "startYear": 1990,
+   "endYear": 1990
+  },
+  {
+   "id": "mafc96dfcd847",
+   "startYear": 1991,
+   "endYear": 1991
+  },
+  {
+   "id": "m99b2565a4651",
+   "startYear": 1992,
+   "endYear": 1992
+  },
+  {
+   "id": "m6fbb2f297dc9",
+   "startYear": 1993,
+   "endYear": 1998
+  },
+  {
+   "id": "m3a0c495be4b1",
+   "startYear": 1999,
+   "endYear": 2001
+  },
+  {
+   "id": "m8b254fa7eb08",
+   "startYear": 2002,
+   "endYear": 2005
+  },
+  {
+   "id": "m7c1b711e5957",
+   "startYear": 2006,
+   "endYear": 2007
+  },
+  {
+   "id": "m9187fffbbc3a",
+   "startYear": 2008,
+   "endYear": 2010
+  },
+  {
+   "id": "m0571ad2d752d",
+   "startYear": 2011,
+   "endYear": 2013
+  },
+  {
+   "id": "m3198b418513d",
+   "startYear": 2014,
+   "endYear": 2025
+  }
+ ]
+}

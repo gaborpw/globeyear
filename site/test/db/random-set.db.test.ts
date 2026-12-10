@@ -2,19 +2,23 @@
 // catalogue (three modern maps, 1945 to 1960, so a set repeats maps; two older eras of three maps): POST and
 // GET /api/random/set, all five rounds written at once, ids one at a time, the order rule, resuming, a new set in
 // place of the open one, another player's set, the switch, the rate limit, and the random line of the stats. Each test
-// has a database of its own and a fixed clock. The picking itself is tested in test/set-pick.test.ts, the migration in
-// schema.db.test.ts.
+// has a database of its own and a fixed clock. The picking itself is tested in test/set-pick.test.ts (and here, that a
+// set keeps its era's gap: 8 places in the modern era, 5 in an older one), the migration in schema.db.test.ts.
 // Needs Postgres: `docker compose up -d --wait` in site/.
 import { readFileSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { randomPost, randomSetGet, randomSetPost } from "../../src/server/api";
 import type { ApiDeps } from "../../src/server/api";
 import { loadCatalogue } from "../../src/server/catalogue";
+import type { Catalogue } from "../../src/server/catalogue";
 import type { Db } from "../../src/server/db/client";
 import { player, puzzle, randomSet, result } from "../../src/server/db/schema";
+import { DAY_GAP, MODERN_DAY_GAP } from "../../src/server/day-schedule";
 import { ApiError } from "../../src/server/errors";
 import { PLAYER_COOKIE } from "../../src/server/player";
 import { createLimiter } from "../../src/server/ratelimit";
@@ -119,6 +123,53 @@ describe("newRandomSet", () => {
       expect(rows.every((r) => r.era === "medieval" && r.mapId.startsWith("mb") && r.year >= 500 && r.year <= 529)).toBe(true);
       expect(await codeOf(() => newRandomSet(me, deps(db), "early-modern"))).toBe("not_found");
     });
+  });
+
+  test("a modern set's five maps are 8 places apart, an older era's 5, as their dailies' days (Peter, 10 December 2026)", async () => {
+    // 105 one-year modern maps, as data release v0.4.0 has from 1880, and 116 medieval spans, each map's play file a
+    // copy of one of the fixture's (in a folder of their own), since a set's first round must have one
+    const idOf = (prefix: string, i: number) => `m${prefix}${(i + 1).toString(16).padStart(11, "0")}`;
+    const modern: Catalogue = {
+      era: "modern",
+      firstYear: 1880,
+      lastYear: 1984,
+      maps: Array.from({ length: 105 }, (_, i) => ({ id: idOf("c", i), startYear: 1880 + i, endYear: 1880 + i, clues: [] })),
+    };
+    const older: Catalogue = {
+      era: "medieval",
+      firstYear: 500,
+      lastYear: 500 + 3 * 116 - 1,
+      maps: Array.from({ length: 116 }, (_, i) => ({ id: idOf("d", i), startYear: 500 + 3 * i, endYear: 502 + 3 * i, clues: [] })),
+    };
+    const dir = await mkdtemp(join(tmpdir(), "globeyear-sets-"));
+    try {
+      await mkdir(join(dir, "maps"));
+      await mkdir(join(dir, "eras", "medieval", "maps"), { recursive: true });
+      for (const m of modern.maps) await copyFile(join(FIXTURE, "maps", "m0f3a5c7e9b1d.play.json"), join(dir, "maps", `${m.id}.play.json`));
+      for (const m of older.maps) await copyFile(join(FIXTURE, "eras", "medieval", "maps", "mb00000000001.play.json"), join(dir, "eras", "medieval", "maps", `${m.id}.play.json`));
+      await withDb(async (db) => {
+        const me = await newPlayer(db);
+        /** The closest two maps of 40 new sets of the era, in places of its list. */
+        const closestOf = async (era: "modern" | "medieval", c: Catalogue): Promise<number> => {
+          let closest = Infinity;
+          for (let i = 0; i < 40; i++) {
+            await newRandomSet(me, deps(db, { catalogue: modern, eras: { medieval: older }, dataDir: dir, rng: seeded(100 + i) }), era);
+            const [latest] = await db.select().from(randomSet).where(eq(randomSet.era, era)).orderBy(desc(randomSet.createdAt)).limit(1);
+            const rows = await db.select().from(puzzle).where(eq(puzzle.setId, latest.id));
+            expect(rows).toHaveLength(5);
+            const places = rows.map((r) => c.maps.findIndex((m) => m.id === r.mapId));
+            for (const p of places) for (const q of places) if (p !== q) closest = Math.min(closest, Math.abs(p - q));
+          }
+          return closest;
+        };
+        expect(await closestOf("modern", modern)).toBe(MODERN_DAY_GAP);
+        const closestOlder = await closestOf("medieval", older);
+        expect(closestOlder).toBeGreaterThanOrEqual(DAY_GAP);
+        expect(closestOlder).toBeLessThan(MODERN_DAY_GAP);
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   test("nothing in a new set, or a resumed one, holds a year, a span, a clue or a map id", async () => {
