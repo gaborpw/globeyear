@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Db } from "../../src/server/db/client";
 import { player } from "../../src/server/db/schema";
-import { LEGACY_PLAYER_COOKIE, PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, getOrCreatePlayer, readPlayer, signPlayer } from "../../src/server/player";
+import { LEGACY_PLAYER_COOKIES, LEGACY_PLAYER_COOKIE_EXPIRED, PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, getOrCreatePlayer, readPlayer, signPlayer } from "../../src/server/player";
 import { cookieJar } from "../cookie-jar";
 import { requireDatabase, withDb } from "./helpers";
 
@@ -48,7 +48,7 @@ describe("getOrCreatePlayer", () => {
       expect(await getOrCreatePlayer({ db, secret: SECRET, cookies: jar })).toEqual({ id: first.id, isNew: false });
       // Set again so its expiry slides: same name, the value unchanged, and the attributes it was created with.
       expect(set).toEqual([{ name: PLAYER_COOKIE, value: first.cookie, options: PLAYER_COOKIE_OPTIONS }]);
-      expect(set[0].options).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 63_072_000 });
+      expect(set[0].options).toEqual({ httpOnly: true, secure: true, sameSite: "none", partitioned: true, path: "/", maxAge: 63_072_000 });
       expect(await playerIds(db)).toEqual([first.id]);
     });
   });
@@ -80,7 +80,7 @@ describe("getOrCreatePlayer", () => {
     });
   });
 
-  test("never sets or expires the cookie's old name (gy_player) for a browser that does not send it", async () => {
+  test("never sets or expires the cookie's old names for a browser that does not send them", async () => {
     await withDb(async (db) => {
       const first = await firstVisit(db);
       const { jar, set } = cookieJar({ [PLAYER_COOKIE]: first.cookie });
@@ -90,9 +90,9 @@ describe("getOrCreatePlayer", () => {
   });
 });
 
-describe("getOrCreatePlayer, for a browser that still holds the cookie under its old name (gy_player)", () => {
-  /** What expiring the old cookie sets: no value, the attributes it was set with, and an age of zero. */
-  const EXPIRED = { name: LEGACY_PLAYER_COOKIE, value: "", options: { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 } };
+describe.each(LEGACY_PLAYER_COOKIES)("getOrCreatePlayer, for a browser that still holds the cookie under its old name %s", (LEGACY_PLAYER_COOKIE) => {
+  /** What expiring the old cookie sets: no value, the attributes it was set with (Lax, not partitioned), and no age. */
+  const EXPIRED = { name: LEGACY_PLAYER_COOKIE, value: "", options: LEGACY_PLAYER_COOKIE_EXPIRED };
 
   test("keeps its player: the same value is set under the new name, and the old name is expired", async () => {
     await withDb(async (db) => {
@@ -168,8 +168,9 @@ describe("getOrCreatePlayer, for a browser that still holds the cookie under its
       expect(headers).toHaveLength(2);
       const old = headers.find((h) => h.startsWith(`${LEGACY_PLAYER_COOKIE}=`)) ?? "";
       const [pair, ...attributes] = old.split("; ");
-      expect(pair).toBe("gy_player=");
-      // A browser matches a cookie by name, host and path, so the attributes are the ones it was set with.
+      expect(pair).toBe(`${LEGACY_PLAYER_COOKIE}=`);
+      // A browser matches a cookie by name, host, path and partition, so the attributes are the ones it was set with:
+      // without Partitioned, so the unpartitioned cookie the browser holds is the one expired.
       const expires = attributes.find((a) => a.startsWith("Expires="));
       expect(attributes.filter((a) => a !== expires).sort()).toEqual(["HttpOnly", "Max-Age=0", "Path=/", "SameSite=lax", "Secure"]);
       if (expires) expect(Date.parse(expires.slice("Expires=".length))).toBeLessThanOrEqual(Date.now());
@@ -178,6 +179,23 @@ describe("getOrCreatePlayer, for a browser that still holds the cookie under its
     });
   });
 });
+describe("getOrCreatePlayer, for a browser that sends both old names", () => {
+  test("the newer old name wins, and both are expired after the new name is set", async () => {
+    await withDb(async (db) => {
+      const newer = await firstVisit(db);
+      const older = await firstVisit(db);
+      const [lax, plain] = LEGACY_PLAYER_COOKIES;
+      const { jar, set } = cookieJar({ [lax]: newer.cookie, [plain]: older.cookie });
+      expect(await getOrCreatePlayer({ db, secret: SECRET, cookies: jar })).toEqual({ id: newer.id, isNew: false });
+      expect(set).toEqual([
+        { name: PLAYER_COOKIE, value: newer.cookie, options: PLAYER_COOKIE_OPTIONS },
+        { name: lax, value: "", options: LEGACY_PLAYER_COOKIE_EXPIRED },
+        { name: plain, value: "", options: LEGACY_PLAYER_COOKIE_EXPIRED },
+      ]);
+    });
+  });
+});
+
 
 describe("getOrCreatePlayer, cookies blocked", () => {
   test("two calls with no cookie, one after the other or at once, make different players (cookies blocked)", async () => {

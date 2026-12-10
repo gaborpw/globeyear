@@ -58,10 +58,11 @@ function fromThisSite(request: Request): boolean {
 }
 
 /**
- * Refuses (`bad_request`) a POST that is not `application/json` or whose Origin is another site's. Together with the
- * player cookie's SameSite=Lax, this is the protection against another site's page making a player's browser post
- * here: a plain HTML form cannot send application/json, and a script on another site that tries needs a CORS
- * preflight, which this site never grants.
+ * Refuses (`bad_request`) a POST that is not `application/json` or whose Origin is another site's. This is the
+ * protection against another site's page making a player's browser post here with the player cookie, which is
+ * SameSite=None (partitioned, so the game plays in a frame on petergabor.com: player.ts): a plain HTML form cannot send
+ * application/json, a script on another site that tries needs a CORS preflight, which this site never grants, and a
+ * browser always sends the Origin of a cross-site POST.
  */
 export function checkPost(request: Request): void {
   if (!isJson(request.headers.get("content-type"))) throw new ApiError("bad_request");

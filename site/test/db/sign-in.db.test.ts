@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Db } from "../../src/server/db/client";
 import { account, player, puzzle, randomSet, result, session } from "../../src/server/db/schema";
-import { LEGACY_PLAYER_COOKIE, PLAYER_COOKIE, getOrCreatePlayer, signPlayer } from "../../src/server/player";
+import { LEGACY_PLAYER_COOKIES, PLAYER_COOKIE, getOrCreatePlayer, signPlayer } from "../../src/server/player";
 import { SESSION_COOKIE, createSession, sessionCookieOptions, validateSession } from "../../src/server/session";
 import { completeSignIn } from "../../src/server/sign-in";
 import { cookieJar } from "../cookie-jar";
@@ -147,14 +147,14 @@ describe("a new account", () => {
     });
   });
 
-  test("the legacy cookie name counts as the device's anonymous cookie too, and both names are expired", async () => {
+  test.each(LEGACY_PLAYER_COOKIES)("the old cookie name %s counts as the device's anonymous cookie too, and every name is expired", async (legacy) => {
     await withDb(async (db) => {
       const p = await newPlayer(db);
       await randomGame(db, p);
-      const { jar, set } = cookieJar({ [LEGACY_PLAYER_COOKIE]: signPlayer(p, SECRET) });
+      const { jar, set } = cookieJar({ [legacy]: signPlayer(p, SECRET) });
       const signedIn = await completeSignIn("legacy@example.com", deps(db, jar));
       expect(signedIn.joined).toBe(1);
-      for (const name of [PLAYER_COOKIE, LEGACY_PLAYER_COOKIE]) {
+      for (const name of [PLAYER_COOKIE, ...LEGACY_PLAYER_COOKIES]) {
         expect(set).toContainEqual(expect.objectContaining({ name, value: "", options: expect.objectContaining({ maxAge: 0 }) }));
       }
     });

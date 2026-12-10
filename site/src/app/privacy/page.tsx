@@ -48,8 +48,10 @@ export default function Privacy() {
       <h2>If you play without an account</h2>
       <ul>
         <li>
-          A cookie named <code>__Host-gy_player</code> holds a random player number, signed so it cannot be forged. It
-          is how the site knows your games are yours. Each visit renews it; browsers keep it for up to 400 days.
+          A cookie named <code>__Host-gy_anon</code> holds a random player number, signed so it cannot be forged. It
+          is how the site knows your games are yours. Each visit renews it; browsers keep it for up to 400 days. When
+          you play Globeyear inside another site&apos;s page (petergabor.com), your browser keeps a separate cookie for
+          that page, so games played there are not joined to games played on globeyear.com.
         </li>
         <li>
           For each puzzle you play: the year you guessed, how far off it was, your score, the date on your device, and
