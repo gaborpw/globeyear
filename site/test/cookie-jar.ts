@@ -1,8 +1,8 @@
 // A stand-in for Next.js's cookie store, for the player tests (test/player.test.ts, test/db/player.db.test.ts). It
 // answers `get` from the cookies the test gives it, as if the browser had sent them, and records every `set`.
-import type { CookieJar, PlayerCookieOptions } from "../src/server/player";
+import type { CookieJar, CookieOptions } from "../src/server/player";
 
-export type SetCall = { name: string; value: string; options: PlayerCookieOptions };
+export type SetCall = { name: string; value: string; options: CookieOptions };
 
 /** A cookie store holding `cookies`; `set` lists, in order, every cookie set on it. */
 export function cookieJar(cookies: Record<string, string> = {}): { jar: CookieJar; set: SetCall[] } {

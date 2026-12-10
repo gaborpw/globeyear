@@ -23,7 +23,7 @@ import { and, eq, gt, lte } from "drizzle-orm";
 import { db as defaultDb } from "./db/client";
 import type { Db, Tx } from "./db/client";
 import { account, session } from "./db/schema";
-import type { PlayerCookieOptions } from "./player";
+import type { CookieOptions } from "./player";
 
 /** The session cookie. Its __Host- prefix makes the browser insist on Secure, Path=/ and no Domain (see PLAYER_COOKIE). */
 export const SESSION_COOKIE = "__Host-gy_session";
@@ -223,16 +223,16 @@ export async function deleteExpiredSessions(deps: SessionDeps = {}): Promise<num
 }
 
 /**
- * The session cookie's attributes for a session ending at `expiresAt`: those of the player cookie (HttpOnly, Secure,
- * SameSite=Lax, Path=/, no Domain), and a Max-Age that runs to the session's end, in whole seconds rounded down, so
- * the cookie never outlasts the session.
+ * The session cookie's attributes for a session ending at `expiresAt`: HttpOnly, Secure, SameSite=Lax, Path=/, no
+ * Domain, not partitioned (unlike the player cookie, so a session never works in a frame under another site), and a
+ * Max-Age that runs to the session's end, in whole seconds rounded down, so the cookie never outlasts the session.
  */
-export function sessionCookieOptions(expiresAt: Date, now: Date): PlayerCookieOptions {
+export function sessionCookieOptions(expiresAt: Date, now: Date): CookieOptions {
   const maxAge = Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000));
   return { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge };
 }
 
 /** The attributes that expire the session cookie: the same ones, with an age of zero. */
-export function expiredSessionCookie(): PlayerCookieOptions {
+export function expiredSessionCookie(): CookieOptions {
   return { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 };
 }

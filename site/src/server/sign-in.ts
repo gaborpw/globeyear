@@ -27,7 +27,7 @@ import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
 import { account, player, puzzle, randomSet, result } from "./db/schema";
 import { checkSecret, playerSecret } from "./env";
-import { LEGACY_PLAYER_COOKIE, PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, readPlayer } from "./player";
+import { LEGACY_PLAYER_COOKIES, LEGACY_PLAYER_COOKIE_EXPIRED, PLAYER_COOKIE, PLAYER_COOKIE_OPTIONS, readPlayer } from "./player";
 import type { CookieJar } from "./player";
 import { SESSION_COOKIE, createSession, invalidateSession, sessionCookieOptions } from "./session";
 
@@ -64,8 +64,9 @@ export async function completeSignIn(email: string, deps: SignInDeps = {}): Prom
   const now = (deps.now ?? (() => new Date()))();
 
   const sessionToken = jar.get(SESSION_COOKIE)?.value;
-  // Both names, as getOrCreatePlayer reads them; each is used only if it names an anonymous player (checked below).
-  const candidates = [jar.get(PLAYER_COOKIE)?.value, jar.get(LEGACY_PLAYER_COOKIE)?.value]
+  // Every name, as getOrCreatePlayer reads them; each is used only if it names an anonymous player (checked below).
+  const candidates = [PLAYER_COOKIE, ...LEGACY_PLAYER_COOKIES]
+    .map((name) => jar.get(name)?.value)
     .map((value) => readPlayer(value, secret))
     .filter((id): id is string => id !== null);
 
@@ -140,6 +141,6 @@ export async function completeSignIn(email: string, deps: SignInDeps = {}): Prom
 
   jar.set(SESSION_COOKIE, signedIn.token, sessionCookieOptions(signedIn.expiresAt, now));
   jar.set(PLAYER_COOKIE, "", { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 });
-  jar.set(LEGACY_PLAYER_COOKIE, "", { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 });
+  for (const name of LEGACY_PLAYER_COOKIES) jar.set(name, "", LEGACY_PLAYER_COOKIE_EXPIRED);
   return { accountId: signedIn.accountId, playerId: signedIn.playerId, created: signedIn.created, joined: signedIn.joined, expiresAt: signedIn.expiresAt };
 }
