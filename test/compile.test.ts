@@ -260,8 +260,9 @@ describe.skipIf(!hasSources())("the real build", () => {
     expect(index.aliases).toEqual(
       expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
     );
-    // those ten, and the two v0.3.0 ids of 1945 and 1946 that the seam fix renamed (the next test)
-    expect(index.aliases).toHaveLength(12);
+    // those ten, the two v0.3.0 ids of 1945 and 1946 that the seam fix renamed, and the thirteen v0.4.0 ids that the Leticia and Manchukuo
+    // fixes renamed (the next two tests)
+    expect(index.aliases).toHaveLength(25);
     for (const s of old) {
       for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
     }
@@ -275,6 +276,37 @@ describe.skipIf(!hasSources())("the real build", () => {
     const renamed: Record<string, string> = { m9d794937eeec: "m0c4b4ebb9fc9", md29810af3d8a: "m4bdfe4625842" };
     const old = v030.eras.modern;
     expect(old).toHaveLength(46);
+    expect(index.aliases).toEqual(
+      expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
+    );
+    for (const s of old) {
+      for (let year = s.startYear; year <= s.endYear; year++) expect(resolve(index.maps, index.aliases, s.id, year), `${s.id} ${year}`).toBe(renamed[s.id] ?? s.id);
+    }
+  });
+
+  test("every day of data release v0.4.0 still finds its map: 1928 and 1929 (Leticia) and 1932 to 1944 (Manchukuo) through an alias, every other one as itself", async () => {
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
+    const v040 = JSON.parse(readFileSync(new URL("./fixtures/v0.4.0-spans.json", import.meta.url), "utf8")) as { eras: { modern: Span[] } };
+    // Leticia is Peru's until August 1930 (FRUS 1933 vol. IV, doc. 518), so 1928 and 1929 are now the map of 1925 to 1927; Manchukuo, a
+    // puppet state, has no ruler, so each map of 1932 to 1944 changed holder.
+    const renamed: Record<string, string> = {
+      me8c2d433a376: "m2252914eb8d4",
+      mfd6d9165cfd1: "m522fe4f7d76c",
+      m99e9db5d388c: "m438b1bd1c071",
+      m54afe5ac3b76: "m63e4c0bea398",
+      mb620a5ca7f30: "m84798b23f75f",
+      maa5a9a5f3e3e: "m2facd95a68cc",
+      m10d70068fcaf: "m12e4d3253ba4",
+      m0dcdc94c5ecb: "m5d2622be03e7",
+      m7769b85afddd: "m8e2970fb4af1",
+      ma8beced3e32d: "m2d1e4eb1f338",
+      m3f8edf7f73ab: "m7b01d8f10d71",
+      m7426e2b0f3c6: "m303c5a2561b7",
+      m90a03937841f: "m906163b9ac61",
+    };
+    const old = v040.eras.modern;
+    expect(old).toHaveLength(105);
+    expect(old.filter(s => renamed[s.id])).toHaveLength(13);
     expect(index.aliases).toEqual(
       expect.arrayContaining(old.filter(s => renamed[s.id]).map(s => ({ id: s.id, startYear: s.startYear, endYear: s.endYear, to: renamed[s.id] }))),
     );
