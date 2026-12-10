@@ -42,10 +42,21 @@ never computed from the date: a seed in the code would let anyone work out the
 days ahead, which the stored schedules exist to prevent.
 
 **The eras.** The day's five eras, in its common order (rounds 1 to 5), are
-one of the orders of the held eras in which no era comes more than twice, all
-equally likely. With four eras that is 600 orders. Every day has three or four
-eras, and one of them twice at least; 40% of days have all four; a given era
-is missing on 15% of days; each era has 1.25 maps a day on average.
+drawn first, once: one of the orders of the held eras in which no era comes
+more than twice, all equally likely. They are never drawn again for that day,
+whatever the maps' rules then find: a failed try draws the maps again, not the
+eras, so an era short of open maps never makes the orders that leave it out
+likelier (section 9, PR 1, tests it). With four eras that is 600 orders.
+Every day has three or four eras, and one of them twice at least; 40% of days
+have all four; a given era is missing on 15% of days; each era has 1.25 maps a
+day on average.
+
+With fewer eras held the cap rises to what five maps need (three with two
+eras), and further while that is needed for five different maps: rule 1 below
+wins over the cap. Two eras holding 1 and 4 maps take 1 and 4 rounds. Only
+when the data holds fewer than five maps in all does a map repeat (test
+catalogues only), and then only once its era has shown all of its own
+(`slotsFor`).
 
 **The maps.** Each round's map is drawn evenly from its era's places
 (`placesOf` in `site/src/server/five-map-schedule.ts`: an older era's spans in
@@ -54,8 +65,8 @@ order of importance:
 
 1. **No map twice in a day.**
 2. **No map again within R days** of its last showing on All eras, R = 4 ×
-   `repeatWindow(places)`: 40 days for modern, 44 for early modern, 60 for
-   medieval and ancient. An era has about a quarter as many maps a day here as
+   `repeatWindow(places)`, from the era's current count of places: 40 days
+   for modern, 44 for early modern, 60 for medieval and ancient. An era has about a quarter as many maps a day here as
    on its own daily (1.25 instead of 5), so R is four times its daily's: still
    half a map's average return.
 3. **The gap.** The day's places are at least the era's gap apart (`dayGapOf`:
@@ -90,16 +101,17 @@ A long wait here matters little: the same map comes every few weeks on its
 era's own daily. A map that a data release adds can come the next day drawn,
 with no cycle to wait for.
 
-**Step-down, never throwing.** As the other generators do: each try draws the
-eras and then the maps, up to 2,000 tries a level, then a level asks for less.
-First rule 4 keeps only "not the same map", then it goes; then rule 3 against
-the days around, then rule 3 inside the day, then R down to 0, leaving rule 1
-alone, which always succeeds when the held eras have five different maps
-between them. Only a test catalogue with fewer repeats a map. So it never
-throws for a catalogue with maps, as PR 23 requires of every schedule. In the
-simulation no day stepped down at all (every one kept all four rules on its
-first or second try), and a day took under 0.1 ms (the module of PR 1 takes
-about 0.1 ms on the same eras).
+**Step-down, never throwing.** For the day's order, each try draws the maps,
+up to 2,000 tries a level, then a level asks for less: first rule 4's gap, one
+place at a time down to 1 (never one of the daily's own maps), then rule 4
+goes; then rule 3 against the days around, then rule 3 inside the day, then R
+down to 0, leaving rule 1 alone. That always succeeds when the held eras have
+five different maps between them, as the slots then never ask an era for more
+maps than it has. A level the order can never fill is skipped without trying.
+So it never throws for a catalogue with maps, as PR 23 requires of every
+schedule. Keeping the order once drawn, the module of PR 1 steps rule 4 down
+by one place on 1 to 5 days in 20,000 (three seeds on v0.5.0's eras), and
+nothing else ever; a day takes about 0.1 ms.
 
 **Stored, under a lock.** `ensureAllErasDay(n)`, beside `ensureDaySchedule`:
 
@@ -110,8 +122,10 @@ about 0.1 ms on the same eras).
    over for that era; it never stops All eras.
 3. In one read-committed transaction it takes
    `pg_advisory_xact_lock(hashtextextended('all-eras-schedule', 0))`, checks
-   again, reads the stored All eras days n - 60 to n + 60 and the eras' own
-   days n, draws, and writes the five rows in one insert.
+   again, reads the stored All eras days n - H to n + H and the eras' own
+   days n, draws, and writes the five rows in one insert. H is the largest R
+   of the eras held now (`historyDays`): 60 on v0.5.0, and it grows with an
+   era (64 for 160 places), so rule 2 always sees every day it needs.
 
 Only the day asked for is drawn, never days ahead. The rules look both ways,
 so a day drawn out of order (a player at UTC+14 asks for tomorrow first) keeps
@@ -166,12 +180,32 @@ both untouched.
 its own kinds: its stats and spread filter by kind, its schedules never read
 the new table, so it ignores every new row. Given an All eras round's id it
 refuses a guess (`bad_date`: the row names no day it knows), and its spread
-answers `not_found`. It would serve that round's map and names to anyone
-holding the id (its `mayView` knows only `day_round`); only the new version's
-players have such ids, and only for the minutes of the switch.
-`test/db/schema.db.test.ts` gets the usual check: migrate a database at 0009,
-write as the previous version does, migrate, run its statements again; and
-each new check refuses a bad row.
+answers `not_found`. `test/db/schema.db.test.ts` gets the usual check: migrate
+a database at 0009, write as the previous version does, migrate, run its
+statements again; and each new check refuses a bad row.
+
+**Who may load a round's map and names, at every version.** An All eras
+round's map and names must answer only its own player, for their next round
+or one they have played, as a five-map round's do. The live code does not do
+that for a kind it does not know: `mayView` in `site/src/server/rounds.ts`
+checks only kind `day_round` and lets every other kind through, an unknown
+one included, to anyone holding the id, with no player needed (`mapGet` and
+`namesGet` in `site/src/server/api.ts`). So the code on `main` today, and any
+version before PR 2, would serve an All eras round's map and names to anyone
+holding its id, during a deploy or after a rollback, however long that lasts.
+Hence:
+
+- **PR 2**, before any API hands out an All eras id, makes `mayView` a list of
+  the kinds it knows: `daily` and `random` (a set's rounds included) as now,
+  `day_round` by its rule, and every other kind, `all_eras_round` among them,
+  `not_found`. The guess refuses a kind it does not know the same way. PR 3
+  then lets `all_eras_round` through by the next-or-played rule. So the
+  version a deploy of PR 3 replaces, and every version from PR 2 on that a
+  rollback can land on, refuses those ids; and a later new kind is refused
+  until its own rule ships.
+- **Rollbacks**: once PR 3 has been live, never roll back past PR 2: a version
+  before it would serve those rounds' maps and names to anyone. PR 2 adds that
+  line to the rollback steps of `docs/deploy.md`.
 
 ## 4. The All eras page
 
@@ -376,20 +410,29 @@ would be `/random`, which the redirect of section 5 keeps free.
 Each can merge and deploy on its own; nothing a player sees changes until
 PR 4, and All eras appears only with PR 5.
 
-1. **The draw** (M, about 700 lines with tests): a pure module,
-   `site/src/server/all-eras-day.ts`: the era orders and their cap, rules 1 to
-   4 with the gap across era joins, the step-down. Tests: the cap; every order
-   about equally likely; each rule; R per count; history on both sides; a
-   renamed or missing place passed over; never throws for 1 to 4 eras of 0 to
-   12 places; seeded runs repeat; a day in under a millisecond. Live after
-   it: nothing.
-2. **Storage** (M, about 450): migration `0010_all-eras-daily`, `schema.ts`,
-   `ensureAllErasDay` and its lock. Tests: the previous version's statements
-   after 0010; each new check; two requests at once write one day; the eras'
-   own days stored first; an alias counts as shown; an era the data lacks.
-   Live after it: the new table, empty.
+1. **The draw** (M, about 850 lines with tests): a pure module,
+   `site/src/server/all-eras-day.ts`: the era order drawn once, the slots
+   (`slotsFor`), rules 1 to 4 with the gap across era joins, the step-down,
+   and `historyDays`. Tests: the cap; every order about equally likely; an
+   era with one open map still coming twice on 40% of days; five different
+   maps when the data has them (two eras of 1 and 4 maps); each rule; R per
+   count and the history from the largest R (64 at 160 places); history on
+   both sides; a renamed or missing place passed over; never throws for 1 to
+   4 eras of 0 to 12 places; seeded runs repeat; a day in under a
+   millisecond. Live after it: nothing.
+2. **Storage and access** (M, about 550): migration `0010_all-eras-daily`,
+   `schema.ts`, `ensureAllErasDay` and its lock, reading `historyDays` of
+   history each side; `mayView` and the guess as lists of the kinds they
+   know, every other kind `not_found`; the rollback line in
+   `docs/deploy.md`. Tests: the previous version's statements after 0010;
+   each new check; two requests at once write one day; the eras' own days
+   stored first; an alias counts as shown; an era the data lacks; an All
+   eras round's map, names and guess refused to everyone, the other kinds as
+   before. Live after it: the new table, empty, and every kind the code does
+   not know refused.
 3. **Server** (L, about 900): `GET /api/day?era=all` with each round's era
-   and range in `DayRound`, the order rule, `mayView`, the guess's day check
+   and range in `DayRound`, the order rule, `mayView` letting
+   `all_eras_round` through by the next-or-played rule, the guess's day check
    (`dayOf`), `GET /api/stats?era=all`, the spread's branch, `dayOrder` with
    "all", the API section of `site/README.md`. Tests: a whole day through the
    API; two players in their own orders; a guess out of order refused; map
