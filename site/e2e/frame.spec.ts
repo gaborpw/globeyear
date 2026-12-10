@@ -6,9 +6,8 @@
 // Chrome's Local Network Access check would otherwise stop a public page from framing a server on 127.0.0.1 before
 // the policy is even read, so it is turned off for this file only; a deployed site is not on a local address.
 //
-// Inside such a frame the site is a third party: the browser keeps none of its SameSite=Lax cookies there. That is
-// enough for the one-map daily these tests play (FIVE_MAP_FROM=off, playwright.config.ts), but not for the five-map
-// daily or random sets, whose rounds belong to a player kept in the cookie (site/README.md, "Shown in a frame").
+// These play the one-map daily (FIVE_MAP_FROM=off, playwright.config.ts); e2e/frame-five-map.spec.ts plays the
+// five-map daily in a frame, which needs the partitioned player cookie (site/README.md, "Shown in a frame").
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 

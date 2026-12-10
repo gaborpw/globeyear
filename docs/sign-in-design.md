@@ -6,7 +6,8 @@ Peter's pick of 4 December (UTC): "Optional sign-in (Recommended)".
 ## 1. What it is, and what it is not
 
 - A player may sign in to keep one set of stats and streaks across devices (phone and computer).
-- Playing without an account stays exactly as it is today: the signed `__Host-gy_player` cookie
+- Playing without an account stays exactly as it is today: the signed `__Host-gy_anon` cookie (`__Host-gy_player` until
+  10 December 2026)
   (`site/src/server/player.ts`) and its stats.
 - Not public profiles, not a leaderboard, not visitor counting. No usernames, no display names, no pictures.
 - No prizes or public rankings on scores, ever: a daily's map can also turn up in random rounds, so a score is not
@@ -27,7 +28,7 @@ The design keeps that. **An account owns exactly one player row.** Every query t
 using a player id; only the way a request finds its player changes:
 
 1. A valid session cookie names an account, and the account names its player. That player is used.
-2. Otherwise the anonymous `__Host-gy_player` cookie is read as today, except that a player owned by an account
+2. Otherwise the anonymous `__Host-gy_anon` cookie is read as today, except that a player owned by an account
    is never taken from it: such a cookie is treated as no cookie, and the device gets a new anonymous player.
 
 The account's player id never goes into the anonymous cookie. It is reachable only through a valid session, so
@@ -223,7 +224,7 @@ Kept for the record, in case the choice is revisited. They would apply to the ex
 ## 7. Sign-out
 
 - Deletes the session row and expires the session cookie.
-- The device then plays as a new, empty anonymous player (a new `__Host-gy_player`). It does not get back the
+- The device then plays as a new, empty anonymous player (a new `__Host-gy_anon`). It does not get back the
   anonymous stats it had before signing in: those were merged into the account. The sign-out button says so.
 - "Sign out everywhere" in Settings deletes every session of the account.
 - Any request still in flight after sign-out checks its session at write time (another lesson from Peter's other

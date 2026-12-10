@@ -47,10 +47,10 @@ function headerText(headers: Headers): string {
     .join("\n");
 }
 
-/** The player cookie a response set, as "__Host-gy_player=<value>", ready to send back. */
+/** The player cookie a response set, as "__Host-gy_anon=<value>", ready to send back. */
 function playerCookie(response: Response): string {
-  const header = response.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_player="));
-  expect(header, "a __Host-gy_player cookie").toBeDefined();
+  const header = response.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_anon="));
+  expect(header, "a __Host-gy_anon cookie").toBeDefined();
   return header!.split(";")[0];
 }
 
@@ -105,12 +105,14 @@ test.describe("the game API", () => {
     expect(text).not.toMatch(MAP_ID_ANYWHERE);
 
     // The player cookie, as Next.js's cookie store sets it.
-    const setCookie = daily.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_player="));
+    const setCookie = daily.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_anon="));
     // The __Host- prefix holds only with Secure, Path=/ and no Domain.
     expect(setCookie).not.toMatch(/Domain=/i);
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/Secure/i);
-    expect(setCookie).toMatch(/SameSite=lax/i);
+    // SameSite=None and Partitioned: kept in a frame on petergabor.com, per top-level site
+    expect(setCookie).toMatch(/SameSite=none/i);
+    expect(setCookie).toMatch(/Partitioned/i);
     expect(setCookie).toMatch(/Path=\//i);
 
     const mapUrl = `${baseURL}/api/puzzle/${view.puzzleId}/map`;

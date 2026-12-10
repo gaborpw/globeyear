@@ -185,33 +185,39 @@ for (const width of [360, 320]) {
 }
 
 test.describe("the player cookie in the browser", () => {
-  test("Chromium keeps __Host-gy_player on this http://127.0.0.1 server, and a browser holding the old gy_player keeps its player", async ({ page, context, baseURL }) => {
-    // A player with one random round played, made with Node's fetch, which keeps no cookies.
-    const made = await fetch(`${baseURL}/api/random`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    const set = made.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_player="));
-    expect(set, "a __Host-gy_player cookie").toBeDefined();
-    const value = set!.split(";")[0].slice("__Host-gy_player=".length);
-    const { puzzleId, range } = await made.json();
-    const guessed = await fetch(`${baseURL}/api/guess`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: `__Host-gy_player=${value}` },
-      body: JSON.stringify({ puzzleId, year: range.min, tookMs: 1000, localDate: today() }),
-    });
-    expect(guessed.status).toBe(200);
+  for (const legacy of ["__Host-gy_player", "gy_player"]) {
+    test(`Chromium keeps __Host-gy_anon, partitioned, on this http://127.0.0.1 server, and a browser holding the old ${legacy} keeps its player`, async ({ page, context, baseURL }) => {
+      // A player with one random round played, made with Node's fetch, which keeps no cookies.
+      const made = await fetch(`${baseURL}/api/random`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const set = made.headers.getSetCookie().find((c) => c.startsWith("__Host-gy_anon="));
+      expect(set, "a __Host-gy_anon cookie").toBeDefined();
+      const value = set!.split(";")[0].slice("__Host-gy_anon=".length);
+      const { puzzleId, range } = await made.json();
+      const guessed = await fetch(`${baseURL}/api/guess`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: `__Host-gy_anon=${value}` },
+        body: JSON.stringify({ puzzleId, year: range.min, tookMs: 1000, localDate: today() }),
+      });
+      expect(guessed.status).toBe(200);
 
-    // The browser holds that player's cookie under the name it had before the __Host- prefix, as it was set then.
-    await context.addCookies([{ name: "gy_player", value, url: baseURL!, secure: true, httpOnly: true, sameSite: "Lax" }]);
-    await page.goto("/credits");
-    const stats = () => page.evaluate(async (date) => (await fetch(`/api/stats?date=${date}`)).json(), today());
-    expect((await stats()).random.played).toBe(1);
-    // Chromium took the new name (Secure, Path=/, no Domain, from http://127.0.0.1) and dropped the old one.
-    const cookies = await context.cookies();
-    expect(cookies.map((c) => c.name)).toEqual(["__Host-gy_player"]);
-    expect(cookies[0]).toMatchObject({ value, path: "/", secure: true, httpOnly: true, sameSite: "Lax" });
-    // and the player stays the same on the next request, under the new name alone
-    expect((await stats()).random.played).toBe(1);
-    expect((await context.cookies()).map((c) => c.name)).toEqual(["__Host-gy_player"]);
-  });
+      // The browser holds that player's cookie under an old name: SameSite=Lax, not partitioned. Planted from the
+      // page, since Playwright's addCookies gives a cookie a Domain, which a __Host- cookie may not have; the server
+      // expires it by name, host and path, as it would the HttpOnly one it set then.
+      await page.goto("/credits");
+      await page.evaluate(([name, v]) => { document.cookie = `${name}=${v}; Secure; Path=/; SameSite=Lax; Max-Age=600`; }, [legacy, value]);
+      expect((await context.cookies()).map((c) => c.name)).toContain(legacy);
+      const stats = () => page.evaluate(async (date) => (await fetch(`/api/stats?date=${date}`)).json(), today());
+      expect((await stats()).random.played).toBe(1);
+      // Chromium took the new name (Secure, Path=/, no Domain, partitioned, from http://127.0.0.1) and dropped the old.
+      const cookies = await context.cookies();
+      expect(cookies.map((c) => c.name)).toEqual(["__Host-gy_anon"]);
+      expect(cookies[0]).toMatchObject({ value, path: "/", secure: true, httpOnly: true, sameSite: "None" });
+      expect(cookies[0].partitionKey, "partitioned under this top-level site").toBeTruthy();
+      // and the player stays the same on the next request, under the new name alone
+      expect((await stats()).random.played).toBe(1);
+      expect((await context.cookies()).map((c) => c.name)).toEqual(["__Host-gy_anon"]);
+    });
+  }
 });
 
 test.describe("GET /api/stats", () => {
@@ -219,7 +225,7 @@ test.describe("GET /api/stats", () => {
     const fresh = await fetch(`${baseURL}/api/stats?date=${today()}`);
     expect(fresh.status).toBe(200);
     expect(fresh.headers.get("cache-control")).toBe("private, no-store");
-    expect(fresh.headers.getSetCookie().some((c) => c.startsWith("__Host-gy_player="))).toBe(true);
+    expect(fresh.headers.getSetCookie().some((c) => c.startsWith("__Host-gy_anon="))).toBe(true);
     expect(await fresh.json()).toEqual({
       daily: { played: 0, current: 0, best: 0, average: null, bestScore: null, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], days: [] },
       random: { played: 0, average: null },

@@ -200,16 +200,18 @@ describe("getOrCreatePlayer, without a database", () => {
     const [cookie] = set;
     // The __Host- prefix: a browser takes the cookie only with Secure, Path=/ and no Domain, from a secure page, so no
     // other host of the same site and no plain-HTTP answer can plant a cookie of this name.
-    expect(cookie.name).toBe("__Host-gy_player");
+    expect(cookie.name).toBe("__Host-gy_anon");
     expect(cookie.name).toBe(PLAYER_COOKIE);
     expect(readPlayer(cookie.value, SECRET)).toBe(NEW_ID);
     expect(cookie.options.httpOnly).toBe(true);
     expect(cookie.options.secure).toBe(true);
-    expect(cookie.options.sameSite).toBe("lax");
+    // SameSite=None and Partitioned, so it is kept in a frame on petergabor.com, apart from globeyear.com's own
+    expect(cookie.options.sameSite).toBe("none");
+    expect(cookie.options.partitioned).toBe(true);
     expect(cookie.options.path).toBe("/");
     expect(cookie.options.maxAge).toBe(PLAYER_COOKIE_MAX_AGE);
     // Nothing else: no domain (the cookie stays on the site's own host) and no expires date beside Max-Age.
-    expect(cookie.options).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 63_072_000 });
+    expect(cookie.options).toEqual({ httpOnly: true, secure: true, sameSite: "none", partitioned: true, path: "/", maxAge: 63_072_000 });
     expect(cookie.options).toEqual(PLAYER_COOKIE_OPTIONS);
   });
 
@@ -226,12 +228,12 @@ describe("getOrCreatePlayer, without a database", () => {
     });
     const header = response.headers.get("set-cookie") ?? "";
     const [pair, ...attributes] = header.split("; ");
-    expect(pair).toBe(`__Host-gy_player=${signPlayer(NEW_ID, SECRET)}`);
+    expect(pair).toBe(`__Host-gy_anon=${signPlayer(NEW_ID, SECRET)}`);
     // Next.js adds an Expires date worked out from Max-Age, for browsers that do not know Max-Age (it wins where both
     // are known). It is two years ahead, give or take the second the date is rounded to.
     const expires = attributes.find((a) => a.startsWith("Expires="));
     const others = attributes.filter((a) => a !== expires);
-    expect(others.sort()).toEqual(["HttpOnly", "Max-Age=63072000", "Path=/", "SameSite=lax", "Secure"]);
+    expect(others.sort()).toEqual(["HttpOnly", "Max-Age=63072000", "Partitioned", "Path=/", "SameSite=none", "Secure"]);
     const ahead = Date.parse(expires?.slice("Expires=".length) ?? "") - before;
     expect(Math.abs(ahead - 63_072_000 * 1000)).toBeLessThan(5_000);
   });

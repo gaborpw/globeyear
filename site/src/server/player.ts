@@ -1,4 +1,4 @@
-// The anonymous player: a row in the `player` table, known to the browser by a signed cookie, __Host-gy_player.
+// The anonymous player: a row in the `player` table, known to the browser by a signed cookie, __Host-gy_anon.
 // Server only: signing needs PLAYER_COOKIE_SECRET (src/server/env.ts).
 //
 // The cookie's value is the player's id, a dot, and the HMAC-SHA256 of the id under the secret in base64url:
@@ -7,9 +7,15 @@
 // gets a new player and a new cookie. When the browser blocks cookies, every request is a new player; the game is
 // built so that a round still plays (the puzzle id is the key to a round, see Task 7 of the site plan).
 //
-// The cookie was called gy_player until the __Host- prefix was added (see PLAYER_COOKIE). A browser that still sends
-// the old name keeps its player: getOrCreatePlayer reads it when the new name gives no player, sets the same value
-// under the new name, and expires the old one, so it is read on one request only.
+// The cookie has had two older names (LEGACY_PLAYER_COOKIES): gy_player, until the __Host- prefix was added, and then
+// __Host-gy_player, a SameSite=Lax cookie, until the cookie became partitioned so that the game plays in a frame on
+// petergabor.com (see PLAYER_COOKIE_OPTIONS). A browser that still sends an old name keeps its player:
+// getOrCreatePlayer reads the old names when the new one gives no player, sets the same value under the new name, and
+// expires every old name the browser sent, so each is read on one request only.
+//
+// Why a new name and not new attributes on the old one: a browser keeps a partitioned cookie apart from an
+// unpartitioned one of the same name, so both would live on and both be sent, and Next.js keeps one cookie per name
+// in a request (the last) and in a response, so the old copy could be neither told apart nor expired beside the new.
 //
 // A player that has an account (docs/sign-in-design.md, section 2) is never taken from this cookie: it is reached only
 // through a session (src/server/session.ts, src/server/identity.ts). A cookie that names one is treated as no cookie,
@@ -30,14 +36,15 @@ import { checkSecret, playerSecret } from "./env";
  * Path=/ and no Domain, and comes from a secure page (https, or http on localhost in Chrome and Firefox), so no other
  * host under the same site and no plain-HTTP answer on the way can plant one of this name for the player to use.
  */
-export const PLAYER_COOKIE = "__Host-gy_player";
+export const PLAYER_COOKIE = "__Host-gy_anon";
 
 /**
- * The player cookie's name before the __Host- prefix. Read only when the new name gives no player, and expired
- * whenever a browser sends it. It can go once no browser can still hold one: its Max-Age was two years (Chrome keeps
- * a cookie 400 days at most).
+ * The player cookie's older names, newest first: __Host-gy_player (SameSite=Lax, not partitioned, until 10 December
+ * 2026) and gy_player (before the __Host- prefix). Read, in this order, only when the new name gives no player, and
+ * expired whenever a browser sends them. Each can go once no browser can still hold one: their Max-Age was two years
+ * (Chrome keeps a cookie 400 days at most).
  */
-export const LEGACY_PLAYER_COOKIE = "gy_player";
+export const LEGACY_PLAYER_COOKIES = ["__Host-gy_player", "gy_player"] as const;
 
 /**
  * Two years, the cookie's lifetime, in seconds: 730 days of 86,400 seconds. Chrome keeps a cookie at most 400 days
@@ -46,26 +53,57 @@ export const LEGACY_PLAYER_COOKIE = "gy_player";
  */
 export const PLAYER_COOKIE_MAX_AGE = 2 * 365 * 24 * 60 * 60;
 
+/**
+ * The attributes the site's cookies are set with: always HttpOnly, Secure, Path=/ and no Domain. The player cookie is
+ * SameSite=None and Partitioned (PLAYER_COOKIE_OPTIONS); the session cookie and the player cookie's older names are
+ * SameSite=Lax and not partitioned.
+ */
+export type CookieOptions = {
+  httpOnly: true;
+  secure: true;
+  sameSite: "lax" | "none";
+  partitioned?: true;
+  path: "/";
+  maxAge: number;
+};
+
 /** The attributes the player cookie is always set with. */
-export type PlayerCookieOptions = { httpOnly: true; secure: true; sameSite: "lax"; path: "/"; maxAge: number };
+export type PlayerCookieOptions = CookieOptions & { sameSite: "none"; partitioned: true };
 
 /**
- * Not readable by the page's scripts (httpOnly), sent over HTTPS only (secure), not sent on cross-site requests other
- * than top-level navigations (sameSite lax), for the whole site (path), for two years. No domain, so the cookie stays
- * on the host that set it.
+ * Not readable by the page's scripts (httpOnly), sent over HTTPS only (secure), for the whole site (path), for two
+ * years. No domain, so the cookie stays on the host that set it.
+ *
+ * SameSite=None and Partitioned (CHIPS) so the game plays in a frame on petergabor.com (security-headers.ts,
+ * FRAME_ANCESTORS): there the site is a third party, and a browser neither sends nor stores a SameSite=Lax cookie.
+ * Partitioned makes the browser keep the cookie per top-level site: a player in a frame on petergabor.com is a
+ * player of its own, apart from the one on globeyear.com itself, and a page on any other site starts with no cookie
+ * of this site's, as with SameSite=Lax. Chrome, Edge and Firefox partition it; Safari only from 26.2 (an older Safari
+ * blocks it in a frame, so the frame plays every request as a new player there, and at the top level treats it as an
+ * ordinary cookie).
+ *
+ * What SameSite=Lax did against another site's page posting with the player's cookie, checkPost in http.ts does: a
+ * POST must be application/json and its Origin, when present, this site's, and the site grants no CORS preflight.
  */
 export const PLAYER_COOKIE_OPTIONS: PlayerCookieOptions = {
   httpOnly: true,
   secure: true,
-  sameSite: "lax",
+  sameSite: "none",
+  partitioned: true,
   path: "/",
   maxAge: PLAYER_COOKIE_MAX_AGE,
 };
 
+/**
+ * The attributes that expire one of the player cookie's older names: those it was set with (SameSite=Lax, not
+ * partitioned), and an age of zero. Not partitioned, so the browser expires the unpartitioned cookie it holds.
+ */
+export const LEGACY_PLAYER_COOKIE_EXPIRED: CookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 };
+
 /** The part of Next.js's cookie store that getOrCreatePlayer uses; tests pass a stand-in. */
 export type CookieJar = {
   get(name: string): { value: string } | undefined;
-  set(name: string, value: string, options: PlayerCookieOptions): void;
+  set(name: string, value: string, options: CookieOptions): void;
 };
 
 /** A uuid as Postgres writes it: lower-case hex digits in groups of 8, 4, 4, 4 and 12, joined by dashes. */
@@ -119,10 +157,11 @@ export type PlayerDeps = { db?: Db; secret?: string; cookies?: CookieJar };
  * player who keeps coming back keeps their stats (see PLAYER_COOKIE_MAX_AGE). Otherwise a new player is stored and
  * the cookie is set to it (`isNew: true`).
  *
- * A cookie under the old name (LEGACY_PLAYER_COOKIE) is tried when the new name gives no player; its value is then set
- * under the new name. Whenever the browser sends the old name it is expired (same attributes, Max-Age=0), but only once
- * the player is found or made and its cookie set: Next.js sends cookies set before an error with the error's answer,
- * so expiring it first would lose the player when the database fails.
+ * A cookie under an old name (LEGACY_PLAYER_COOKIES, newest first) is tried when the new name gives no player; its
+ * value is then set under the new name. Whenever the browser sends an old name it is expired (the attributes it was
+ * set with, Max-Age=0: LEGACY_PLAYER_COOKIE_EXPIRED), but only once the player is found or made and its cookie set:
+ * Next.js sends cookies set before an error with the error's answer, so expiring it first would lose the player when
+ * the database fails.
  *
  * With the default cookie store (Next.js's cookies()), call it from a Route Handler or a Server Function only:
  * Next.js can set a cookie there, but not while a Server Component renders.
@@ -151,14 +190,14 @@ async function anonymousPlayer(deps: PlayerDeps, create: boolean): Promise<{ id:
   const database = deps.db ?? defaultDb();
 
   const current = jar.get(PLAYER_COOKIE)?.value;
-  const legacy = jar.get(LEGACY_PLAYER_COOKIE)?.value;
-  /** Sets the player's cookie, then expires the old name if the browser sent it. */
+  const legacy = LEGACY_PLAYER_COOKIES.map((name) => ({ name, value: jar.get(name)?.value })).filter((c) => c.value !== undefined);
+  /** Sets the player's cookie, then expires each old name the browser sent. */
   const settle = (id: string) => {
     jar.set(PLAYER_COOKIE, signPlayer(id, secret), PLAYER_COOKIE_OPTIONS);
-    if (legacy !== undefined) jar.set(LEGACY_PLAYER_COOKIE, "", { ...PLAYER_COOKIE_OPTIONS, maxAge: 0 });
+    for (const { name } of legacy) jar.set(name, "", LEGACY_PLAYER_COOKIE_EXPIRED);
   };
 
-  for (const value of [current, legacy]) {
+  for (const value of [current, ...legacy.map((c) => c.value)]) {
     const id = readPlayer(value, secret);
     if (id === null) continue;
     // a player that has an account is not this cookie's to give (see the top of this file)

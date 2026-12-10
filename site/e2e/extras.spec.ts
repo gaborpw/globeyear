@@ -463,7 +463,7 @@ test.describe("the calendar's months", () => {
     const result = await guess(page, "1990");
     const today = await pageDate(page);
     // the player is the cookie's: its id is the part before the dot
-    const cookie = (await context.cookies()).find((c) => c.name === "__Host-gy_player")!;
+    const cookie = (await context.cookies()).find((c) => c.name === "__Host-gy_anon")!;
     const playerId = cookie.value.split(".")[0];
 
     // a result on the day before today's daily, stored as played on the 3rd of the month before

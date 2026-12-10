@@ -67,8 +67,9 @@ export const THEME_SCRIPT_SHA256 = "dQh9Z+gYUzDI1EnRCsct307gkxQ9nAouJSKfTLY9QQQ=
 /**
  * The other sites allowed to show the game in a frame (an <iframe>): Peter's own site, petergabor.com, with and without
  * www (Peter, 9 December 2026: "Yes, allow embed"). Each is an exact https origin, with no wildcard, so no other host
- * or subdomain and no plain-http page may frame the site. Inside such a frame the site is a third party, so a browser
- * holds back its SameSite=Lax cookies there: see site/README.md, "Shown in a frame on petergabor.com".
+ * or subdomain and no plain-http page may frame the site. Inside such a frame the site is a third party: the player
+ * cookie is kept there only because it is partitioned (player.ts), and the session cookie is not, so no one signs in
+ * there (site/README.md, "Shown in a frame on petergabor.com").
  */
 export const FRAME_ANCESTORS = ["https://petergabor.com", "https://www.petergabor.com"] as const;
 
