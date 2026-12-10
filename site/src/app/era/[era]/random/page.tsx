@@ -4,20 +4,20 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AccountSlot } from "@/components/AccountButton";
 import { Round } from "@/components/Round";
-import { ERA_NAMES, OLDER_ERAS, isOlderEra } from "@/game/eras";
+import { ERAS, ERA_NAMES, isEra } from "@/game/eras";
 import { pageMetadata } from "@/lib/page-metadata";
 
 export function generateStaticParams() {
-  return OLDER_ERAS.map((era) => ({ era }));
+  return ERAS.map((era) => ({ era }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/era/[era]/random">): Promise<Metadata> {
   const { era } = await params;
-  return isOlderEra(era) ? pageMetadata({ title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} random year`, path: `/era/${era}/random` }) : {};
+  return isEra(era) ? pageMetadata({ title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} random year`, path: `/era/${era}/random` }) : {};
 }
 
 export default async function EraRandom({ params }: PageProps<"/era/[era]/random">) {
   const { era } = await params;
-  if (!isOlderEra(era)) notFound();
+  if (!isEra(era)) notFound();
   return <Round key={era} kind="random" era={era} account={<AccountSlot />} />;
 }

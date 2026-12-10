@@ -211,11 +211,11 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
     const share = () =>
       statsShareText(
         { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range, days },
-        window.location.origin + (era === "modern" ? "" : dailyPath(era)),
+        window.location.origin + dailyPath(era),
       );
     body = (
       <>
-        <h3 className={styles.heading}>{era === "modern" ? "Daily puzzle" : `${eraTitle(era)} daily`}</h3>
+        <h3 className={styles.heading}>{`${eraTitle(era)} daily`}</h3>
         <dl className={styles.tiles}>
           <Tile label="Played" value={daily.played} />
           <Tile label="Average" value={daily.average} />
@@ -240,7 +240,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
     <dialog ref={ref} className={styles.dialog} aria-labelledby="stats-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
       <div ref={sheetRef} className={styles.sheet}>
         <h2 id="stats-title" className={styles.title}>
-          {era === "modern" ? "Your stats" : `Your stats: ${eraTitle(era, range)}`}
+          {`Your stats: ${eraTitle(era, range)}`}
         </h2>
         {body}
         <p className={styles.kept}>{KEPT_HERE}</p>

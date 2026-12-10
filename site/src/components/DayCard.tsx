@@ -53,12 +53,12 @@ export function DayCard({ played, common, era, day, streak, dailyAverage, onRand
     if (justFinished) scoreRef.current?.focus();
   }, [justFinished]);
 
-  // an older era's share links to its own daily, the modern one to the site; the streak line only once both numbers
+  // the share links to the era's own daily; the streak line only once both numbers
   // are in, read when Share is pressed
   const share = () =>
     dayShareText(
       { ...summary, date: day, common, era, daily: streak !== null && dailyAverage !== null ? { streak, average: dailyAverage } : null },
-      window.location.origin + (era === "modern" ? "" : dailyPath(era)),
+      window.location.origin + dailyPath(era),
     );
 
   return (

@@ -46,7 +46,7 @@ async function holdMaps(page: Page, from: number): Promise<{ release: () => void
 }
 
 test.describe("How to play on a first visit", () => {
-  for (const [page_, path] of [["the daily", "/"], ["a random set", "/random"]] as const) {
+  for (const [page_, path] of [["the daily", "/era/modern"], ["a random set", "/era/modern/random"]] as const) {
     test(`on ${page_}, with a slow answer, it opens with the five-map text and never the one-map text`, async ({ page }) => {
       // the day (or the set) answers late, as on a phone's network
       await page.route(/\/api\/(day\?|random\/set)/, async (route) => {
@@ -78,7 +78,7 @@ test.describe("How to play on a first visit", () => {
 
 test("How to play stays shut over a round that failed to load, and opens once Try again loads it", async ({ page }) => {
   await page.route(/\/api\/day\?/, (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' }));
-  await page.goto("/");
+  await page.goto("/era/modern");
   const tryAgain = page.getByRole("button", { name: "Try again" });
   await expect(tryAgain).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "How to play" });
@@ -91,7 +91,7 @@ test("How to play stays shut over a round that failed to load, and opens once Tr
 });
 
 test.describe("Next map while the next map loads", () => {
-  for (const [page_, path] of [["the daily", "/"], ["a random set", "/random"]] as const) {
+  for (const [page_, path] of [["the daily", "/era/modern"], ["a random set", "/era/modern/random"]] as const) {
     test(`on ${page_}: the button says it is loading, taps there send nothing, even as the map comes in, and a tap on Guess once it shows does`, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
       // the page's clock, faked but running as usual until it is paused below, so the test, not a timer, says when
@@ -103,7 +103,7 @@ test.describe("Next map while the next map loads", () => {
       page.on("request", (r) => {
         if (isGuess(r)) guesses.push(r.postDataJSON().puzzleId);
       });
-      const day = path === "/" ? page.waitForResponse(isDay) : null;
+      const day = path === "/era/modern" ? page.waitForResponse(isDay) : null;
       await page.goto(path);
       if (day) expect((await (await day).json()).maps).toBe(5);
       const guess = page.getByRole("button", { name: "Guess", exact: true });

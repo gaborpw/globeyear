@@ -58,7 +58,7 @@ for (const [name, device] of [["phone, 320 by 568", narrow], ["desktop, 1280 by 
     test("every map of the five-map day has the line on its reveal, Next map in view", async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
       const day = page.waitForResponse((r) => /\/api\/day\?/.test(r.url()));
-      await page.goto("/");
+      await page.goto("/era/modern");
       expect((await (await day).json()).maps).toBe(5);
       await playFive(page, "See your day");
       // the day card is a summary: no line on it
@@ -69,7 +69,7 @@ for (const [name, device] of [["phone, 320 by 568", narrow], ["desktop, 1280 by 
 
     test("every round of a random set has the line on its reveal", async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
-      await page.goto("/random");
+      await page.goto("/era/modern/random");
       await expect(page.getByTestId("day-progress")).toHaveText("Map 1 of 5");
       await playFive(page, "See your set");
     });
@@ -91,7 +91,7 @@ test.describe("Next map pressed while the dot still slides", () => {
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (cb) => raf((ts) => cb(ts / 8));
     });
-    await page.goto("/");
+    await page.goto("/era/modern");
     const reveal = page.getByRole("region", { name: "Your result" });
     for (const [k, year] of [[1, "1945"], [2, "2025"]] as const) {
       await expect(page.getByTestId("day-progress")).toHaveText(`Map ${k} of 5`);

@@ -23,7 +23,7 @@ const isStats = (r: Response) => /\/api\/stats\?/.test(r.url());
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Opens a round on its first visit: How to play shows and is closed, and the round is ready for a guess. */
-async function openRound(page: Page, path: "/" | "/random"): Promise<void> {
+async function openRound(page: Page, path: "/era/modern" | "/era/modern/random"): Promise<void> {
   const puzzle = page.waitForResponse(isPuzzle);
   await page.goto(path);
   const help = page.getByRole("dialog", { name: "How to play" });
@@ -64,7 +64,7 @@ test.describe("stats on a phone", () => {
   test.use(pixel7);
 
   test("after the daily, Stats shows one played and says progress is kept on this browser; with cookies cleared the stats start again and the game still plays", async ({ page, context }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const first = await guess(page, "1990");
 
     const sheet = await openStats(page);
@@ -107,7 +107,7 @@ test.describe("stats on a phone", () => {
   });
 
   test("Stats opens from a 44 px button in the header as a labelled dialog that keeps focus, and closes by Escape, a tap outside or Close", async ({ page }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const button = page.getByRole("button", { name: "Stats" });
     const box = (await button.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
@@ -142,7 +142,7 @@ test.describe("stats on a phone", () => {
   });
 
   test("the stats are fetched again after a guess, and random rounds are counted on their own line", async ({ page }) => {
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     let sheet = await openStats(page);
     await expect(sheet.getByText("Random rounds: 0 played", { exact: true })).toBeVisible();
     await sheet.getByRole("button", { name: "Close" }).click();
@@ -170,7 +170,7 @@ test.describe("stats on a phone", () => {
 for (const width of [360, 320]) {
   test(`on a phone ${width} px wide, every control in the header is on the screen, and the round buttons stay 44 px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const controls = [page.getByRole("link", { name: "Globeyear" }), page.getByRole("button", { name: "Dark theme" }), page.getByRole("button", { name: "Stats" }), page.getByRole("button", { name: "How to play" })];
     let right = 0;
     for (const control of controls) {

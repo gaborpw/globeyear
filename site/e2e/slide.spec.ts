@@ -29,7 +29,7 @@ const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
 const isGuess = (r: Response) => r.url().endsWith("/api/guess");
 
 /** Opens a random round with How to play already seen; returns the puzzle the page got. */
-async function openRandom(page: Page, path = "/random"): Promise<PuzzleView> {
+async function openRandom(page: Page, path = "/era/modern/random"): Promise<PuzzleView> {
   await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
   const puzzle = page.waitForResponse(isPuzzle);
   expect((await page.goto(path))?.status()).toBe(200);
@@ -232,7 +232,7 @@ test("in the Ancient era the ends are written with BC and AD, and a three-year s
 test("a played daily opened again shows the line's end at once, with no slide", async ({ page }) => {
   await watchCount(page);
   await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
-  await page.goto("/");
+  await page.goto("/era/modern");
   await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   const result = await guess(page, "1950");
   const line = page.getByTestId("slide");

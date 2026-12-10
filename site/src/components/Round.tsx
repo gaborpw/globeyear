@@ -15,8 +15,9 @@
 // holds the stats (useStats): asked for when the sheet opens, after each guess, and when a played daily opens on its
 // reveal, which shows the current streak from them (Task 10b).
 //
-// Each era plays here: `era` is the modern one on / and /random, an older one on /era/<era> (src/app/era/). When the
-// data holds an older era, a Change era button under the title opens the era picker (Eras.tsx), and the line beside it
+// Each era plays here: `era` is the modern one on / and /random (and on its own /era/modern and /era/modern/random), an
+// older one on /era/<era> (src/app/era/). When the data holds an older era, a Change era button under the title opens
+// the era picker (Eras.tsx), and the line beside it
 // names the page's era with its years ("Medieval (500–1491) · Daily #8"); without one the line reads "Daily #8". The
 // year control, the reveal, the share text and the stats follow the era: BC years in the ancient one, and stats and
 // share text of the era's own.

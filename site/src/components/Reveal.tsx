@@ -54,9 +54,9 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
     if (focus) scoreRef.current?.focus();
   }, [focus]);
 
-  // an older era's share links to its own page (its daily, or its random rounds), the modern one to the site
+  // the share links to the era's own page: its daily, or its random rounds
   const share = () => {
-    const path = era === "modern" ? "" : number === null ? randomPath(era) : dailyPath(era);
+    const path = number === null ? randomPath(era) : dailyPath(era);
     return shareText({ number, distance: result.distance, score: result.score, era, range }, window.location.origin + path);
   };
 

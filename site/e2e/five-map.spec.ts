@@ -85,7 +85,7 @@ function expectedDayText(d: { date: string; scores: number[]; common: number[]; 
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${d.date}T12:00:00Z`));
   const square = (score: number) => (score >= 90 ? "🟩" : score >= 75 ? "🟨" : score >= 50 ? "🟧" : "🟥");
   return [
-    `🌍 ${date} 🌍`,
+    `🌍 Modern · ${date} 🌍`,
     ...(d.daily ? [`🔥 ${d.daily.streak} | Avg. Score: ${d.daily.average}`] : []),
     `${d.common.map((k) => square(d.scores[k - 1])).join("")} = ${sum(d.scores)}`,
     "",
@@ -105,7 +105,7 @@ async function streakIn(page: Page, streak: number): Promise<void> {
  */
 async function openDay(page: Page): Promise<{ view: DayView; date: string }> {
   const day = page.waitForResponse(isDay);
-  await page.goto("/");
+  await page.goto("/era/modern");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("A guess inside the answer’s span of years scores 100. Your day’s score is the average of the five.")).toBeVisible();
@@ -256,13 +256,14 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       // the squares go in the day's common order (the finished day's `common`), not this player's own
       const { common } = await dayOf(page, date);
       expect([...common!].sort()).toEqual([1, 2, 3, 4, 5]);
-      const origin = new URL(baseURL!).origin;
-      expect(copied).toBe(expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: origin }));
-      expect(copied).toBe(dayShareText({ ...daySummary(scores), date, common, daily: { streak: 1, average: mean(scores) } }, origin));
-      expect(copied.split("\n").slice(-3)).toEqual(["", origin, "#globeyear"]);
+      // the modern daily's own page (docs/all-eras-daily.md, section 5)
+      const address = `${new URL(baseURL!).origin}/era/modern`;
+      expect(copied).toBe(expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: address }));
+      expect(copied).toBe(dayShareText({ ...daySummary(scores), date, common, daily: { streak: 1, average: mean(scores) } }, address));
+      expect(copied.split("\n").slice(-3)).toEqual(["", address, "#globeyear"]);
       // no year guessed or answered: the date line holds the calendar's year, and the rest no four digits but the
       // address's port
-      const rest = copied.split("\n").slice(1).filter((line) => line !== origin).join("\n");
+      const rest = copied.split("\n").slice(1).filter((line) => line !== address).join("\n");
       expect(rest).not.toMatch(/[0-9]{4}/);
       for (const r of results) {
         expect(rest).not.toContain(String(r.span.startYear));
@@ -433,14 +434,14 @@ test.describe("the day's Share through a share sheet", () => {
     await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
     const { common } = await dayOf(page, date);
     const scores = results.map((r) => r.score);
-    const origin = new URL(baseURL!).origin;
-    const whole = expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: origin });
+    const address = `${new URL(baseURL!).origin}/era/modern`;
+    const whole = expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: address });
     const { shared, copied } = await recorded(page);
-    expect(shared).toEqual([{ text: whole.split("\n").filter((line) => line !== origin).join("\n"), url: origin }]);
+    expect(shared).toEqual([{ text: whole.split("\n").filter((line) => line !== address).join("\n"), url: address }]);
     expect(shared).toEqual([forShareSheet(whole)]);
     const [data] = shared as { text: string; url: string }[];
     expect(data.text.split("\n").slice(-2)).toEqual(["", "#globeyear"]);
-    expect(data.text).not.toContain(origin);
+    expect(data.text).not.toContain(address);
     expect(copied).toEqual([]);
   });
 });
@@ -458,7 +459,7 @@ test.describe("the day's Share on an iPhone", () => {
     await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
     const { common } = await dayOf(page, date);
     const scores = results.map((r) => r.score);
-    const text = expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: new URL(baseURL!).origin });
+    const text = expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: `${new URL(baseURL!).origin}/era/modern` });
     expect((await recorded(page)).shared).toEqual([{ text }]);
   });
 });
@@ -481,7 +482,7 @@ test.describe("the day's Share when the stats cannot be loaded", () => {
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     const { common } = await dayOf(page, date);
     const scores = results.map((r) => r.score);
-    expect(copied).toBe(expectedDayText({ date, scores, common: common!, daily: null, url: new URL(baseURL!).origin }));
+    expect(copied).toBe(expectedDayText({ date, scores, common: common!, daily: null, url: `${new URL(baseURL!).origin}/era/modern` }));
     expect(copied).not.toContain("🔥");
   });
 });

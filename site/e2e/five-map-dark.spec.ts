@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 test("with FIVE_MAP_FROM off the daily is one map, played as before", async ({ page }) => {
   const day = page.waitForResponse((r) => /\/api\/day\?/.test(r.url()));
   const daily = page.waitForResponse((r) => /\/api\/daily\?/.test(r.url()));
-  await page.goto("/");
+  await page.goto("/era/modern");
   expect((await (await day).json()).maps).toBe(1);
   expect((await daily).status()).toBe(200);
   const help = page.getByRole("dialog", { name: "How to play" });

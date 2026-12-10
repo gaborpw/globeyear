@@ -174,8 +174,9 @@ describe("dayShareText", () => {
   const daily = { streak: 5, average: 78 };
 
   test("Peter's example, exactly", () => {
-    expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, site)).toBe(
-      ["🌍 Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com", "#globeyear"].join("\n"),
+    // the address the day card gives: the modern daily's own page (dailyPath)
+    expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, `${site}/era/modern`)).toBe(
+      ["🌍 Modern · Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/era/modern", "#globeyear"].join("\n"),
     );
   });
 
@@ -187,8 +188,8 @@ describe("dayShareText", () => {
     const first = (era: "classical-ancient" | "early-modern" | "modern") => dayShareText({ ...daySummary(peter), date: "2026-12-10", era, daily }, site).split("\n")[0];
     expect(first("classical-ancient")).toBe("🌍 Ancient · Dec 10, 2026 🌍");
     expect(first("early-modern")).toBe("🌍 Early modern · Dec 10, 2026 🌍");
-    // the modern era is not named, whether it is passed or not
-    expect(first("modern")).toBe("🌍 Dec 10, 2026 🌍");
+    // every daily names itself, the modern one too (docs/all-eras-daily.md, section 5), whether it is passed or not
+    expect(first("modern")).toBe("🌍 Modern · Dec 10, 2026 🌍");
   });
 
   test("the streak and the average are the ones given (the Stats sheet's), as whole numbers", () => {
@@ -201,8 +202,8 @@ describe("dayShareText", () => {
 
   test("without the stats (still loading, or failed), the streak line is left out and the rest is as it would be", () => {
     for (const missing of [null, undefined]) {
-      expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", daily: missing }, site)).toBe(
-        ["🌍 Dec 10, 2026 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com", "#globeyear"].join("\n"),
+      expect(dayShareText({ ...daySummary(peter), date: "2026-12-10", daily: missing }, `${site}/era/modern`)).toBe(
+        ["🌍 Modern · Dec 10, 2026 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/era/modern", "#globeyear"].join("\n"),
       );
     }
   });
@@ -260,7 +261,7 @@ describe("dayShareText", () => {
     for (const scores of [peter, [100, 100, 100, 100, 100], [0, 0, 0, 0, 0], [98, 93, 88, 78, 59]]) {
       const text = dayShareText({ ...daySummary(scores), date: "2026-12-10", daily }, url);
       const [date, ...rest] = forShareSheet(text).text.split("\n");
-      expect(date).toBe("🌍 Dec 10, 2026 🌍");
+      expect(date).toBe("🌍 Modern · Dec 10, 2026 🌍");
       expect(rest.join("\n")).not.toMatch(/[0-9]{4}/);
       expect(text).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
       expect(text.split("\n")).toHaveLength(6);
@@ -271,7 +272,7 @@ describe("dayShareText", () => {
     const text = dayShareText({ ...daySummary(peter), date: "2026-12-10", daily }, site);
     const mac = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", platform: "MacIntel", maxTouchPoints: 0 };
     const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5 };
-    const sheet = { text: ["🌍 Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "#globeyear"].join("\n"), url: site };
+    const sheet = { text: ["🌍 Modern · Dec 10, 2026 🌍", "🔥 5 | Avg. Score: 78", "🟩🟨🟧🟩🟥 = 372", "", "#globeyear"].join("\n"), url: site };
     expect(forShareSheet(text)).toEqual(sheet);
     expect(shareDataFor(text, mac)).toEqual(sheet);
     expect(shareDataFor(text, iphone)).toEqual({ text });

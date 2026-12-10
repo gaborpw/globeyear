@@ -52,7 +52,7 @@ async function globeDrawn(page: Page) {
 }
 
 /** Opens a round on its first visit: How to play shows, is closed, and the round is ready for a guess. */
-async function openRound(page: Page, path: "/" | "/random"): Promise<{ view: PuzzleView; html: string }> {
+async function openRound(page: Page, path: "/era/modern" | "/era/modern/random"): Promise<{ view: PuzzleView; html: string }> {
   const puzzle = page.waitForResponse(isPuzzle);
   const response = await page.goto(path);
   expect(response?.status()).toBe(200);
@@ -153,7 +153,7 @@ test.describe("a round on a phone", () => {
   test.use(pixel7);
 
   test("plays the daily: a guess shows the score and the span, and a reload opens on the same reveal", async ({ page }) => {
-    const { view } = await openRound(page, "/");
+    const { view } = await openRound(page, "/era/modern");
     expect(view).toMatchObject({ kind: "daily", result: null });
     const result = await guess(page, "1990");
     expect(result.guess).toBe(1990);
@@ -188,7 +188,7 @@ test.describe("a round on a phone", () => {
       const today = new Date().toISOString().slice(0, 10);
       await page.clock.setFixedTime(new Date(`${today}T23:59:00Z`));
       const dailyAsked = page.waitForRequest((r) => r.url().includes("/api/daily?"));
-      const { view } = await openRound(page, "/");
+      const { view } = await openRound(page, "/era/modern");
       expect(new URL((await dailyAsked).url()).searchParams.get("date")).toBe(today);
       await page.clock.setFixedTime(new Date(Date.parse(`${today}T00:00:30Z`) + 86_400_000));
       const sent = page.waitForRequest(isGuessRequest);
@@ -202,7 +202,7 @@ test.describe("a round on a phone", () => {
   test("a year that is not a whole number in range is explained and nothing is sent", async ({ page }) => {
     const sent: string[] = [];
     page.on("request", (r) => { if (r.url().includes("/api/guess")) sent.push(r.url()); });
-    const { view } = await openRound(page, "/random");
+    const { view } = await openRound(page, "/era/modern/random");
     expect(view).toMatchObject({ kind: "random", number: null, result: null });
     const box = page.getByRole("textbox", { name: "Year" });
     await expect(box).toHaveAttribute("inputmode", "numeric");
@@ -227,7 +227,7 @@ test.describe("a round on a phone", () => {
   test("a round starts with no year: Guess says why it is unavailable and sends nothing until a year is picked", async ({ page }) => {
     const sent: string[] = [];
     page.on("request", (r) => { if (isGuessRequest(r)) sent.push(r.url()); });
-    const { view } = await openRound(page, "/");
+    const { view } = await openRound(page, "/era/modern");
     const slider = page.getByRole("slider", { name: "Year" });
     const box = page.getByRole("textbox", { name: "Year" });
     const guessButton = page.getByRole("button", { name: "Guess" });
@@ -272,7 +272,7 @@ test.describe("a round on a phone", () => {
   });
 
   test("a random round starts with no year too, and a tap on the slider's thumb where it rests picks one", async ({ page }) => {
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     const slider = page.getByRole("slider", { name: "Year" });
     const box = page.getByRole("textbox", { name: "Year" });
     await expect(slider).toHaveAttribute("aria-valuetext", "No year picked");
@@ -295,7 +295,7 @@ test.describe("a round on a phone", () => {
   test("before the guess, no map id is in the page or any address, and no year of the span is in the page's text", async ({ page }) => {
     const urls: string[] = [];
     page.on("request", (r) => urls.push(r.url()));
-    const { view, html } = await openRound(page, "/");
+    const { view, html } = await openRound(page, "/era/modern");
     // the server's HTML is the same for everyone: it holds no puzzle at all, not even its random id
     expect(html).not.toMatch(MAP_ID);
     expect(html).not.toContain(view.puzzleId);
@@ -315,7 +315,7 @@ test.describe("a round on a phone", () => {
   });
 
   test("the bar's controls are at least 44 px, dragging the globe never scrolls the page, and a shorter window redraws the globe", async ({ page }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const bar = page.getByRole("form", { name: "Your guess" });
     const controls = [bar.getByRole("slider", { name: "Year" }), bar.getByRole("textbox", { name: "Year" }), bar.getByRole("button", { name: "Guess" })];
     const others = [page.getByRole("button", { name: "How to play" }), page.getByRole("button", { name: "Dark theme" }), page.getByRole("link", { name: "Globeyear" }), page.getByRole("link", { name: "Credits" })];
@@ -358,24 +358,25 @@ test.describe("a round on a phone", () => {
     test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
     test("Share copies the result with no spoilers, then says Copied", async ({ page, baseURL }) => {
-      const { view } = await openRound(page, "/");
+      const { view } = await openRound(page, "/era/modern");
       const result = await guess(page, "1990");
       await page.getByRole("button", { name: "Share" }).click();
       await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
-      const origin = new URL(baseURL!).origin;
-      expect(copied).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, origin));
+      // the modern daily's own page (docs/all-eras-daily.md, section 5)
+      const address = `${new URL(baseURL!).origin}/era/modern`;
+      expect(copied).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, address));
       const lines = copied.split("\n");
       expect(lines[0]).toBe(`Globeyear Modern #${view.number}`);
       // the score-band emoji (Task 10b) follows the score from 75 up
       expect(lines[2]).toMatch(new RegExp(`^[🟩⬜]{10} ${result.score}/100( (👑|🏆|🎯))?$`, "u"));
-      expect(lines[3]).toBe(origin);
+      expect(lines[3]).toBe(address);
       expect(yearsIn(copied, result.span.startYear, result.span.endYear)).toEqual([]);
     });
   });
 
   test("How to play opens once, is a labelled dialog that keeps focus, and closes by Escape, a tap outside or Close", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/era/modern");
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("One guess");
@@ -416,7 +417,7 @@ test.describe("a round on a phone", () => {
   test("a double tap on Guess sends one guess", async ({ page }) => {
     const sent: string[] = [];
     page.on("request", (r) => { if (r.url().includes("/api/guess")) sent.push(r.method()); });
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     await page.getByRole("textbox", { name: "Year" }).fill("1970");
     const answer = page.waitForResponse(isGuess);
     await page.getByRole("button", { name: "Guess" }).dblclick();
@@ -432,7 +433,7 @@ test.describe("a round on a phone", () => {
   test("tapping a country names it, before the guess and after", async ({ page }) => {
     const mapAnswer = page.waitForResponse((r) => /^\/api\/puzzle\/[^/]+\/map$/.test(new URL(r.url()).pathname));
     const namesAnswer = page.waitForResponse((r) => /^\/api\/puzzle\/[^/]+\/names$/.test(new URL(r.url()).pathname));
-    const { view } = await openRound(page, "/");
+    const { view } = await openRound(page, "/era/modern");
     const play: PlayFile = await (await mapAnswer).json();
     const { names }: { names: Names } = await (await namesAnswer).json();
     const canvas = (await page.locator("canvas").boundingBox())!;
@@ -456,7 +457,7 @@ test.describe("a round on a phone", () => {
       contentType: "application/json",
       body: JSON.stringify({ error: "This puzzle was retired.", code: "puzzle_retired", requestId: "00000000-0000-4000-8000-000000000000" }),
     }));
-    await page.goto("/");
+    await page.goto("/era/modern");
     await expect(page.getByText("This puzzle was retired.", { exact: true })).toBeVisible();
     // How to play waits for a round that loads (Round.tsx), so it is not over the note
     await expect(page.getByRole("dialog", { name: "How to play" })).toBeHidden();
@@ -473,7 +474,7 @@ test.describe("a round on a phone", () => {
       contentType: "application/json",
       body: JSON.stringify({ error: "That date is not today's.", code: "bad_date", requestId: "00000000-0000-4000-8000-000000000000" }),
     }));
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     await page.getByRole("textbox", { name: "Year" }).fill("1990");
     await page.getByRole("button", { name: "Guess" }).click();
     await expect(page.getByText("This daily has ended.", { exact: true })).toBeVisible();
@@ -486,7 +487,7 @@ test.describe("a round on a phone", () => {
 
   test("any other failure says the site can't be reached", async ({ page }) => {
     await page.route("**/api/daily?**", (route) => route.abort("internetdisconnected"));
-    await page.goto("/");
+    await page.goto("/era/modern");
     await expect(page.getByText(CANT_REACH, { exact: true })).toBeVisible();
     // How to play waits for a round that loads (Round.tsx): not over the note, and once Try again has loaded one
     const help = page.getByRole("dialog", { name: "How to play" });
@@ -510,7 +511,7 @@ test.describe("a round on a desktop, 1920 by 1080", () => {
   test.use(desktop);
 
   test("the globe fills the window's height, the reveal covers less than half of it, and the page never scrolls", async ({ page }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const canvas = (await page.locator("canvas").boundingBox())!;
     expect(canvas.height).toBeGreaterThanOrEqual(0.85 * 1080);
     expect(await noScroll(page)).toEqual({ fits: true, scrollY: 0, scale: 1 });
@@ -531,7 +532,7 @@ test.describe("the reveal on a phone", () => {
   test.use(pixel7);
 
   test("covers less than half the globe, the globe stays put and still turns, and Hide gives the globe back", async ({ page }) => {
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     const canvas = (await page.locator("canvas").boundingBox())!;
     const result = await guess(page, "1960");
     const reveal = page.getByRole("region", { name: "Your result" });
@@ -587,7 +588,7 @@ test.describe("the reveal's score line on a phone", () => {
         const response = await route.fetch();
         await route.fulfill({ response, json: { ...(await response.json()), distance, score } });
       });
-      await openRound(page, "/random");
+      await openRound(page, "/era/modern/random");
       await guess(page, "1960");
       const reveal = page.getByRole("region", { name: "Your result" });
       const off = reveal.getByText(`Off by ${distance} years`, { exact: true });

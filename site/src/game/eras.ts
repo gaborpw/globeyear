@@ -26,12 +26,16 @@ export function isOlderEra(value: unknown): value is OlderEra {
   return typeof value === "string" && (OLDER_ERAS as readonly string[]).includes(value);
 }
 
-/** The address of an era's daily: the home page for the modern era, /era/<era> for an older one. */
+/**
+ * The address of an era's daily: /era/<era>, the modern era's too (/era/modern), its own address since the All eras
+ * daily is to take the home page (docs/all-eras-daily.md, section 5). The home page plays the modern daily as well
+ * until then, so links to it keep working.
+ */
 export function dailyPath(era: Era): string {
-  return era === "modern" ? "/" : `/era/${era}`;
+  return `/era/${era}`;
 }
 
-/** The address of an era's random rounds: /random for the modern era, /era/<era>/random for an older one. */
+/** The address of an era's random rounds: /era/<era>/random, the modern era's too (/random plays it as well, for now). */
 export function randomPath(era: Era): string {
-  return era === "modern" ? "/random" : `/era/${era}/random`;
+  return `/era/${era}/random`;
 }

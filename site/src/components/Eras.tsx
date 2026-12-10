@@ -1,8 +1,9 @@
 "use client";
 // The era picker: a sheet over the game, as How to play and Stats are (a native modal <dialog> named by its heading,
 // Tab kept inside it, closed by Close, Escape or a tap outside). It lists every era the data holds, the modern one
-// first, each with its years and two links: its daily and its random rounds. The modern daily stays the home page;
-// an older era's pages are /era/<era> and /era/<era>/random (src/app/era/). The page it is on is marked as current.
+// first, each with its years and two links: its daily and its random rounds, at /era/<era> and /era/<era>/random
+// (src/app/era/), the modern era's too (/era/modern, docs/all-eras-daily.md, section 5; the home page and /random play
+// it as well, for now). The page it is on is marked as current, by its era and kind, whatever its address.
 // The round opens it from its Change era button, which shows only when the data holds an older era.
 import Link from "next/link";
 import { useEffect, useRef } from "react";

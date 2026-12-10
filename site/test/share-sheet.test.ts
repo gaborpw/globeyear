@@ -103,8 +103,8 @@ describe("a five-map day's and a random set's text", () => {
     expect(await shareOrCopy(day)).toBe("shared");
     expect(await shareOrCopy(set)).toBe("shared");
     expect(shared).toEqual([
-      { text: "🌍 Dec 10, 2026 🌍\n🔥 5 | Avg. Score: 78\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: "https://globeyear.example" },
-      { text: "🌍 Random set 🌍\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: "https://globeyear.example/random" },
+      { text: "🌍 Modern · Dec 10, 2026 🌍\n🔥 5 | Avg. Score: 78\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: "https://globeyear.example" },
+      { text: "🌍 Modern · Random set 🌍\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: "https://globeyear.example/random" },
     ]);
     expect(copied).toEqual([]);
   });

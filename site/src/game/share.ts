@@ -3,37 +3,39 @@
 // day's text holds the day's date: a calendar date, never a puzzle's year.)
 //
 // After a round, Share sends the puzzle's number, how far off, the score as a row of ten squares and as a number with
-// its score-band emoji (Task 10b), and the site's address. A filled square is green, an empty one white (Peter,
+// its score-band emoji (Task 10b), and the era's own page. A filled square is green, an empty one white (Peter,
 // 4 December 2026: "not make the color brown"):
 //
 //   Globeyear Modern #12
 //   Off by 4 years
 //   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84/100 🎯
-//   https://<site>
+//   https://<site>/era/modern
 //
 // From the Stats sheet, Share stats sends the streak, the best streak, games played and the average:
 //
 //   Globeyear Modern stats
 //   Streak 5 🔥 (best 12)
 //   Played 30 · average 78
-//   https://<site>
+//   https://<site>/era/modern
 //
 // and once dailies are five maps it counts days: "Played 30 days · average 74".
 //
 // On a five-map day (docs/five-map-daily.md, section 5) Share comes after the fifth map only. Its text is the one Peter
 // picked on 10 December 2026: the day's date between two globes, the player's daily streak and average, a coloured
-// square per map with the day's total, then a blank line, the address and #globeyear:
+// square per map with the day's total, then a blank line, the address and #globeyear. Every daily names itself and
+// links to its own page (docs/all-eras-daily.md, section 5: the modern daily too, since it took its own address, so
+// its text never reads like the All eras daily's that will take the home page):
 //
-//   🌍 Dec 10, 2026 🌍
+//   🌍 Modern · Dec 10, 2026 🌍
 //   🔥 5 | Avg. Score: 78
 //   🟩🟨🟧🟩🟥 = 372
 //
-//   https://globeyear.com
+//   https://globeyear.com/era/modern
 //   #globeyear
 //
 // - The date is the daily's own, as the player's day: the local date the day was started on, which every guess of the
-//   day carries, so a day finished after midnight still gives its own date. The month is its English short name. An
-//   older era's name goes before the date, with no years: "🌍 Medieval · Dec 10, 2026 🌍".
+//   day carries, so a day finished after midnight still gives its own date. The month is its English short name. The
+//   era's name goes before the date, with no years: "🌍 Medieval · Dec 10, 2026 🌍".
 // - The streak and the average are the numbers the Stats sheet shows for the era (GET /api/stats, asked for again
 //   after the fifth guess): the current daily streak, the day just finished included, and the average of every day
 //   played, both whole numbers. Until those numbers are in, or when they could not be loaded, the line is left out
@@ -43,14 +45,14 @@
 //   500, which the text leaves unsaid).
 // - No "off by" and no score per map: five of those would give too much away.
 //
-// A random set's text (the set card's Share) has the same look with "Random set" in place of the date ("🌍 Random set
-// 🌍", "🌍 Medieval · Random set 🌍") and no streak line, since the streak and the average belong to the daily. Its
-// address is the era's random page.
+// A random set's text (the set card's Share) has the same look with "Random set" in place of the date ("🌍 Modern ·
+// Random set 🌍", "🌍 Medieval · Random set 🌍") and no streak line, since the streak and the average belong to the
+// daily. Its address is the era's random page.
 //
 // A round's text and the stats' name their era (Peter, 3 December 2026): "Modern" as above, an older era with its years
 // as the page writes them ("Globeyear Medieval (500–1491) #12", "Globeyear Ancient (1000 BC–AD 499), random year",
-// "Globeyear Medieval (500–1491) stats"), and the page gives an older era's own address. The modern era's years are
-// left out: its last year moves on each January, and "Modern" says enough.
+// "Globeyear Medieval (500–1491) stats"), and the page gives the era's own address (/era/<era>, /era/modern too). The
+// modern era's years are left out: its last year moves on each January, and "Modern" says enough.
 //
 // The address is on a line of its own: the last line of a round's text and the stats', and the line before #globeyear
 // in a five-map day's and a set's. Copy puts the whole text on the clipboard, the address and #globeyear in their
@@ -135,8 +137,8 @@ export function scoreSquare(score: number): string {
 /** The numbers of five maps played, as daySummary (src/game/day.ts) gives them: each map's score, and their total. */
 type Played = { scores: readonly number[]; total: number };
 
-/** A five-map text's first line: `label` (the date, or "Random set") between two globes, an older era's name first. */
-const headLine = (label: string, era: Era = "modern") => `🌍 ${era === "modern" ? label : `${ERA_NAMES[era]} · ${label}`} 🌍`;
+/** A five-map text's first line: `label` (the date, or "Random set") between two globes, the era's name first. */
+const headLine = (label: string, era: Era = "modern") => `🌍 ${ERA_NAMES[era]} · ${label} 🌍`;
 
 /** A square per map, in the order given, then " = " and their total. */
 const squaresLine = (scores: readonly number[], total: number) => `${scores.map(scoreSquare).join("")} = ${total}`;
@@ -146,7 +148,7 @@ export type DailyNumbers = { streak: number; average: number };
 
 /**
  * The text Share sends after a five-map day: the day's date (`date`, the player's YYYY-MM-DD the day was started on)
- * between two globes, with an older era's name before it; the streak and the average of `daily` when they are known;
+ * between two globes, with the era's name before it; the streak and the average of `daily` when they are known;
  * a square per map and the five's total; a blank line, the address and #globeyear. `daily` is null (or left out)
  * until the stats after the day are in, or when they could not be loaded: its line is then left out, never guessed.
  *
@@ -224,10 +226,10 @@ function isWebAddress(line: string): boolean {
  * and the era's random address. The squares go in the set's order, the only one there is. Never a year, a span, a clue
  * or "off by".
  *
- *   🌍 Random set 🌍
+ *   🌍 Modern · Random set 🌍
  *   🟩🟨🟧🟩🟥 = 372
  *
- *   https://<site>/random
+ *   https://<site>/era/modern/random
  *   #globeyear
  */
 export function setShareText(d: Played & { era?: Era }, url: string): string {

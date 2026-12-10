@@ -11,12 +11,18 @@ const DESCRIPTION = "Guess the year of a world map.";
 
 /**
  * Each page a share text links to, from the same functions the share buttons use (dailyPath and randomPath), with the
- * title its tags carry. The era pages are built for every older era, with or without its maps.
+ * title its tags carry: every era's, the modern era's own /era/modern and /era/modern/random included
+ * (docs/all-eras-daily.md, section 5). The era pages are built for every era, with or without its maps. And the home
+ * page and /random, which old share texts link to and which still play the modern daily and its random rounds.
  */
-const PAGES: Array<{ path: string; title: string }> = ERAS.flatMap((era) => [
-  { path: dailyPath(era), title: era === "modern" ? "Globeyear" : `Globeyear, ${ERA_NAMES[era].toLowerCase()} daily` },
-  { path: randomPath(era), title: `Globeyear, ${era === "modern" ? "" : `${ERA_NAMES[era].toLowerCase()} `}random year` },
-]);
+const PAGES: Array<{ path: string; title: string }> = [
+  { path: "/", title: "Globeyear" },
+  { path: "/random", title: "Globeyear, random year" },
+  ...ERAS.flatMap((era) => [
+    { path: dailyPath(era), title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} daily` },
+    { path: randomPath(era), title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} random year` },
+  ]),
+];
 
 /** The content of every <meta> in the page's HTML, by its property or name; a repeated one keeps every value. */
 function metaTags(html: string): Map<string, string[]> {
