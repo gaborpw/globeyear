@@ -1,20 +1,22 @@
 // Sharing from the page (Task 10b): the device's share sheet where there is one, else the clipboard. Used by Share in
-// the reveal and Share stats in the Stats sheet, with the texts of src/game/share.ts.
+// the reveal, the day card and the set card, and Share stats in the Stats sheet, with the texts of src/game/share.ts.
 //
-// The Web Share API (navigator.share) opens the phone's or computer's own share sheet. The text ends with the site's
-// address; the sheet gets that address as its own `url` and the lines before it as `text` (forShareSheet in
-// src/game/share.ts), so the address goes as a link the apps in the sheet know as one, and is not sent twice. While it
-// was only the text's last line, a share from Chrome on a Mac arrived without it (Peter, 4 December 2026). Chrome on a
-// Mac and Safari hand the url to the sheet as a link item of its own, beside the text.
+// The Web Share API (navigator.share) opens the phone's or computer's own share sheet. The text holds the site's
+// address on a line of its own: its last line, or on a five-map day's text and a random set's the line before
+// #globeyear (Peter, 10 December 2026). The sheet gets that address as its own `url` and every other line as `text`,
+// #globeyear included (forShareSheet in src/game/share.ts), so the address goes as a link the apps in the sheet know as
+// one, and is not sent twice. While it was only a line of the text, a share from Chrome on a Mac arrived without it
+// (Peter, 4 December 2026). Chrome on a Mac and Safari hand the url to the sheet as a link item of its own, beside the
+// text; an app that puts the link after the text shows #globeyear before it.
 //
 // An iPhone or iPad is the exception (shareDataFor): there the sheet's own Copy keeps only the text when a url is
 // given too (WebKit bug 203221, "Web Share API: should prefer URL to text when both available", still open:
 // https://bugs.webkit.org/show_bug.cgi?id=203221), so the address would be lost on that copy. On those the sheet gets
-// the whole text alone, address and all, as it did before. Every browser on an iPhone or iPad is WebKit, so this holds
-// for Chrome there too.
+// the whole text alone, address and all (and #globeyear after it), as it did before. Every browser on an iPhone or iPad
+// is WebKit, so this holds for Chrome there too.
 //
 // Where navigator.share is missing, or fails for any reason other than an AbortError, the whole text, address and all,
-// goes on the clipboard instead, as Share did before. An AbortError is the player closing the sheet, or a device with
+// goes on the clipboard instead, as Share did before, and so does Copy. An AbortError is the player closing the sheet, or a device with
 // nowhere to share to (the Web Share spec gives both the one error), so nothing is copied by itself then: the button
 // offers Copy instead (ShareButton.tsx). The page's Permissions-Policy leaves both web-share and clipboard-write to the
 // site itself (src/server/security-headers.ts).
@@ -76,7 +78,7 @@ const isIOS = (d: Device) =>
 
 /**
  * The data the share sheet gets for `text`: on an iPhone or iPad the whole text alone, so the sheet's Copy keeps the
- * address; elsewhere the address as its own url and the lines before it as the text (forShareSheet).
+ * address; elsewhere the address as its own url and every other line as the text, #globeyear included (forShareSheet).
  */
 export function shareDataFor(text: string, device: Device): ShareData {
   return isIOS(device) ? { text } : forShareSheet(text);

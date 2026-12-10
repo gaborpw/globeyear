@@ -6,7 +6,9 @@
 // Share as its main button and Play again. It is the reveal's panel (Reveal.module.css): along the bottom on a phone,
 // the card at the right on a wide screen, and "Hide" folds it to its score line. The page still never scrolls.
 //
-// Share sends the set's text (setShareText): a row per map, the total and the average, never a year, a span or a clue.
+// Share sends the set's text (setShareText): the day's look (Peter, 10 December 2026) with "Random set" in place of the
+// date and no streak line, a coloured square per map and the total, then the address and #globeyear; never a year, a
+// span or a clue.
 import { useEffect, useRef, useState } from "react";
 import { daySummary } from "../game/day";
 import { randomPath } from "../game/eras";
@@ -20,15 +22,13 @@ type Props = {
   /** The set's rounds, all five, in order, with their results. */
   played: PlayedRound[];
   era: Era;
-  /** The era's first and last years: an older era's share text names them. */
-  range: { min: number; max: number };
   /** Starts a new set in place of this one. */
   onAgain: () => void;
   /** True right after the set was finished here: the card takes focus. */
   justFinished: boolean;
 };
 
-export function SetCard({ played, era, range, onAgain, justFinished }: Props) {
+export function SetCard({ played, era, onAgain, justFinished }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
   const summary = daySummary(played.map((p) => p.result.score));
@@ -39,7 +39,7 @@ export function SetCard({ played, era, range, onAgain, justFinished }: Props) {
   }, [justFinished]);
 
   // the era's own random address, the modern one's /random too
-  const share = () => setShareText({ ...summary, era, range }, window.location.origin + randomPath(era));
+  const share = () => setShareText({ ...summary, era }, window.location.origin + randomPath(era));
 
   return (
     <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your set">

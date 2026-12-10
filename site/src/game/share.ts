@@ -1,5 +1,6 @@
 // The share texts. No spoilers (design section 7): never the year, the span or a clue. (An older era's first and last
-// years are in its name, which is the same for every puzzle of the era.)
+// years are in its name on a round's text and the stats', which is the same for every puzzle of the era. A five-map
+// day's text holds the day's date: a calendar date, never a puzzle's year.)
 //
 // After a round, Share sends the puzzle's number, how far off, the score as a row of ten squares and as a number with
 // its score-band emoji (Task 10b), and the site's address. A filled square is green, an empty one white (Peter,
@@ -17,27 +18,48 @@
 //   Played 30 · average 78
 //   https://<site>
 //
-// On a five-map day (docs/five-map-daily.md, section 5) Share comes after the fifth map only, and sends a row per map
-// (its squares, score and band), then the five's total out of 500 and the day's average, with no "off by": five of
-// those would give too much away.
+// and once dailies are five maps it counts days: "Played 30 days · average 74".
 //
-//   Globeyear Modern #12
-//   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
-//   (four more rows)
-//   Total 370/500 · Average 74/100
-//   https://<site>
+// On a five-map day (docs/five-map-daily.md, section 5) Share comes after the fifth map only. Its text is the one Peter
+// picked on 10 December 2026: the day's date between two globes, the player's daily streak and average, a coloured
+// square per map with the day's total, then a blank line, the address and #globeyear:
 //
-// and Share stats then counts days: "Played 30 days · average 74".
+//   🌍 Dec 10, 2026 🌍
+//   🔥 5 | Avg. Score: 78
+//   🟩🟨🟧🟩🟥 = 372
 //
-// Every text names its era (Peter, 3 December 2026): "Modern" as above, an older era with its years as the page writes
-// them ("Globeyear Medieval (500–1491) #12", "Globeyear Ancient (1000 BC–AD 499), random year", "Globeyear Medieval
-// (500–1491) stats"), and the page gives an older era's own address. The modern era's years are left out: its last year
-// moves on each January, and "Modern" says enough.
+//   https://globeyear.com
+//   #globeyear
 //
-// Each text ends with its address, which is what Copy puts on the clipboard. A share sheet takes the address apart, as
-// its own url, with the rest as its text (forShareSheet): Peter's shares from Chrome on his Mac arrived without the link
-// (4 December 2026) while it was only the text's last line. An iPhone or iPad still gets the whole text alone
-// (shareDataFor in src/lib/share.ts says why).
+// - The date is the daily's own, as the player's day: the local date the day was started on, which every guess of the
+//   day carries, so a day finished after midnight still gives its own date. The month is its English short name. An
+//   older era's name goes before the date, with no years: "🌍 Medieval · Dec 10, 2026 🌍".
+// - The streak and the average are the numbers the Stats sheet shows for the era (GET /api/stats, asked for again
+//   after the fifth guess): the current daily streak, the day just finished included, and the average of every day
+//   played, both whole numbers. Until those numbers are in, or when they could not be loaded, the line is left out
+//   rather than guessed: the rest of the text is whole without it.
+// - A square per map, in the day's common order, so the third square is the same map in every friend's text, coloured
+//   by the map's score: 🟩 90 to 100, 🟨 75 to 89, 🟧 50 to 74, 🟥 under 50. Then " = " and the five's total (out of
+//   500, which the text leaves unsaid).
+// - No "off by" and no score per map: five of those would give too much away.
+//
+// A random set's text (the set card's Share) has the same look with "Random set" in place of the date ("🌍 Random set
+// 🌍", "🌍 Medieval · Random set 🌍") and no streak line, since the streak and the average belong to the daily. Its
+// address is the era's random page.
+//
+// A round's text and the stats' name their era (Peter, 3 December 2026): "Modern" as above, an older era with its years
+// as the page writes them ("Globeyear Medieval (500–1491) #12", "Globeyear Ancient (1000 BC–AD 499), random year",
+// "Globeyear Medieval (500–1491) stats"), and the page gives an older era's own address. The modern era's years are
+// left out: its last year moves on each January, and "Modern" says enough.
+//
+// The address is on a line of its own: the last line of a round's text and the stats', and the line before #globeyear
+// in a five-map day's and a set's. Copy puts the whole text on the clipboard, the address and #globeyear in their
+// places. A share sheet takes the address apart, as its own url, with every other line as its text, #globeyear
+// included (forShareSheet): Peter's shares from Chrome on his Mac arrived without the link (4 December 2026) while it
+// was only a line of the text. So where the app shared to puts the link after the text, #globeyear comes before the
+// link there. An iPhone or iPad still gets the whole text alone, in its own order (shareDataFor in src/lib/share.ts
+// says why).
+import { isLocalDate } from "./dates";
 import { ERA_NAMES } from "./eras";
 import type { Era } from "./eras";
 import { squares } from "./score";
@@ -46,6 +68,9 @@ import type { Range } from "./years";
 
 const FILLED = "🟩";
 const EMPTY = "⬜";
+
+/** The last line of a five-map day's text and a random set's, after the address (Peter, 10 December 2026). */
+const HASHTAG = "#globeyear";
 
 /** "Exact" inside the span, else "Off by 1 year" or "Off by N years". The reveal says the same. */
 export function offBy(distance: number): string {
@@ -83,38 +108,65 @@ export function shareText(r: { number: number | null; distance: number; score: n
   ].join("\n");
 }
 
-/** A row of ten squares, `squares(score)` of them filled. */
-function squaresOf(score: number): string {
-  const filled = Math.min(10, Math.max(0, squares(score)));
-  return `${FILLED.repeat(filled)}${EMPTY.repeat(10 - filled)}`;
-}
+/** The months' English short names, as a five-map day's text writes its date. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** The numbers of five maps played, as daySummary (src/game/day.ts) gives them. */
-type Summary = { scores: readonly number[]; total: number; outOf: number; average: number };
-
-/** A row per map in order (squares, score and its band), then the total out of `outOf` and the average out of 100. */
-function summaryLines(d: Summary): string[] {
-  return [
-    ...d.scores.map((score) => {
-      const band = scoreBand(score);
-      return `${squaresOf(score)} ${score}${band === "" ? "" : ` ${band}`}`;
-    }),
-    `Total ${d.total}/${d.outOf} · Average ${d.average}/100`,
-  ];
+/**
+ * "Dec 10, 2026" for "2026-12-10": a day's date as its share text writes it. Throws for anything but a real
+ * YYYY-MM-DD.
+ */
+export function shareDate(date: string): string {
+  if (!isLocalDate(date)) throw new Error("the date is not a YYYY-MM-DD date");
+  const [year, month, day] = date.split("-").map(Number);
+  return `${MONTHS[month - 1]} ${day}, ${year}`;
 }
 
 /**
- * The text Share sends after a five-map day: the era's name and the day's number, a row per map (squares, score and
- * its band), the total out of `outOf` and the day's average out of 100 on one line, and the address. The numbers are
- * daySummary's, over the scores in the player's own order: `average` is the day's score (dayScore).
+ * A map's square in a five-map day's text and a random set's, by its score (Peter, 10 December 2026): 🟩 90 to 100,
+ * 🟨 75 to 89, 🟧 50 to 74, 🟥 under 50.
+ */
+export function scoreSquare(score: number): string {
+  if (score >= 90) return "🟩";
+  if (score >= 75) return "🟨";
+  if (score >= 50) return "🟧";
+  return "🟥";
+}
+
+/** The numbers of five maps played, as daySummary (src/game/day.ts) gives them: each map's score, and their total. */
+type Played = { scores: readonly number[]; total: number };
+
+/** A five-map text's first line: `label` (the date, or "Random set") between two globes, an older era's name first. */
+const headLine = (label: string, era: Era = "modern") => `🌍 ${era === "modern" ? label : `${ERA_NAMES[era]} · ${label}`} 🌍`;
+
+/** A square per map, in the order given, then " = " and their total. */
+const squaresLine = (scores: readonly number[], total: number) => `${scores.map(scoreSquare).join("")} = ${total}`;
+
+/** The player's daily numbers in the era as the Stats sheet shows them: the current streak and the average. */
+export type DailyNumbers = { streak: number; average: number };
+
+/**
+ * The text Share sends after a five-map day: the day's date (`date`, the player's YYYY-MM-DD the day was started on)
+ * between two globes, with an older era's name before it; the streak and the average of `daily` when they are known;
+ * a square per map and the five's total; a blank line, the address and #globeyear. `daily` is null (or left out)
+ * until the stats after the day are in, or when they could not be loaded: its line is then left out, never guessed.
  *
  * Each player plays the day's five maps in an order of their own (docs/five-map-daily.md, "Order per player"), so the
- * rows go in the day's common order, the same for everyone, so that row 3 is the same map in every friend's text.
- * `common` (DayView's) gives the player's map numbers in that order: [2, 5, 1, 4, 3] puts their map 2 first. Without
- * it, or with anything that is not an order of the maps, the rows stay in the player's order.
+ * squares go in the day's common order, the same for everyone, so that the third square is the same map in every
+ * friend's text. `common` (DayView's) gives the player's map numbers in that order: [2, 5, 1, 4, 3] puts their map 2
+ * first. Without it, or with anything that is not an order of the maps, the squares stay in the player's order.
  */
-export function dayShareText(d: Summary & { number: number; era?: Era; range?: Range; common?: readonly number[] | null }, url: string): string {
-  return [`${titleOf(d.era, d.range)} #${d.number}`, ...summaryLines({ ...d, scores: inCommonOrder(d.scores, d.common) }), url].join("\n");
+export function dayShareText(
+  d: Played & { date: string; era?: Era; common?: readonly number[] | null; daily?: DailyNumbers | null },
+  url: string,
+): string {
+  return [
+    headLine(shareDate(d.date), d.era),
+    ...(d.daily ? [`🔥 ${Math.round(d.daily.streak)} | Avg. Score: ${Math.round(d.daily.average)}`] : []),
+    squaresLine(inCommonOrder(d.scores, d.common), d.total),
+    "",
+    url,
+    HASHTAG,
+  ].join("\n");
 }
 
 /** The scores (in the player's order) in the day's common order, when `common` is an order of them; else as they are. */
@@ -143,15 +195,17 @@ export function statsShareText(
 }
 
 /**
- * A share text as the share sheet takes it (navigator.share's data): the web address on its last line as `url`, and
- * the lines before it as `text`, so the address arrives as a link of its own, and once. A text whose last line is no
- * http or https address is left whole, with no url.
+ * A share text as the share sheet takes it (navigator.share's data): the web address on a line of its own as `url`,
+ * and every other line, in order, as `text`, so the address arrives as a link of its own, and once. The address is the
+ * last line of a round's text and the stats', and the line before #globeyear in a five-map day's and a set's, which
+ * stays in the text; should a text hold two, the last is taken. A text with no line that is an http or https address,
+ * or nothing but one, is left whole, with no url.
  */
 export function forShareSheet(text: string): { text: string; url?: string } {
   const lines = text.split("\n");
-  const last = lines.at(-1) ?? "";
-  if (lines.length < 2 || !isWebAddress(last)) return { text };
-  return { text: lines.slice(0, -1).join("\n"), url: last };
+  const at = lines.findLastIndex(isWebAddress);
+  if (at === -1 || lines.length < 2) return { text };
+  return { text: lines.filter((_, i) => i !== at).join("\n"), url: lines[at] };
 }
 
 /** True for an absolute http or https address. */
@@ -166,15 +220,16 @@ function isWebAddress(line: string): boolean {
 
 /**
  * The text Share sends after a random set (docs/five-map-daily.md, section 5, "Random sets"): as a five-map day's
- * (dayShareText), with no number and the era's random address. The numbers are daySummary's. Never a year, a span, a
- * clue or "off by".
+ * (dayShareText), with "Random set" in place of the date, no streak line (the streak and the average are the daily's)
+ * and the era's random address. The squares go in the set's order, the only one there is. Never a year, a span, a clue
+ * or "off by".
  *
- *   Globeyear Modern, random set
- *   🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
- *   (four more rows)
- *   Total 412/500 · Average 82/100
+ *   🌍 Random set 🌍
+ *   🟩🟨🟧🟩🟥 = 372
+ *
  *   https://<site>/random
+ *   #globeyear
  */
-export function setShareText(d: Summary & { era?: Era; range?: Range }, url: string): string {
-  return [`${titleOf(d.era, d.range)}, random set`, ...summaryLines(d), url].join("\n");
+export function setShareText(d: Played & { era?: Era }, url: string): string {
+  return [headLine("Random set", d.era), squaresLine(d.scores, d.total), "", url, HASHTAG].join("\n");
 }

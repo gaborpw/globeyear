@@ -286,27 +286,46 @@ Rules:
   together (Peter's choice). One result per round and the order rule keep
   it at exactly five guesses per day per era.
 - **Share text** (after the fifth map only), with PR 36's green squares
-  and its address handling (`forShareSheet`):
+  replaced on 10 December 2026 by the look Peter picked (until then a row
+  of ten squares per map and a "Total 370/500 · Average 74/100" line),
+  and PR 36's address handling (`forShareSheet`):
 
   ```
-  Globeyear Modern #12
-  🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
-  🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 61
-  🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 👑
-  🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 33
-  🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 92 🏆
-  Total 370/500 · Average 74/100
+  🌍 Dec 10, 2026 🌍
+  🔥 5 | Avg. Score: 78
+  🟩🟨🟧🟩🟥 = 372
+
   https://globeyear.com
+  #globeyear
   ```
 
-  The rows go in the day's common order (its rounds 1 to 5), not the
-  player's own, so row 3 is the same map for everyone ("Order per
-  player"). A player who met the day's rounds in the order 3, 1, 5, 2, 4
-  and scored 100, 84, 92, 61, 33 shares the same rows as above; the
-  total and the average do not change with the order.
-  No year, span, clue or "off by" (five of those would give too much).
-  Older eras keep their name with years and their own address. Share
-  stats reads "Played 30 days · average 74".
+  - Line 1: the day's date, the player's own (the date the day was
+    started on, which every guess of the day carries), between two
+    globes. An older era puts its name first, with no years:
+    `🌍 Medieval · Dec 10, 2026 🌍`.
+  - Line 2: the player's current daily streak in the era, the day just
+    finished included, and their average over every day played: the
+    Stats sheet's numbers, from the stats the page asks for after the
+    fifth guess. While those are on their way, or when they could not be
+    loaded, the line is left out rather than guessed.
+  - Line 3: a square per map, coloured by its score (🟩 90 to 100,
+    🟨 75 to 89, 🟧 50 to 74, 🟥 under 50), then ` = ` and the five's
+    total out of 500 (the number alone).
+  - A blank line, the address (an older era's own page), `#globeyear`.
+
+  The squares go in the day's common order (its rounds 1 to 5), not the
+  player's own, so the third square is the same map for everyone
+  ("Order per player"). A player who met the day's rounds in the order
+  3, 1, 5, 2, 4 and scored 61, 95, 40, 84, 92 shares the same squares
+  as above; the total does not change with the order.
+  No year, span, clue, "off by" or score per map (five of those would
+  give too much); the date's year is the calendar's, never a puzzle's.
+  The address is no longer the last line: the share sheet still gets it
+  as its own url (`forShareSheet` takes the line that is a web address),
+  with `#globeyear` kept in the text; Copy, and the sheet on an iPhone or
+  iPad, get the whole text as above. A single round's text and Share
+  stats stay as they were; Share stats reads "Played 30 days · average
+  74".
 - **Result card**: after maps 1 to 4, the reveal as now with "Next map
   (2 of 5)" as its main button, and no Share. After map 5, a day card:
   the total large ("370 / 500") with "Average 74 / 100" under it, the
@@ -361,16 +380,20 @@ Rules:
 - **Stats**: the random line counts finished sets, "Random sets: 4
   played, average 71". A single random round from before is a one-map
   set with its one score, as B1 does for old days.
-- **Share** (after the fifth map), as the daily's with no number and the
-  era's random address:
+- **Share** (after the fifth map), in the daily's look (Peter,
+  10 December 2026) with "Random set" in place of the date, no streak
+  line (the streak and the average are the daily's), and the era's
+  random address:
 
   ```
-  Globeyear Modern, random set
-  🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜ 84 🎯
-  (four more rows)
-  Total 370/500 · Average 74/100
+  🌍 Random set 🌍
+  🟩🟨🟧🟩🟥 = 372
+
   https://globeyear.com/random
+  #globeyear
   ```
+
+  An older era's reads `🌍 Medieval · Random set 🌍`.
 
 - **Rate limit**: a set writes five puzzle rows, so it counts 5 against
   the 60 new puzzles a minute (12 sets a minute). Since 10 December 2026
@@ -395,8 +418,11 @@ Unit:
   together, the streak rule with an unfinished day (A1).
 - Random set picking: five different maps, the gap inside the set,
   never throws for 0 to 12 maps; the set's share text.
-- Share: the day text above; no year, span or clue (`test/leaks.ts`);
-  the address split off by `forShareSheet`.
+- Share: the day text above, exactly, for a modern day and an older
+  era's; every colour band's edges (49, 50, 74, 75, 89, 90, 100); the
+  common order; the streak and the average given, and the line left out
+  without them; no year, span or clue; the address split off by
+  `forShareSheet` with `#globeyear` kept, and Copy carrying both.
 - `FIVE_MAP_FROM`: unset, a bad date, a date before `DAILY_EPOCH`.
 
 Database:

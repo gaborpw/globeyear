@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { shareText } from "../src/game/share";
+import { daySummary } from "../src/game/day";
+import { dayShareText, setShareText, shareText } from "../src/game/share";
 import { shareDataFor, shareOrCopy } from "../src/lib/share";
 
 // shareOrCopy with a stand-in navigator: the share sheet gets the address as its own url and the text without it (on an
@@ -90,4 +91,45 @@ test("shareOrCopy on an iPad that says it is a Mac sends the whole text alone to
   const { shared } = stand("share", IPAD_AS_MAC);
   await shareOrCopy(full);
   expect(shared).toEqual([{ text: full }]);
+});
+
+// The five-map texts (Peter, 10 December 2026) end with #globeyear, after the address: every way out carries both.
+describe("a five-map day's and a random set's text", () => {
+  const day = dayShareText({ ...daySummary([95, 84, 61, 92, 40]), date: "2026-12-10", daily: { streak: 5, average: 78 } }, "https://globeyear.example");
+  const set = setShareText(daySummary([95, 84, 61, 92, 40]), "https://globeyear.example/random");
+
+  test("the share sheet gets the address as its url and the rest as its text, #globeyear at its end", async () => {
+    const { shared, copied } = stand("share", ANDROID);
+    expect(await shareOrCopy(day)).toBe("shared");
+    expect(await shareOrCopy(set)).toBe("shared");
+    expect(shared).toEqual([
+      { text: "🌍 Dec 10, 2026 🌍\n🔥 5 | Avg. Score: 78\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: "https://globeyear.example" },
+      { text: "🌍 Random set 🌍\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: "https://globeyear.example/random" },
+    ]);
+    expect(copied).toEqual([]);
+  });
+
+  test("with no share sheet, or one that refuses, the whole text is copied: the address, then #globeyear", async () => {
+    for (const then of ["missing", "refuse"] as const) {
+      const { copied } = stand(then);
+      expect(await shareOrCopy(day)).toBe("copied");
+      expect(await shareOrCopy(set)).toBe("copied");
+      expect(copied).toEqual([day, set]);
+      expect(copied.map((t) => t.split("\n").slice(-3))).toEqual([
+        ["", "https://globeyear.example", "#globeyear"],
+        ["", "https://globeyear.example/random", "#globeyear"],
+      ]);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("on an iPhone or iPad the sheet gets the whole text alone, the address and #globeyear in it", async () => {
+    for (const device of [IPHONE, IPAD_AS_MAC]) {
+      const { shared } = stand("share", device);
+      await shareOrCopy(day);
+      await shareOrCopy(set);
+      expect(shared).toEqual([{ text: day }, { text: set }]);
+      vi.unstubAllGlobals();
+    }
+  });
 });

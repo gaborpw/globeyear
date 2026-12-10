@@ -9,7 +9,7 @@ import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import { expect, forwardedFor, test } from "./fixtures";
 import { daySummary } from "../src/game/day";
-import { dayShareText } from "../src/game/share";
+import { dayShareText, forShareSheet } from "../src/game/share";
 
 type RoundResult = { guess: number; distance: number; score: number; span: { startYear: number; endYear: number }; clues: string[] };
 type DayRound = { round: number; puzzleId: string; view: { lon: number; lat: number } };
@@ -56,6 +56,47 @@ async function noShareSheet(page: Page): Promise<void> {
   await page.addInitScript(() => {
     delete (Navigator.prototype as { share?: unknown }).share;
   });
+}
+
+/** A share sheet that takes what it is given, recorded in `shared`; clipboard writes are recorded in `copied`, not made. */
+async function recordingShareSheet(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { shared: unknown[]; copied: string[] };
+    w.shared = [];
+    w.copied = [];
+    Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: async (data: unknown) => void w.shared.push(data) });
+    Object.defineProperty(Clipboard.prototype, "writeText", { configurable: true, value: async (text: string) => void w.copied.push(text) });
+  });
+}
+
+/** What the recording share sheet and clipboard were given. */
+const recorded = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { shared: unknown[]; copied: string[] };
+    return { shared: w.shared, copied: w.copied };
+  });
+
+/**
+ * The day's share text as Peter picked it (10 December 2026), worked out here on its own, apart from
+ * src/game/share.ts: the date in English as Intl writes it, the streak and average line when given, a square per map in
+ * the day's common order coloured by its score, the total, a blank line, the address and #globeyear.
+ */
+function expectedDayText(d: { date: string; scores: number[]; common: number[]; daily: { streak: number; average: number } | null; url: string }): string {
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${d.date}T12:00:00Z`));
+  const square = (score: number) => (score >= 90 ? "🟩" : score >= 75 ? "🟨" : score >= 50 ? "🟧" : "🟥");
+  return [
+    `🌍 ${date} 🌍`,
+    ...(d.daily ? [`🔥 ${d.daily.streak} | Avg. Score: ${d.daily.average}`] : []),
+    `${d.common.map((k) => square(d.scores[k - 1])).join("")} = ${sum(d.scores)}`,
+    "",
+    d.url,
+    "#globeyear",
+  ].join("\n");
+}
+
+/** Waits until the day card shows the streak from the stats asked for after the fifth guess, which Share then uses. */
+async function streakIn(page: Page, streak: number): Promise<void> {
+  await expect(page.getByRole("region", { name: "Your day" }).getByText(`Come back tomorrow to keep your ${streak}-day streak`, { exact: true })).toBeVisible();
 }
 
 /**
@@ -204,22 +245,30 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       const results = await playOn(page, date, 1);
       await checkDayCard(page, results);
 
-      // Share copies the day's text: five rows, the total and the average, the title and the address
+      // Share copies the day's text (Peter, 10 December 2026): the date, the streak and average of a first day (1, and
+      // the day's own score), the squares and the total, the address and #globeyear
       const card = page.getByRole("region", { name: "Your day" });
+      await streakIn(page, 1);
       await card.getByRole("button", { name: "Share", exact: true }).click();
       await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       const scores = results.map((r) => r.score);
-      // the rows go in the day's common order (the finished day's `common`), not this player's own
+      // the squares go in the day's common order (the finished day's `common`), not this player's own
       const { common } = await dayOf(page, date);
       expect([...common!].sort()).toEqual([1, 2, 3, 4, 5]);
-      expect(copied).toBe(dayShareText({ number: view.number, ...daySummary(scores), common }, new URL(baseURL!).origin));
-      expect(copied.split("\n").slice(1, 6).map((row) => Number(row.split(" ")[1]))).toEqual(common!.map((k) => scores[k - 1]));
-      expect(copied.split("\n").at(-2)).toBe(`Total ${sum(scores)}/500 · Average ${mean(scores)}/100`);
+      const origin = new URL(baseURL!).origin;
+      expect(copied).toBe(expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: origin }));
+      expect(copied).toBe(dayShareText({ ...daySummary(scores), date, common, daily: { streak: 1, average: mean(scores) } }, origin));
+      expect(copied.split("\n").slice(-3)).toEqual(["", origin, "#globeyear"]);
+      // no year guessed or answered: the date line holds the calendar's year, and the rest no four digits but the
+      // address's port
+      const rest = copied.split("\n").slice(1).filter((line) => line !== origin).join("\n");
+      expect(rest).not.toMatch(/[0-9]{4}/);
       for (const r of results) {
-        expect(copied).not.toContain(String(r.span.startYear));
-        expect(copied).not.toContain(String(r.guess));
+        expect(rest).not.toContain(String(r.span.startYear));
+        expect(rest).not.toContain(String(r.guess));
       }
+      expect(copied).not.toMatch(/off by|exact|span|clue|\byears?\b/i);
 
       // Hide folds the card to its score line, and Show brings it back
       await card.getByRole("button", { name: "Hide", exact: true }).click();
@@ -290,6 +339,8 @@ test.describe("two players on the same day", () => {
     const card = page.getByRole("region", { name: "Your day" });
     const maps = card.getByTestId("day-map");
     for (let i = 0; i < 5; i++) await expect(maps.nth(i)).toContainText(`Map ${i + 1}: ${scores[i]}`);
+    // a first day for each: streak 1, and the same scores give the same average
+    await streakIn(page, 1);
     await card.getByRole("button", { name: "Share", exact: true }).click();
     await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
     const shared = await page.evaluate(() => navigator.clipboard.readText());
@@ -328,8 +379,75 @@ test.describe("two players on the same day", () => {
   });
 });
 
+// The day's text through a share sheet (src/lib/share.ts): the address is no longer its last line, as #globeyear follows
+// it (Peter, 10 December 2026), so the sheet's url is found by its own line, and #globeyear stays in the text.
+test.describe("the day's Share through a share sheet", () => {
+  test.use({ ...desktop, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("off an iPhone: the address as the sheet's url, the other lines as its text with #globeyear, nothing copied", async ({ page, baseURL }) => {
+    await recordingShareSheet(page);
+    const { date } = await openDay(page);
+    const results = await playOn(page, date, 1);
+    await streakIn(page, 1);
+    await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Share", exact: true }).click();
+    await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
+    const { common } = await dayOf(page, date);
+    const scores = results.map((r) => r.score);
+    const origin = new URL(baseURL!).origin;
+    const whole = expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: origin });
+    const { shared, copied } = await recorded(page);
+    expect(shared).toEqual([{ text: whole.split("\n").filter((line) => line !== origin).join("\n"), url: origin }]);
+    expect(shared).toEqual([forShareSheet(whole)]);
+    const [data] = shared as { text: string; url: string }[];
+    expect(data.text.split("\n").slice(-2)).toEqual(["", "#globeyear"]);
+    expect(data.text).not.toContain(origin);
+    expect(copied).toEqual([]);
+  });
+});
+
+test.describe("the day's Share on an iPhone", () => {
+  // the iPhone's user agent on the phone size the other tests use: the page reads it as an iPhone
+  test.use({ ...phone, userAgent: devices["iPhone 15"].userAgent, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("the share sheet gets the whole text alone, the address and #globeyear in it, and no url", async ({ page, baseURL }) => {
+    await recordingShareSheet(page);
+    const { date } = await openDay(page);
+    const results = await playOn(page, date, 1);
+    await streakIn(page, 1);
+    await page.getByRole("region", { name: "Your day" }).getByRole("button", { name: "Share", exact: true }).click();
+    await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
+    const { common } = await dayOf(page, date);
+    const scores = results.map((r) => r.score);
+    const text = expectedDayText({ date, scores, common: common!, daily: { streak: 1, average: mean(scores) }, url: new URL(baseURL!).origin });
+    expect((await recorded(page)).shared).toEqual([{ text }]);
+  });
+});
+
+// The streak and the average come from the stats the round asks for after the fifth guess. Should those fail, the text
+// leaves their line out rather than guess it.
+test.describe("the day's Share when the stats cannot be loaded", () => {
+  test.use({ ...desktop, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("the streak line is left out; the date, the squares, the total, the address and #globeyear are there", async ({ page, baseURL }) => {
+    await noShareSheet(page);
+    await page.route(/\/api\/stats\?/, (route) => route.abort());
+    const { date } = await openDay(page);
+    const results = await playOn(page, date, 1);
+    const card = page.getByRole("region", { name: "Your day" });
+    await expect(card).toBeVisible();
+    await expect(card.getByText(/^Come back tomorrow/)).toHaveCount(0);
+    await card.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    const { common } = await dayOf(page, date);
+    const scores = results.map((r) => r.score);
+    expect(copied).toBe(expectedDayText({ date, scores, common: common!, daily: null, url: new URL(baseURL!).origin }));
+    expect(copied).not.toContain("🔥");
+  });
+});
+
 test.describe("the stats after a five-map day", () => {
-  test.use(desktop);
+  test.use({ ...desktop, permissions: ["clipboard-read", "clipboard-write"] });
 
   test("a one-map day before the switch and a five-map day: played 2, their average, the streak, the five-map rule and both calendar days", async ({ page, baseURL }) => {
     // Yesterday was before the switch: a one-map day, played through the API with this browser's own cookie. Its date
@@ -346,11 +464,20 @@ test.describe("the stats after a five-map day", () => {
     expect(stored.status()).toBe(200);
     const old: RoundResult = await stored.json();
 
+    await noShareSheet(page);
     const { date } = await openDay(page);
     expect(dayBefore(date)).toBe(yesterday);
     const results = await playOn(page, date, 1);
     const average = mean(results.map((r) => r.score));
     await checkDayCard(page, results);
+
+    // Share gives the streak of two days and the average of both, the numbers the Stats sheet shows below
+    await streakIn(page, 2);
+    const card = page.getByRole("region", { name: "Your day" });
+    await card.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied.split("\n")[1]).toBe(`🔥 2 | Avg. Score: ${Math.round((average + old.score) / 2)}`);
 
     await page.getByRole("button", { name: "Stats", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Your stats" });
