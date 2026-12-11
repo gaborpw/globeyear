@@ -2,8 +2,9 @@
 
 The website for Globeyear, a daily game: you see a world map on a globe and guess its year. It is a Next.js app with
 its own `package.json`, kept apart from the data build at the root of the repository. `/` plays the day's puzzle and
-`/random` a random year (see "The round" below). When the map data holds the older eras, `/era/<era>` and
-`/era/<era>/random` play each of them (see "The older eras").
+`/random` a random year (see "The round" below), both the modern era's, which also has its own `/era/modern` and
+`/era/modern/random` (docs/all-eras-daily.md, section 5: the All eras daily is to take the home page). When the map
+data holds the older eras, `/era/<era>` and `/era/<era>/random` play each of them (see "The older eras").
 
 ## Running it
 
@@ -351,7 +352,9 @@ Three older eras are built from Cliopatria by the data build at the root of the 
 (1492 to 1879), named in `src/game/eras.ts`. They play as the modern era does, each on its own:
 
 - **Pages.** `/era/<era>` is its daily and `/era/<era>/random` its random rounds (`src/app/era/[era]/`), one page per
-  era built ahead; the proxy answers 404 for a name that is no era. The modern daily stays the home page. When the data
+  era built ahead, the modern era's too (`/era/modern`); the proxy answers 404 for a name that is no era. The home
+  page and `/random` still play the modern daily and its random rounds, until the All eras daily takes the home page;
+  every share text links an era's own page and names its era ("🌍 Modern · Dec 10, 2026 🌍"). When the data
   holds an older era, a Change era button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
   its years and two links, Daily and Random, and the line beside the button names the page's era with its years
   ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a

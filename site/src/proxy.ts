@@ -15,14 +15,15 @@
 //    (src/server/devflag.ts). A page under Cache Components sends its prerendered shell, with status 200, before its
 //    own check can run; this answers before the page is touched.
 //
-// 3. An older era's pages (src/app/era/[era]/) answer 404 with the not-found page for a name that is no era, for the
-//    same reason: their own notFound() would come after the shell's status 200.
+// 3. The eras' pages (src/app/era/[era]/: the modern era's own since docs/all-eras-daily.md, section 5, and the older
+//    eras') answer 404 with the not-found page for a name that is no era, for the same reason: their own notFound()
+//    would come after the shell's status 200.
 //
 // 4. The account page (src/app/account) answers 404 with the not-found page while sign-in is dark
 //    (src/server/signin-flag.ts), for the same reason. Read here, per request, so the switch needs no new build.
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { isOlderEra } from "./game/eras";
+import { isEra } from "./game/eras";
 import { devPagesOn, isDevPage } from "./server/devflag";
 import { isAccountPage, signInOn } from "./server/signin-flag";
 import { contentSecurityPolicy, newNonce } from "./server/security-headers";
@@ -31,8 +32,9 @@ import { contentSecurityPolicy, newNonce } from "./server/security-headers";
 const isApi = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
 
 /**
- * True for /era/<name> or /era/<name>/random whose name is not an older era's. The name is read decoded, as the route
- * reads its parameter (so /era/%6dedieval is the medieval era); a malformed escape is no era's name.
+ * True for /era/<name> or /era/<name>/random whose name is not one of the four eras' (the modern one included). The name
+ * is read decoded, as the route reads its parameter (so /era/%6dedieval is the medieval era); a malformed escape is no
+ * era's name.
  */
 export function isUnknownEra(pathname: string): boolean {
   const match = /^\/era\/([^/]+)(?:\/random)?\/?$/.exec(pathname);
@@ -43,7 +45,7 @@ export function isUnknownEra(pathname: string): boolean {
   } catch {
     return true;
   }
-  return !isOlderEra(name);
+  return !isEra(name);
 }
 
 export function proxy(request: NextRequest): NextResponse {

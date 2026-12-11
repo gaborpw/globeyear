@@ -38,7 +38,7 @@ async function openRandom(page: Page): Promise<Round> {
   });
   const mapAnswer = page.waitForResponse((r) => isMapFile(r.url(), "map"));
   const namesAnswer = page.waitForResponse((r) => isMapFile(r.url(), "names"));
-  await page.goto("/random");
+  await page.goto("/era/modern/random");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();

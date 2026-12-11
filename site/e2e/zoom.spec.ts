@@ -37,7 +37,7 @@ async function globeDrawn(page: Page) {
 }
 
 /** Opens a round on its first visit: How to play is closed, and the round is ready for a guess. */
-async function openRound(page: Page, path: "/" | "/random" = "/") {
+async function openRound(page: Page, path: "/era/modern" | "/era/modern/random" = "/era/modern") {
   const puzzle = page.waitForResponse(isPuzzle);
   expect((await page.goto(path))?.status()).toBe(200);
   const dialog = page.getByRole("dialog", { name: "How to play" });

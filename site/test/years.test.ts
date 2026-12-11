@@ -91,7 +91,7 @@ describe("the slider", () => {
 
 describe("the eras' addresses", () => {
   test("the modern era keeps / and /random; an older era is under /era/", () => {
-    expect([dailyPath("modern"), randomPath("modern")]).toEqual(["/", "/random"]);
+    expect([dailyPath("modern"), randomPath("modern")]).toEqual(["/era/modern", "/era/modern/random"]);
     expect([dailyPath("medieval"), randomPath("medieval")]).toEqual(["/era/medieval", "/era/medieval/random"]);
     expect(dailyPath("classical-ancient")).toBe("/era/classical-ancient");
   });

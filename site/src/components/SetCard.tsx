@@ -38,7 +38,7 @@ export function SetCard({ played, era, onAgain, justFinished }: Props) {
     if (justFinished) scoreRef.current?.focus();
   }, [justFinished]);
 
-  // the era's own random address, the modern one's /random too
+  // the era's own random address, the modern one's /era/modern/random too
   const share = () => setShareText({ ...summary, era }, window.location.origin + randomPath(era));
 
   return (

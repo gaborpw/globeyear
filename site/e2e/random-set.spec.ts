@@ -53,7 +53,7 @@ async function onScreen(page: Page, name: string, within: ReturnType<Page["getBy
 async function openNewSet(page: Page): Promise<SetView> {
   const state = page.waitForResponse(isSetGet);
   const made = page.waitForResponse(isSetPost);
-  await page.goto("/random");
+  await page.goto("/era/modern/random");
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await dialog.getByRole("button", { name: "Close" }).click();
   expect((await (await state).json()) as SetState).toEqual({ maps: 5, set: null });
@@ -164,13 +164,13 @@ for (const [name, device] of [["phone, 375 by 667", phone], ["phone, 320 by 568"
       await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       const scores = results.map((r) => r.score);
-      const address = `${new URL(baseURL!).origin}/random`;
+      const address = `${new URL(baseURL!).origin}/era/modern/random`;
       expect(copied).toBe(setShareText(daySummary(scores), address));
       // the day's look (Peter, 10 December 2026) with "Random set" for the date and no streak line: a square per map,
       // coloured by its score, the total, the era's random address and #globeyear
       const square = (score: number) => (score >= 90 ? "🟩" : score >= 75 ? "🟨" : score >= 50 ? "🟧" : "🟥");
       const total = scores.reduce((a, b) => a + b, 0);
-      expect(copied.split("\n")).toEqual(["🌍 Random set 🌍", `${scores.map(square).join("")} = ${total}`, "", address, "#globeyear"]);
+      expect(copied.split("\n")).toEqual(["🌍 Modern · Random set 🌍", `${scores.map(square).join("")} = ${total}`, "", address, "#globeyear"]);
       // no four digits but the address's port
       expect(copied.split("\n").filter((line) => line !== address).join("\n")).not.toMatch(/[0-9]{4}/);
       for (const r of results) {

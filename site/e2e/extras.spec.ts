@@ -34,7 +34,7 @@ const isPuzzle = (r: Response) => /\/api\/(daily|random)(\?|$)/.test(r.url());
 const isSpread = (url: string) => /\/api\/puzzle\/[^/]+\/spread$/.test(url);
 
 /** Opens a round on its first visit, closes How to play, and returns the puzzle the page was given. */
-async function openRound(page: Page, path: "/" | "/random"): Promise<PuzzleView> {
+async function openRound(page: Page, path: "/era/modern" | "/era/modern/random"): Promise<PuzzleView> {
   const puzzle = page.waitForResponse(isPuzzle);
   await page.goto(path);
   const help = page.getByRole("dialog", { name: "How to play" });
@@ -178,7 +178,7 @@ for (const [name, device] of [["a phone", pixel7], ["a 320 px phone", narrow], [
           await route.fulfill({ response, json: { ...body, clues: ["Abcdefghij klmnopqrs tuvwxyz abcdefghij (1900 to 1990)".slice(0, 50), "Bbcdefghij klmnopqrs tuvwxyz abcdefghij (until 1990)".slice(0, 50), "Cbcdefghij klmnopqrs tuvwxyz abcdefghij (from 1990)".slice(0, 50)] } });
         });
       }
-      const view = await openRound(page, "/");
+      const view = await openRound(page, "/era/modern");
       const reveal = page.getByRole("region", { name: "Your result" });
       // before the guess: no spread asked for, and none of it on the page
       expect(spreadAsked).toEqual([]);
@@ -242,17 +242,17 @@ for (const [name, device] of [["a phone", pixel7], ["a 320 px phone", narrow], [
 
     test("Share uses the device's share sheet when there is one: the address as its url, the rest as text, and nothing copied", async ({ page, baseURL }) => {
       await stubShare(page, "share");
-      const view = await openRound(page, "/");
+      const view = await openRound(page, "/era/modern");
       const result = await guess(page, "1990");
       await page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Share" }).click();
       await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
-      const origin = new URL(baseURL!).origin;
+      const address = `${new URL(baseURL!).origin}/era/modern`;
       const { shared, copied } = await recorded(page);
-      expect(shared).toEqual([forShareSheet(shareText({ number: view.number, distance: result.distance, score: result.score }, origin))]);
+      expect(shared).toEqual([forShareSheet(shareText({ number: view.number, distance: result.distance, score: result.score }, address))]);
       // the address goes to the sheet as its url, once: not also inside the text
       const [data] = shared as { text: string; url: string }[];
-      expect(data.url).toBe(origin);
-      expect(data.text).not.toContain(origin);
+      expect(data.url).toBe(address);
+      expect(data.text).not.toContain(address);
       expect(data.text.split("\n")).toHaveLength(3);
       expect(copied).toEqual([]);
       // it keeps its label: the sheet showed what happened
@@ -268,12 +268,12 @@ test.describe("Share on an iPhone", () => {
 
   test("the share sheet gets the whole text alone, the address on its last line, and no url", async ({ page, baseURL }) => {
     await stubShare(page, "share");
-    const view = await openRound(page, "/");
+    const view = await openRound(page, "/era/modern");
     const result = await guess(page, "1990");
     await page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Share" }).click();
     await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
-    const origin = new URL(baseURL!).origin;
-    expect((await recorded(page)).shared).toEqual([{ text: shareText({ number: view.number, distance: result.distance, score: result.score }, origin) }]);
+    const address = `${new URL(baseURL!).origin}/era/modern`;
+    expect((await recorded(page)).shared).toEqual([{ text: shareText({ number: view.number, distance: result.distance, score: result.score }, address) }]);
   });
 });
 
@@ -282,27 +282,28 @@ test.describe("Share without a share sheet", () => {
 
   test("with navigator.share missing, Share copies the text and says Copied", async ({ page, baseURL }) => {
     await stubShare(page, "missing");
-    const view = await openRound(page, "/");
+    const view = await openRound(page, "/era/modern");
     expect(await page.evaluate(() => "share" in navigator)).toBe(false);
     const result = await guess(page, "1990");
     await page.getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-    const origin = new URL(baseURL!).origin;
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, origin));
+    const address = `${new URL(baseURL!).origin}/era/modern`;
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareText({ number: view.number, distance: result.distance, score: result.score }, address));
   });
 
   test("when the share sheet refuses (anything but the player closing it), Share copies instead", async ({ page, baseURL }) => {
     await stubShare(page, "refuse");
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     await guess(page, "1990");
     await page.getByRole("button", { name: "Share" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-    const origin = new URL(baseURL!).origin;
-    expect((await recorded(page)).shared).toMatchObject([{ url: origin }]);
+    // the modern era's own random page (docs/all-eras-daily.md, section 5)
+    const address = `${new URL(baseURL!).origin}/era/modern/random`;
+    expect((await recorded(page)).shared).toMatchObject([{ url: address }]);
     // the copy is the whole text, the address on its last line
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toMatch(/^Globeyear Modern, random year\n/);
-    expect(copied.split("\n").at(-1)).toBe(origin);
+    expect(copied.split("\n").at(-1)).toBe(address);
   });
 });
 
@@ -311,7 +312,7 @@ test.describe("Share, pressed again or closed", () => {
 
   test("a second press while the first copy is still going does nothing: one write, and Copied", async ({ page }) => {
     await stubShare(page, "missing, slow clipboard");
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     await guess(page, "1990");
     const share = page.getByRole("region", { name: "Your result" }).getByRole("button", { name: "Share", exact: true });
     await share.click();
@@ -322,7 +323,7 @@ test.describe("Share, pressed again or closed", () => {
 
   test("when the share sheet ends with an AbortError, nothing is copied by itself, and a Copy button copies the text", async ({ page, baseURL }) => {
     await stubShare(page, "cancel");
-    const view = await openRound(page, "/");
+    const view = await openRound(page, "/era/modern");
     const result = await guess(page, "1990");
     const reveal = page.getByRole("region", { name: "Your result" });
     await reveal.getByRole("button", { name: "Share", exact: true }).click();
@@ -332,14 +333,14 @@ test.describe("Share, pressed again or closed", () => {
     await expect(reveal.getByRole("button", { name: "Share", exact: true })).toBeVisible();
     await copy.click();
     await expect(reveal.getByRole("button", { name: "Copied" })).toBeVisible();
-    const text = shareText({ number: view.number, distance: result.distance, score: result.score }, new URL(baseURL!).origin);
+    const text = shareText({ number: view.number, distance: result.distance, score: result.score }, `${new URL(baseURL!).origin}/era/modern`);
     expect((await recorded(page)).copied).toEqual([text]);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
   });
 
   test("in the Stats sheet, the old way of copying works inside the open dialog", async ({ page, baseURL }) => {
     await stubShare(page, "missing, no clipboard API");
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const result = await guess(page, "1990");
     await page.getByRole("button", { name: "Stats" }).click();
     const sheet = page.getByRole("dialog", { name: "Your stats" });
@@ -347,7 +348,7 @@ test.describe("Share, pressed again or closed", () => {
     await sheet.getByRole("button", { name: "Share stats" }).click();
     await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
     expect((await recorded(page)).fallbackIn).toEqual(["dialog"]);
-    const text = statsShareText({ current: 1, best: 1, played: 1, average: result.score }, new URL(baseURL!).origin);
+    const text = statsShareText({ current: 1, best: 1, played: 1, average: result.score }, `${new URL(baseURL!).origin}/era/modern`);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
     // the hidden text box is gone, and the focus is back in the sheet
     await expect(page.locator("textarea")).toHaveCount(0);
@@ -359,7 +360,7 @@ test.describe("today's spread, open", () => {
   test.use(pixel7);
 
   test("its button says what it does: Show how everyone did, then Hide how everyone did", async ({ page }) => {
-    const view = await openRound(page, "/");
+    const view = await openRound(page, "/era/modern");
     const today = await pageDate(page);
     // four other players of today's daily, counted, so the spread is open whatever else the database holds
     const sql = postgres(database.url, { max: 1, onnotice: () => {} });
@@ -396,7 +397,7 @@ test.describe("the countdown across midnight", () => {
     // on the next day as the guess is made and the reveal opens
     const now = new Date();
     await page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 30));
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     await page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 30));
     await guess(page, "1990");
     const reveal = page.getByRole("region", { name: "Your result" });
@@ -412,7 +413,7 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
     test("shows the best score, today's score in the calendar, the badges, the streak rule and Share stats, with no policy violation", async ({ page, baseURL }) => {
       const troubles = await watchForTrouble(page);
       await stubShare(page, "share");
-      await openRound(page, "/");
+      await openRound(page, "/era/modern");
       const result = await guess(page, "1990");
       const today = await pageDate(page);
 
@@ -446,9 +447,9 @@ for (const [name, device] of [["a phone", pixel7], ["a desktop", desktop]] as co
       await sheet.getByRole("button", { name: "Share stats" }).click();
       await expect.poll(async () => (await recorded(page)).shared).toHaveLength(1);
       expect((await recorded(page)).shared).toEqual([
-        forShareSheet(statsShareText({ current: 1, best: 1, played: 1, average: result.score }, new URL(baseURL!).origin)),
+        forShareSheet(statsShareText({ current: 1, best: 1, played: 1, average: result.score }, `${new URL(baseURL!).origin}/era/modern`)),
       ]);
-      expect((await recorded(page)).shared).toMatchObject([{ url: new URL(baseURL!).origin }]);
+      expect((await recorded(page)).shared).toMatchObject([{ url: `${new URL(baseURL!).origin}/era/modern` }]);
       expect(await sheet.innerText()).not.toContain("!");
       expect(troubles()).toEqual([]);
     });
@@ -459,7 +460,7 @@ test.describe("the calendar's months", () => {
   test.use(pixel7);
 
   test("a keyboard moves back to the first month played and forward again; each played day is labelled", async ({ page, context }) => {
-    const view = await openRound(page, "/");
+    const view = await openRound(page, "/era/modern");
     const result = await guess(page, "1990");
     const today = await pageDate(page);
     // the player is the cookie's: its id is the part before the dot

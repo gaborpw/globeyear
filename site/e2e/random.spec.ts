@@ -61,7 +61,7 @@ test.describe("on a phone", () => {
   test.use(pixel7);
 
   test("the daily offers Play random before the guess and after it, and it opens a random round", async ({ page }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     await expect(button(page, "Play random")).toBeVisible();
     await guess(page, "1990");
     await expect(button(page, "Play random")).toBeVisible();
@@ -76,7 +76,7 @@ test.describe("on a phone", () => {
   test("a random round's Skip map loads a new puzzle with no guess sent, and Play again follows a guess", async ({ page }) => {
     const guesses: Request[] = [];
     page.on("request", (r) => { if (isGuessRequest(r)) guesses.push(r); });
-    const first = await openRound(page, "/random");
+    const first = await openRound(page, "/era/modern/random");
     expect(first.kind).toBe("random");
 
     const skipped = page.waitForResponse(isRandom);
@@ -109,7 +109,7 @@ test.describe("on a phone", () => {
   test("leaving the daily for a random round before guessing leaves the daily unanswered and the streak untouched", async ({ page }) => {
     const guesses: Request[] = [];
     page.on("request", (r) => { if (isGuessRequest(r)) guesses.push(r); });
-    const daily = await openRound(page, "/");
+    const daily = await openRound(page, "/era/modern");
     expect(daily.kind).toBe("daily");
     expect(daily.result).toBeNull();
 
@@ -136,7 +136,7 @@ test.describe("on a phone", () => {
   });
 
   test("a new puzzle refused for too many requests shows the API's sentence, and Try again loads one", async ({ page }) => {
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     let refuse = true;
     await page.route("**/api/random", (route) => refuse
       ? route.fulfill({
@@ -156,7 +156,7 @@ test.describe("on a phone", () => {
   });
 
   test("while a guess is being sent Skip map waits, so the guess's result never lands on the next puzzle", async ({ page }) => {
-    await openRound(page, "/random");
+    await openRound(page, "/era/modern/random");
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route("**/api/guess", async (route) => {
@@ -172,7 +172,7 @@ test.describe("on a phone", () => {
   });
 
   test("the random page opened from the daily says so too when refused", async ({ page }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     await page.route("**/api/random", (route) => route.fulfill({
       status: 429,
       contentType: "application/json",
@@ -228,9 +228,9 @@ const wideFont = (page: Page) => page.evaluate(() => {
 for (const width of [375, 320]) {
   test(`on a ${width} px phone the button is 44 px, in its own row under the title, beside nothing it covers`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     await checkLayout(page, width, "Play random");
-    await openRound(page, "/random", false);
+    await openRound(page, "/era/modern/random", false);
     await checkLayout(page, width, "Skip map");
     if (HAS_ERAS) {
       await openRound(page, "/era/classical-ancient", false);
@@ -241,7 +241,7 @@ for (const width of [375, 320]) {
 
 test("on a 320 px phone with a wide font, the row still keeps clear of the zoom buttons, the era's years giving way", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await openRound(page, "/");
+  await openRound(page, "/era/modern");
   await wideFont(page);
   await checkLayout(page, 320, "Play random");
   if (HAS_ERAS) {
@@ -263,7 +263,7 @@ for (const width of [375, 320]) {
       await route.fulfill({ response: answer, json: { ...body, names: body.names.map((n) => ({ ...n, name: LONG })) } });
     });
     await page.setViewportSize({ width, height: 700 });
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     const canvas = (await page.locator("canvas").boundingBox())!;
     const tapped = page.getByTestId("tapped");
     // tap across the middle of the globe until one tap lands on land
@@ -285,7 +285,7 @@ test.describe("on a desktop, 1920 by 1080", () => {
   test.use(desktop);
 
   test("the button sits in the header's line, clear of the title, the tools and the zoom buttons", async ({ page }) => {
-    await openRound(page, "/");
+    await openRound(page, "/era/modern");
     await checkLayout(page, 1920, "Play random");
     await guess(page, "1990");
     await checkLayout(page, 1920, "Play random");

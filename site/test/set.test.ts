@@ -24,12 +24,13 @@ describe("a random set's words and size", () => {
 // A set's text is the day's look (Peter, 10 December 2026) with "Random set" in place of the date and no streak line:
 // the streak and the average are the daily's.
 describe("setShareText", () => {
-  const site = "https://globeyear.com/random";
+  // the address the set card gives: the modern era's own random page (randomPath)
+  const site = "https://globeyear.com/era/modern/random";
   // a square of each colour, 🟩🟨🟧🟩🟥, adding up to 372
   const peter = [95, 84, 61, 92, 40];
 
   test("Peter's look, exactly", () => {
-    expect(setShareText(daySummary(peter), site)).toBe(["🌍 Random set 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/random", "#globeyear"].join("\n"));
+    expect(setShareText(daySummary(peter), site)).toBe(["🌍 Modern · Random set 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/era/modern/random", "#globeyear"].join("\n"));
   });
 
   test("an older era puts its name first, with no years, and links to its own random page", () => {
@@ -52,6 +53,6 @@ describe("setShareText", () => {
   });
 
   test("the share sheet gets the address as its url, and the rest, #globeyear too, as its text", () => {
-    expect(forShareSheet(setShareText(daySummary(peter), site))).toEqual({ text: "🌍 Random set 🌍\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: site });
+    expect(forShareSheet(setShareText(daySummary(peter), site))).toEqual({ text: "🌍 Modern · Random set 🌍\n🟩🟨🟧🟩🟥 = 372\n\n#globeyear", url: site });
   });
 });
