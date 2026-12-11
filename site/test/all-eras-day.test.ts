@@ -276,12 +276,14 @@ describe("the eras of v0.5.0, over 20,000 days", () => {
     const { days, dailies } = long();
     const rng = seeded(2);
     const asked = range(500).map((i) => 1_000 + i * 30);
-    const started = performance.now();
-    for (const d of asked) {
+    // each day's arguments made first, so the time is the draws' alone
+    const args: AllErasDayOptions[] = asked.map((d) => {
       const around: AroundDay[] = [];
       for (let j = d - historyDays(REAL); j < d; j++) around.push({ offset: j - d, rounds: days[j] });
-      allErasDay(rng, { eras: REAL, around, eraDailies: dailies[d] });
-    }
+      return { eras: REAL, around, eraDailies: dailies[d] };
+    });
+    const started = performance.now();
+    for (const options of args) allErasDay(rng, options);
     expect((performance.now() - started) / asked.length).toBeLessThan(20);
   }, 30_000);
 });
@@ -490,6 +492,9 @@ describe("what the data and the database may hold", () => {
       // round by round: an era's map comes again only once every map of that era has come
       const seen = new Map<Era, Set<string>>();
       for (const [k, r] of day.entries()) {
+        // a place of its era's list, naming one of its maps: a place outside it would count as a map of its own
+        const ids = eras.find((e) => e.era === r.era)!.ids;
+        expect(Number.isInteger(r.place) && r.place >= 0 && r.place < ids.length, `round ${k + 1} of ${show(day)}`).toBe(true);
         const ofEra = seen.get(r.era) ?? new Set<string>();
         if (ofEra.has(id(r))) {
           repeats += 1;

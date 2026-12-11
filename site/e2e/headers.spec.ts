@@ -6,6 +6,7 @@
 // The server Playwright starts always has the development pages on (the globe's tests need /dev/globe), so the last
 // test starts a second production server of its own, on a free port, without the flag, and stops it when done.
 import { spawn } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -15,6 +16,13 @@ import { EDGE_ADDRESS, expect, forwardedFor, test } from "./fixtures";
 const FOOT = "Borders are approximate, drawn for world scale";
 // /random redirects to /era/modern/random since the All eras daily took the home page: the page itself is checked
 const PAGES = ["/", "/era/modern", "/era/modern/random", "/credits", "/no-such-page"];
+
+/**
+ * Whether the data holds an older era beside the modern one: the home page is then the All eras daily; with the modern
+ * era alone it plays the Modern daily in its place.
+ */
+const ERAS_DIR = path.join(process.cwd(), "data", "eras");
+const ALL_ERAS = existsSync(ERAS_DIR) && readdirSync(ERAS_DIR).some((era) => existsSync(path.join(ERAS_DIR, era, "index.json")));
 
 /** Today's date in UTC as YYYY-MM-DD: the server takes it whatever the test machine's zone. */
 const today = () => new Date().toISOString().slice(0, 10);
@@ -146,7 +154,8 @@ test.describe("security headers", () => {
 /** Collects what the Content Security Policy refuses, and any error the page logs, until the test reads it. */
 async function watchForTrouble(page: Page): Promise<() => Promise<string[]>> {
   const trouble: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") trouble.push(`console: ${m.text()}`); });
+  // with the address it came from: for a resource that failed to load, the resource's own
+  page.on("console", (m) => { if (m.type() === "error") trouble.push(`console: ${m.text()}${m.location().url ? ` (${m.location().url})` : ""}`); });
   page.on("pageerror", (e) => trouble.push(`page error: ${e.message}`));
   // runs in every page before its own scripts, so a refusal during loading is seen too
   await page.addInitScript(() => {
@@ -212,13 +221,24 @@ test.describe("the game under the policy", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
-    // "Play today's puzzle" goes home, to the All eras daily, its How to play opening once more
+    // "Play today's puzzle" goes home: to the All eras daily, its How to play opening once more; or, with the modern
+    // era alone in the data, to the Modern daily in its place, played above and with How to play seen
     await page.getByRole("main").getByRole("link", { name: "Play today's puzzle" }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByTestId("era-line")).toContainText("All eras");
-    await expect(help).toBeVisible();
+    if (ALL_ERAS) {
+      await expect(page.getByTestId("era-line")).toContainText("All eras");
+      await expect(help).toBeVisible();
+    } else {
+      // one era held: the line names no era, only the day
+      await expect(page.getByTestId("era-line")).toHaveText(/^Daily #\d+$/);
+      await expect(page.getByRole("region", { name: "Your result" })).toBeVisible();
+      await expect(help).toBeHidden();
+    }
 
-    expect(await troubles()).toEqual([]);
+    // with the modern era alone, the home page's ask for the All eras day is answered not_found (README, `&era=all`)
+    // before it plays the Modern daily, and the browser logs that 404: the one trouble allowed then
+    const expected = (t: string) => !ALL_ERAS && /status of 404 .*\/api\/day\?(.*&)?era=all(&|\)$)/.test(t);
+    expect((await troubles()).filter((t) => !expected(t))).toEqual([]);
   });
 });
 
