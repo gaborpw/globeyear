@@ -487,7 +487,7 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
   const eraYears = round ? rangeText(round.puzzle.range) : null;
 
   return (
-    <main className={styles.round} data-one-screen="">
+    <main className={era === "all" ? `${styles.round} ${styles.allEras}` : styles.round} data-one-screen="">
       <div className={styles.stage}>
         {status === "ready" && round ? (
           <div className={styles.globe}>
@@ -551,7 +551,12 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
                         <span className={styles.sep}> · </span>
                         <span className={styles.mapEra} data-testid="map-era">
                           {ERA_NAMES[round.puzzle.era]}
-                          <span className={styles.years}> ({rangeText(round.puzzle.range)})</span>
+                          {/* "Medieval (500–1491)" on one line; on a phone the years on a line of their own, no brackets */}
+                          <span className={styles.eraYears} data-testid="map-era-years">
+                            <span className={styles.paren}> (</span>
+                            {rangeText(round.puzzle.range)}
+                            <span className={styles.paren}>)</span>
+                          </span>
                         </span>
                       </>
                     ) : null}

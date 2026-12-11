@@ -51,16 +51,25 @@ async function dayOf(page: Page, date: string): Promise<AllErasDay> {
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
   a.x + 1 < b.x + b.width && b.x + 1 < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height;
 
-/** The era line clear of `others` that are on screen, and its map's era wholly inside it and the screen. */
+/**
+ * The era line clear of `others` that are on screen, and its map's era and the era's years wholly inside it and the
+ * screen: on a phone below 600 px the years on a line of their own under the era's name (Peter, 11 December 2026:
+ * "Extra header line"), on a wide screen beside it.
+ */
 async function lineIsClear(page: Page, others: Locator[], what: string) {
   const line = (await page.getByTestId("era-line").boundingBox())!;
   const era = (await page.getByTestId("map-era").boundingBox())!;
+  const years = (await page.getByTestId("map-era-years").boundingBox())!;
   const width = page.viewportSize()!.width;
-  expect(era.y + era.height, `${what}: the map's era is not cut off the line`).toBeLessThanOrEqual(line.y + line.height + 1);
-  expect(era.x + era.width, `${what}: the map's era is on the screen`).toBeLessThanOrEqual(width + 1);
+  for (const [name, box] of [["era", era], ["years", years]] as const) {
+    expect(box.y + box.height, `${what}: the map's ${name} is not cut off the line`).toBeLessThanOrEqual(line.y + line.height + 1);
+    expect(box.x + box.width, `${what}: the map's ${name} is on the screen`).toBeLessThanOrEqual(width + 1);
+  }
+  if (width < 600) expect(years.y, `${what}: the years on a line of their own, under the era's name`).toBeGreaterThan(era.y + 4);
+  else expect(Math.abs(years.y - era.y), `${what}: the years beside the era's name`).toBeLessThanOrEqual(4);
   expect(line.x + line.width, `${what}: the era line is on the screen`).toBeLessThanOrEqual(width + 1);
   // and the words fit their boxes: a line that cannot wrap runs past its box without the box growing
-  for (const id of ["era-line", "map-era", "day-progress"]) {
+  for (const id of ["era-line", "map-era", "map-era-years", "day-progress"]) {
     const fitsBox = await page.getByTestId(id).evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect(fitsBox, `${what}: the words of ${id} fit their box`).toBe(true);
   }

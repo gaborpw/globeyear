@@ -157,14 +157,19 @@
 
 /* On the All eras daily (docs/all-eras-daily.md, section 4), the map's own era and years, which the slider and the box
    take: on a line of its own under "Map 3 of 5" on a phone, in ink as the count is; after a dot on a wide screen's
-   single header line. On a phone the line has no room for the years beside the two buttons ("Ancient (1000 BC–AD 499)"
-   ran off a 375 px screen), so below 600 px the era's name stands alone: its years are in the era picker, in the
-   message for a year outside them, and on the reveal's line. */
+   single header line, "Medieval (500–1491)". On a phone the line has no room for the years beside the two buttons
+   ("Ancient (1000 BC–AD 499)" ran off a 375 px screen), so below 600 px they take a line of their own under the era's
+   name, with no brackets (Peter, 11 December 2026: "Extra header line"): the header is a line taller there, and the
+   zoom buttons, the tapped name and the globe's top keep below it (.allEras). */
 .row .mapEra {
   display: block;
   color: var(--ink);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.row .eraYears {
+  font-weight: 400;
 }
 
 .pill {
@@ -204,10 +209,27 @@
   }
 }
 
-/* The map's era stands alone below 600 px (.mapEra above): from there the line beside the buttons has room for its
-   years, "Early modern (1492–1879)" the longest. */
-@media (max-width: 599px) {
-  .row .mapEra .years {
+/* A phone held upright, below 600 px: the map's years on a line of their own under its era's name (.mapEra above),
+   and on the All eras daily everything under the header a line (16 px) lower: the zoom buttons, the tapped name, the
+   reveal's top and the band the globe keeps below (--zoom-top, from which the others follow), so the globe is a
+   little smaller. From 600 px the line beside the buttons has room for "Early modern (1492–1879)". */
+@media (max-width: 599px) and (max-aspect-ratio: 5/4) {
+  .row .eraYears {
+    display: block;
+  }
+
+  .row .paren {
+    display: none;
+  }
+
+  .allEras {
+    --zoom-top: calc(max(6px, env(safe-area-inset-top)) + 112px);
+  }
+}
+
+/* A phone on its side keeps the one header line, the map's years left out there below 600 px. */
+@media (max-width: 599px) and (min-aspect-ratio: 5/4) {
+  .row .eraYears {
     display: none;
   }
 }
@@ -237,6 +259,11 @@
 
   .row .years {
     display: none;
+  }
+
+  /* the All eras daily's line is four lines here: its day, the map's place, its era and the era's years */
+  .allEras .row p {
+    -webkit-line-clamp: 4;
   }
 }
 
@@ -359,7 +386,8 @@
   --tapped-right: calc(max(10px, env(safe-area-inset-right)) + 108px);
   position: absolute;
   z-index: 2;
-  top: calc(max(6px, env(safe-area-inset-top)) + 100px);
+  /* level with the zoom buttons (--zoom-top), which come down a line on the All eras daily on a phone */
+  top: calc(var(--zoom-top) + 4px);
   left: var(--tapped-left);
   right: var(--tapped-right);
   width: fit-content;
