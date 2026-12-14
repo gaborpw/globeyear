@@ -8,8 +8,17 @@
 //
 // These play the one-map daily (FIVE_MAP_FROM=off, playwright.config.ts); e2e/frame-five-map.spec.ts plays the
 // five-map daily in a frame, which needs the partitioned player cookie (site/README.md, "Shown in a frame").
-import type { Page } from "@playwright/test";
+import type { FrameLocator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+
+/**
+ * A year inside the era of the map on screen: the frame shows the home page, the All eras daily, each map of its own era.
+ * The slider's first place is the era's first year (a BC year is a negative place, written "200 BC").
+ */
+async function yearOnScreen(game: FrameLocator): Promise<string> {
+  const min = Number(await game.getByRole("slider", { name: "Year" }).getAttribute("min"));
+  return min < 0 ? `${-min} BC` : String(min);
+}
 
 test.use({ launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] } });
 
@@ -31,7 +40,7 @@ for (const parent of ["https://petergabor.com/", "https://www.petergabor.com/"])
     // Storage is kept apart per top-level site, so How to play opens as on a first visit
     const help = game.getByRole("dialog", { name: "How to play" });
     await help.getByRole("button", { name: "Close" }).click();
-    await game.getByRole("textbox", { name: "Year" }).fill("1990");
+    await game.getByRole("textbox", { name: "Year" }).fill(await yearOnScreen(game));
     await game.getByRole("button", { name: "Guess" }).click();
     await expect(game.getByRole("region", { name: "Your result" })).toContainText("/ 100");
   });

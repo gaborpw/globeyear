@@ -9,6 +9,15 @@
   overflow: hidden;
 }
 
+/* Nothing to see: the room below --globe-top, watched by Globe.tsx so the canvas is sized again when a page moves that
+   line and the box keeps its size. */
+.space {
+  position: absolute;
+  inset: var(--globe-top, 0px) 0 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .canvas {
   position: absolute;
   inset: var(--globe-top, 0px) 0 0;

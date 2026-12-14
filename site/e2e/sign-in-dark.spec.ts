@@ -26,7 +26,7 @@ test("no page links to sign-in while it is dark", async ({ page, request }) => {
   // nor the round's header (AccountButton.tsx): a round page's whole answer, its part finished per request included,
   // has no link to the account page
   for (const path of ["/", "/random"]) expect(await (await request.get(path)).text(), path).not.toContain('href="/account"');
-  await page.addInitScript(() => localStorage.setItem("gy_seen_howto", "1"));
+  await page.addInitScript(() => (localStorage.setItem("gy_seen_howto", "1"), localStorage.setItem("gy_seen_howto_all", "1")));
   await page.goto("/");
   await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");
   await expect(page.locator("header a[href='/account']")).toHaveCount(0);

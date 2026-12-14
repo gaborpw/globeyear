@@ -5,8 +5,12 @@
 .round {
   --bar-h: 68px;
   /* The globe's zoom buttons on a tall screen (Globe.tsx): where they start, level with the line a tapped name takes,
-     and how far down the reveal's panel must keep clear for them (the 44 px buttons side by side, 8 px to spare). */
-  --zoom-top: calc(max(6px, env(safe-area-inset-top)) + 96px);
+     and how far down the reveal's panel must keep clear for them (the 44 px buttons side by side, 8 px to spare).
+     They start at --zoom-top-least, or lower when the row under the title ends lower (--row-end, measured by
+     Round.tsx): its line takes more lines in a font wider than Apple's (Linux's, an Android phone's), and ran into
+     the buttons in CI's (pull request 104). */
+  --zoom-top-least: calc(max(6px, env(safe-area-inset-top)) + 96px);
+  --zoom-top: max(var(--zoom-top-least), calc(var(--row-end, 0px) + 6px));
   --zoom-clear: calc(var(--zoom-top) + 52px);
   /* On a tall screen, the band at the top that the globe's disc keeps below (.globe): the header's two rows, then the
      tapped name and the zoom buttons on one line under them. */
@@ -155,6 +159,23 @@
   display: none;
 }
 
+/* On the All eras daily (docs/all-eras-daily.md, section 4), the map's own era and years, which the slider and the box
+   take: on a line of its own under "Map 3 of 5" on a phone, in ink as the count is; after a dot on a wide screen's
+   single header line, "Medieval (500–1491)". On a phone the line has no room for the years beside the two buttons
+   ("Ancient (1000 BC–AD 499)" ran off a 375 px screen), so below 600 px they take a line of their own under the era's
+   name, with no brackets (Peter, 11 December 2026: "Extra header line"): the header is a line taller there, and the
+   zoom buttons, the tapped name and the globe's top keep below it (.allEras). */
+.row .mapEra {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.row .eraYears {
+  font-weight: 400;
+}
+
 .pill {
   flex: none;
   min-width: 44px;
@@ -192,6 +213,37 @@
   }
 }
 
+/* A phone held upright, below 600 px: the map's years on a line of their own under its era's name (.mapEra above),
+   and on the All eras daily everything under the header a line (16 px) lower: the zoom buttons, the tapped name, the
+   reveal's top and the band the globe keeps below (--zoom-top, from which the others follow), so the globe is a
+   little smaller. From 600 px the line beside the buttons has room for "Early modern (1492–1879)". */
+@media (max-width: 599px) and (max-aspect-ratio: 5/4) {
+  .row .eraYears {
+    display: block;
+  }
+
+  .row .paren {
+    display: none;
+  }
+
+  .allEras {
+    --zoom-top-least: calc(max(6px, env(safe-area-inset-top)) + 112px);
+  }
+
+  /* and in a wide font the era's name or its years may not fit beside the buttons: they wrap rather than run past the
+     line's box (the years after the dash only, Round.tsx), and the zoom buttons keep below the line (--row-end) */
+  .row .mapEra {
+    white-space: normal;
+  }
+}
+
+/* A phone on its side keeps the one header line, the map's years left out there below 600 px. */
+@media (max-width: 599px) and (min-aspect-ratio: 5/4) {
+  .row .eraYears {
+    display: none;
+  }
+}
+
 /* The narrowest phones (320 px): tighter still, and the line drops the era's years ("Ancient · Daily #8"; the era
    picker still names them), so it keeps to the row above the zoom buttons whatever the system font's width (Linux's
    is wider than Apple's). Three lines at most, whatever happens. */
@@ -217,6 +269,14 @@
 
   .row .years {
     display: none;
+  }
+
+  /* the All eras daily's line is four lines here, its day, the map's place, its era and the era's years, or more in a
+     wide font: never cut short, as the zoom buttons keep below it (--row-end) */
+  .allEras .row p {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
   }
 }
 
@@ -339,7 +399,8 @@
   --tapped-right: calc(max(10px, env(safe-area-inset-right)) + 108px);
   position: absolute;
   z-index: 2;
-  top: calc(max(6px, env(safe-area-inset-top)) + 100px);
+  /* level with the zoom buttons (--zoom-top), which come down a line on the All eras daily on a phone */
+  top: calc(var(--zoom-top) + 4px);
   left: var(--tapped-left);
   right: var(--tapped-right);
   width: fit-content;
@@ -498,6 +559,11 @@ a.action {
    The same breakpoint as the reveal's; a phone on its side (under 500 px tall) keeps the header over the globe,
    whose room it could not spare. */
 @media (min-aspect-ratio: 5/4) and (min-height: 500px) {
+  /* the header is out of the globe's way here, so where its row ends moves nothing in the globe's box */
+  .round {
+    --zoom-top: var(--zoom-top-least);
+  }
+
   .stage {
     display: flex;
     flex-direction: column;
@@ -538,6 +604,10 @@ a.action {
   .row .progress {
     display: inline;
     font-size: 12px;
+  }
+
+  .row .mapEra {
+    display: inline;
   }
 
   .row .sep {

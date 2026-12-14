@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { ERA_NAMES, ERAS, OLDER_ERAS, dailyPath, isEra, randomPath } from "../src/game/eras";
-import { crossesYearZero, eraTitle, fromSlider, rangeText, spanText, toSlider, yearText, yearsIn } from "../src/game/years";
+import { ERA_NAMES, ERAS, OLDER_ERAS, dailyName, dailyPath, isEra, randomPath } from "../src/game/eras";
+import { crossesYearZero, dailyTitle, eraTitle, fromSlider, rangeText, spanText, toSlider, yearText, yearsIn } from "../src/game/years";
 
 // Years before AD 1 are negative and there is no year 0, as the older eras' data counts them (proposal section 3).
 
@@ -90,7 +90,9 @@ describe("the slider", () => {
 });
 
 describe("the eras' addresses", () => {
-  test("the modern era keeps / and /random; an older era is under /era/", () => {
+  test("every era is under /era/, the modern one too; the All eras daily is the home page", () => {
+    expect(dailyPath("all")).toBe("/");
+    expect([dailyName("all"), dailyName("modern"), dailyName("early-modern")]).toEqual(["All eras", "Modern", "Early modern"]);
     expect([dailyPath("modern"), randomPath("modern")]).toEqual(["/era/modern", "/era/modern/random"]);
     expect([dailyPath("medieval"), randomPath("medieval")]).toEqual(["/era/medieval", "/era/medieval/random"]);
     expect(dailyPath("classical-ancient")).toBe("/era/classical-ancient");
@@ -103,6 +105,9 @@ describe("an era's name with its years", () => {
     expect(rangeText({ min: 500, max: 1491 })).toBe("500–1491");
     expect(eraTitle("classical-ancient", { min: -1000, max: 499 })).toBe("Ancient (1000 BC–AD 499)");
     expect(eraTitle("medieval", { min: 500, max: 1491 })).toBe("Medieval (500–1491)");
+    // a daily's title: an era's as above, the All eras daily's never with years (its maps are of every era's)
+    expect(dailyTitle("medieval", { min: 500, max: 1491 })).toBe("Medieval (500–1491)");
+    expect(dailyTitle("all", { min: -1000, max: 2025 })).toBe("All eras");
     expect(eraTitle("early-modern", { min: 1492, max: 1879 })).toBe("Early modern (1492–1879)");
   });
 

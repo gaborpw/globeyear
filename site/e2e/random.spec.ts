@@ -121,10 +121,10 @@ test.describe("on a phone", () => {
     expect(guesses).toHaveLength(0);
     expect(await stats(page)).toMatchObject({ daily: { played: 0, current: 0, best: 0 }, random: { played: 0 } });
 
-    // back to the daily by the title: the same puzzle, still to be guessed
+    // back to the daily, at its own page (the title now goes home, to the All eras daily): the same puzzle, still to be
+    // guessed
     const back = page.waitForResponse(isPuzzle);
-    await page.getByRole("link", { name: "Globeyear" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await page.goto("/era/modern");
     const again: PuzzleView = await (await back).json();
     expect([again.kind, again.puzzleId, again.number, again.result]).toEqual(["daily", daily.puzzleId, daily.number, null]);
     await expect(page.getByRole("textbox", { name: "Year" })).toHaveValue("");

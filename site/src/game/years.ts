@@ -4,7 +4,7 @@
 // Written as the data's clues write them: "509 BC", "1066", and "AD 14" where BC years are about. Pure, with no Node
 // imports, so the browser can use it too.
 import { ERA_NAMES } from "./eras";
-import type { Era } from "./eras";
+import type { Daily, Era } from "./eras";
 
 /** A range of years, both ends included. */
 export type Range = { min: number; max: number };
@@ -62,4 +62,9 @@ export function rangeText(range: Range): string {
 /** An era's name with its years, as the page writes it (Peter, 3 December 2026): "Medieval (500–1491)". Without a range, its name alone. */
 export function eraTitle(era: Era, range?: Range): string {
   return range ? `${ERA_NAMES[era]} (${rangeText(range)})` : ERA_NAMES[era];
+}
+
+/** A daily's title: an era's as eraTitle gives it, or "All eras", never with years (its maps are of every era's). */
+export function dailyTitle(daily: Daily, range?: Range): string {
+  return daily === "all" ? "All eras" : eraTitle(daily, range);
 }

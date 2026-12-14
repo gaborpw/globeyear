@@ -74,20 +74,29 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    // Today's All eras day, written with an Ancient map in it before any spec asks for it (e2e/all-eras.setup.ts), so
+    // the All eras specs meet BC years on the slider every run.
+    {
+      name: "all-eras-day",
+      testMatch: /all-eras\.setup\.ts$/,
+    },
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       testIgnore: [FIVE_MAP_SPEC, SIGN_IN_SPEC],
+      dependencies: ["all-eras-day"],
     },
     {
       name: "five-map",
       use: { ...devices["Desktop Chrome"], baseURL: fiveMapURL },
       testMatch: FIVE_MAP_SPEC,
+      dependencies: ["all-eras-day"],
     },
     {
       name: "sign-in",
       use: { ...devices["Desktop Chrome"], baseURL: signInURL },
       testMatch: SIGN_IN_SPEC,
+      dependencies: ["all-eras-day"],
     },
   ],
   webServer: [

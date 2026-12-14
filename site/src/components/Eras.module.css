@@ -58,6 +58,13 @@
   font: 600 18px/1.25 Georgia, "Iowan Old Style", "Times New Roman", serif;
 }
 
+/* The All eras entry's one line under its name, in place of an era's years. */
+.about {
+  margin: 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+
 .links {
   display: flex;
   gap: 8px;

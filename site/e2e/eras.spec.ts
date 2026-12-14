@@ -53,13 +53,15 @@ async function open(page: Page, path: string): Promise<PuzzleView> {
 test.describe("with older eras in the data", () => {
   test("the Change era button opens the era picker, which lists every era the data holds with its years", async ({ page }) => {
     test.skip(held.length === 0, "the data has no older era");
-    const view = await open(page, "/");
+    // the Modern daily's own page (the home page is the All eras daily's, e2e/all-eras-five-map.spec.ts)
+    const view = await open(page, "/era/modern");
     expect(view.eras.map((e) => e.era)).toEqual(["modern", ...held]);
     await expect(page.getByTestId("era-line")).toHaveText(`Modern (${view.range.min}–${view.range.max}) · Daily #${view.number}`);
     await page.getByRole("button", { name: CHANGE_ERA, exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Eras" });
     await expect(sheet).toBeVisible();
-    const names = [`Modern (${view.range.min}–${view.range.max})`, ...held.map((e) => NAMES[e])];
+    // the All eras daily first, then every era the data holds
+    const names = ["All eras", `Modern (${view.range.min}–${view.range.max})`, ...held.map((e) => NAMES[e])];
     await expect(sheet.getByRole("heading", { level: 3 })).toHaveText(names);
     await expect(sheet.getByRole("link", { name: "Daily, Modern" })).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
@@ -68,7 +70,7 @@ test.describe("with older eras in the data", () => {
 
   test("the era picker goes to an era's daily", async ({ page }) => {
     needs("classical-ancient", "medieval");
-    const view = await open(page, "/");
+    const view = await open(page, "/era/modern");
     await page.getByRole("button", { name: CHANGE_ERA, exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Eras" });
     await expect(sheet.getByRole("link", { name: "Random, Medieval" })).toHaveAttribute("href", "/era/medieval/random");
@@ -222,6 +224,7 @@ test.describe("without older eras in the data", () => {
   test.skip(held.length > 0, "the data has an older era");
 
   test("the home page offers no era, and an era's page says it is not here", async ({ page }) => {
+    // the home page's All eras daily needs two eras: with the modern era alone it plays the Modern daily in its place
     const view = await open(page, "/");
     expect(view.eras.map((e) => e.era)).toEqual(["modern"]);
     await expect(page.getByRole("button", { name: CHANGE_ERA, exact: true })).toHaveCount(0);

@@ -1,10 +1,12 @@
 # Globeyear site
 
 The website for Globeyear, a daily game: you see a world map on a globe and guess its year. It is a Next.js app with
-its own `package.json`, kept apart from the data build at the root of the repository. `/` plays the day's puzzle and
-`/random` a random year (see "The round" below), both the modern era's, which also has its own `/era/modern` and
-`/era/modern/random` (docs/all-eras-daily.md, section 5: the All eras daily is to take the home page). When the map
-data holds the older eras, `/era/<era>` and `/era/<era>/random` play each of them (see "The older eras").
+its own `package.json`, kept apart from the data build at the root of the repository. `/` plays the All eras daily
+(docs/all-eras-daily.md): five maps a day, each from one of the eras, each guessed inside its own era. Each era has its
+own daily and random rounds at `/era/<era>` and `/era/<era>/random`, the modern era's at `/era/modern` and
+`/era/modern/random` (see "The round" and "The older eras" below). `/random` redirects to `/era/modern/random` (307,
+kept free for All eras random sets later) and `/all` to `/` (308). With the modern era alone in the data, `/` plays the
+Modern daily.
 
 ## Running it
 
@@ -263,8 +265,8 @@ platform's proxy once deployed (`docs/deploy.md` at the root of the repository).
 
 ## The round
 
-`src/components/Round.tsx` is the screen a player plays on, for `/` (the daily, for the browser's own local date) and
-`/random`. Both pages are prerendered HTML that holds no puzzle: the round asks the API for one once it runs in the
+`src/components/Round.tsx` is the screen a player plays on, for `/` (the All eras daily, for the browser's own local
+date), each era's daily at `/era/<era>` and its random rounds at `/era/<era>/random`. Both pages are prerendered HTML that holds no puzzle: the round asks the API for one once it runs in the
 browser (`src/lib/api.ts`), and the year, the span and the clues arrive only in the guess's answer. One layout serves
 phone and desktop: the globe fills the screen above a slim bar (the year slider and number box of `YearPicker.tsx`, and
 Guess), and the page never scrolls. A round starts with no year (Peter's phone test, 9 December 2026: a year preset to
@@ -353,8 +355,8 @@ Three older eras are built from Cliopatria by the data build at the root of the 
 
 - **Pages.** `/era/<era>` is its daily and `/era/<era>/random` its random rounds (`src/app/era/[era]/`), one page per
   era built ahead, the modern era's too (`/era/modern`); the proxy answers 404 for a name that is no era. The home
-  page and `/random` still play the modern daily and its random rounds, until the All eras daily takes the home page;
-  every share text links an era's own page and names its era ("🌍 Modern · Dec 10, 2026 🌍"). When the data
+  page is the All eras daily, the era picker's first entry; every share text links its daily's own page and names it
+  ("🌍 Modern · Dec 10, 2026 🌍", "🌍 All eras · Dec 10, 2026 🌍" with an era mark before each square). When the data
   holds an older era, a Change era button under the title opens the era picker (`Eras.tsx`), a sheet listing each era with
   its years and two links, Daily and Random, and the line beside the button names the page's era with its years
   ("Medieval (500–1491) · Daily #12"). The button has a row of its own because the header's row has no room for a
@@ -488,7 +490,10 @@ and only once the new files are checked, so a failed run leaves the old data in 
   production build on port 3100 (or the port in `E2E_PORT`), with the development pages on. `E2E_PORT=3110 npm run
   test:e2e` uses another port, so two checkouts can run them at once. A server already running on that port is never
   reused, since its database and settings cannot be checked: the run stops at once, saying the port is in use; stop
-  that server or pick another `E2E_PORT`. `e2e/headers.spec.ts` also starts a second
+  that server or pick another `E2E_PORT`. Before the specs, `e2e/all-eras.setup.ts` writes today's All eras day with an
+  Ancient map in it (a fresh database is needed for that: the run stops saying so when the day was drawn before), so
+  the All eras specs meet BC years every run; with `ALL_ERAS_SCREENS=<folder>` they also save phone and desktop
+  pictures of a map, its reveal and the day card there. `e2e/headers.spec.ts` also starts a second
   production server of its own, on a free port and without the development pages, to check that `/dev/globe` answers
   404 there. Each test sends a client address of its own in `X-Forwarded-For`, followed by a stand-in for Railway's edge
   as Railway writes the header (`e2e/fixtures.ts`, which every spec takes `test` and `expect` from), so the

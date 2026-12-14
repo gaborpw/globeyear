@@ -13,10 +13,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { fiveMapDailies } from "../game/day";
 import { dailyPath } from "../game/eras";
-import type { Era } from "../game/eras";
+import type { Daily } from "../game/eras";
 import { badges, daysToGo, nextMilestone } from "../game/milestones";
 import { statsShareText } from "../game/share";
-import { eraTitle } from "../game/years";
+import { dailyTitle } from "../game/years";
 import { getStats, localDate } from "../lib/api";
 import type { Stats as PlayerStats } from "../lib/api";
 import { Calendar } from "./Calendar";
@@ -35,7 +35,7 @@ const FAILED = "Can't load your stats. Check your connection and try again.";
  * The player's stats and how asking for them went. `load` asks again; `reset` forgets the numbers held (and any answer
  * still on its way), for after a guess, so nothing reads a streak from before it.
  */
-export function useStats(era: Era = "modern"): { stats: PlayerStats | null; failed: boolean; load: () => void; reset: () => void } {
+export function useStats(era: Daily = "modern"): { stats: PlayerStats | null; failed: boolean; load: () => void; reset: () => void } {
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [failed, setFailed] = useState(false);
   // the number of the latest request: an older answer that comes back after it is dropped
@@ -73,8 +73,11 @@ type Props = {
   failed: boolean;
   /** Asks for the stats again, from Try again. */
   onRetry: () => void;
-  /** The era whose stats these are, named over them when the data holds older eras, and its years once known. */
-  era?: Era;
+  /**
+   * The daily whose stats these are, named over them, and its years once known: an era's, or "all", the All eras daily's
+   * own (docs/all-eras-daily.md, section 6), named with no years and with no random line (it has no random play).
+   */
+  era?: Daily;
   range?: { min: number; max: number };
   /**
    * True on a five-map day's page, or a random set's: the streak rule and Share stats speak of days of five maps, and
@@ -211,11 +214,12 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
     const share = () =>
       statsShareText(
         { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range, days },
-        window.location.origin + dailyPath(era),
+        // the All eras daily's page is the home page: the site's address alone, as its day's share text gives it
+        window.location.origin + (era === "all" ? "" : dailyPath(era)),
       );
     body = (
       <>
-        <h3 className={styles.heading}>{`${eraTitle(era)} daily`}</h3>
+        <h3 className={styles.heading}>{`${dailyTitle(era)} daily`}</h3>
         <dl className={styles.tiles}>
           <Tile label="Played" value={daily.played} />
           <Tile label="Average" value={daily.average} />
@@ -229,7 +233,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
         {/* the player's own date as the stats are drawn: the calendar's last month */}
         <Calendar days={daily.days} today={localDate()} />
         <Spread buckets={daily.buckets} />
-        <p className={styles.random}>{randomLine(stats.random, days)}</p>
+        {era === "all" ? null : <p className={styles.random}>{randomLine(stats.random, days)}</p>}
         <ShareButton label="Share stats" text={share} className={styles.share} />
       </>
     );
@@ -240,7 +244,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
     <dialog ref={ref} className={styles.dialog} aria-labelledby="stats-title" onCancel={onClose} onClose={onClose} onClick={onClick} onKeyDown={keepTabInside}>
       <div ref={sheetRef} className={styles.sheet}>
         <h2 id="stats-title" className={styles.title}>
-          {`Your stats: ${eraTitle(era, range)}`}
+          {`Your stats: ${dailyTitle(era, range)}`}
         </h2>
         {body}
         <p className={styles.kept}>{KEPT_HERE}</p>

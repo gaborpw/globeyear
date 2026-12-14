@@ -27,15 +27,28 @@ export function isOlderEra(value: unknown): value is OlderEra {
 }
 
 /**
- * The address of an era's daily: /era/<era>, the modern era's too (/era/modern), its own address since the All eras
- * daily is to take the home page (docs/all-eras-daily.md, section 5). The home page plays the modern daily as well
- * until then, so links to it keep working.
+ * Which daily a page plays: an era's own, or "all", the All eras daily (docs/all-eras-daily.md): five maps a day, each
+ * from one of the eras, each guessed inside its own era.
  */
-export function dailyPath(era: Era): string {
-  return `/era/${era}`;
+export type Daily = Era | "all";
+
+/** What the page calls a daily: its era's name, or "All eras". */
+export function dailyName(daily: Daily): string {
+  return daily === "all" ? "All eras" : ERA_NAMES[daily];
 }
 
-/** The address of an era's random rounds: /era/<era>/random, the modern era's too (/random plays it as well, for now). */
+/**
+ * The address of a daily: the home page for the All eras daily (Peter, 10 December 2026, answer C: "All eras is home"),
+ * /era/<era> for an era's own, the modern one's too (/era/modern, docs/all-eras-daily.md, section 5).
+ */
+export function dailyPath(daily: Daily): string {
+  return daily === "all" ? "/" : `/era/${daily}`;
+}
+
+/**
+ * The address of an era's random rounds: /era/<era>/random, the modern era's too (/random redirects there for now,
+ * kept free for the All eras daily's own random sets, if they come: docs/all-eras-daily.md, section 7).
+ */
 export function randomPath(era: Era): string {
   return `/era/${era}/random`;
 }

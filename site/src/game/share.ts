@@ -45,6 +45,19 @@
 //   500, which the text leaves unsaid).
 // - No "off by" and no score per map: five of those would give too much away.
 //
+// The All eras daily's text (docs/all-eras-daily.md, section 6) has the same look, with "All eras" before the date, its
+// era's mark before each map's square (🏺 Ancient, 🏰 Medieval, ⛵ Early modern, 🏢 Modern: each drawn as an emoji by
+// default, Unicode's Emoji_Presentation), and the home page's address, the All eras daily's own:
+//
+//   🌍 All eras · Dec 10, 2026 🌍
+//   🔥 5 | Avg. Score: 78
+//   🏺🟩 🏰🟨 🏰🟧 ⛵🟩 🏢🟥 = 372
+//
+//   https://globeyear.com
+//   #globeyear
+//
+// The marks go with their squares in the day's common order. An era is no spoiler: the page names it before the guess.
+//
 // A random set's text (the set card's Share) has the same look with "Random set" in place of the date ("🌍 Modern ·
 // Random set 🌍", "🌍 Medieval · Random set 🌍") and no streak line, since the streak and the average belong to the
 // daily. Its address is the era's random page.
@@ -62,8 +75,8 @@
 // link there. An iPhone or iPad still gets the whole text alone, in its own order (shareDataFor in src/lib/share.ts
 // says why).
 import { isLocalDate } from "./dates";
-import { ERA_NAMES } from "./eras";
-import type { Era } from "./eras";
+import { dailyName } from "./eras";
+import type { Daily, Era } from "./eras";
 import { squares } from "./score";
 import { eraTitle } from "./years";
 import type { Range } from "./years";
@@ -91,8 +104,12 @@ export function scoreBand(score: number): string {
   return "";
 }
 
-/** "Globeyear Modern", or "Globeyear Medieval (500–1491)" for an older era with its range. */
-const titleOf = (era: Era = "modern", range?: Range) => `Globeyear ${era === "modern" ? ERA_NAMES.modern : eraTitle(era, range)}`;
+/** "Globeyear Modern", "Globeyear All eras", or "Globeyear Medieval (500–1491)" for an older era with its range. */
+const titleOf = (era: Daily = "modern", range?: Range) =>
+  `Globeyear ${era === "modern" || era === "all" ? dailyName(era) : eraTitle(era, range)}`;
+
+/** Each era's mark before its map's square in the All eras daily's text (docs/all-eras-daily.md, section 6). */
+export const ERA_MARKS: Record<Era, string> = { "classical-ancient": "🏺", medieval: "🏰", "early-modern": "⛵", modern: "🏢" };
 
 /**
  * The text Share sends. `number` is the daily's number, or null for a random round; `era` is the modern one unless
@@ -137,18 +154,22 @@ export function scoreSquare(score: number): string {
 /** The numbers of five maps played, as daySummary (src/game/day.ts) gives them: each map's score, and their total. */
 type Played = { scores: readonly number[]; total: number };
 
-/** A five-map text's first line: `label` (the date, or "Random set") between two globes, the era's name first. */
-const headLine = (label: string, era: Era = "modern") => `🌍 ${ERA_NAMES[era]} · ${label} 🌍`;
+/** A five-map text's first line: `label` (the date, or "Random set") between two globes, the daily's name first. */
+const headLine = (label: string, era: Daily = "modern") => `🌍 ${dailyName(era)} · ${label} 🌍`;
 
-/** A square per map, in the order given, then " = " and their total. */
-const squaresLine = (scores: readonly number[], total: number) => `${scores.map(scoreSquare).join("")} = ${total}`;
+/**
+ * A square per map, in the order given, then " = " and their total; with `marks` (the All eras daily's), each square
+ * after its map's era mark, the pairs apart.
+ */
+const squaresLine = (scores: readonly number[], total: number, marks?: readonly string[]) =>
+  `${marks ? scores.map((s, i) => `${marks[i]}${scoreSquare(s)}`).join(" ") : scores.map(scoreSquare).join("")} = ${total}`;
 
 /** The player's daily numbers in the era as the Stats sheet shows them: the current streak and the average. */
 export type DailyNumbers = { streak: number; average: number };
 
 /**
  * The text Share sends after a five-map day: the day's date (`date`, the player's YYYY-MM-DD the day was started on)
- * between two globes, with the era's name before it; the streak and the average of `daily` when they are known;
+ * between two globes, with the daily's name before it; the streak and the average of `daily` when they are known;
  * a square per map and the five's total; a blank line, the address and #globeyear. `daily` is null (or left out)
  * until the stats after the day are in, or when they could not be loaded: its line is then left out, never guessed.
  *
@@ -156,27 +177,32 @@ export type DailyNumbers = { streak: number; average: number };
  * squares go in the day's common order, the same for everyone, so that the third square is the same map in every
  * friend's text. `common` (DayView's) gives the player's map numbers in that order: [2, 5, 1, 4, 3] puts their map 2
  * first. Without it, or with anything that is not an order of the maps, the squares stay in the player's order.
+ *
+ * On the All eras daily (`era` "all"), `eras` gives each map's era in the player's order, as `scores` does: each square
+ * then follows its era's mark (ERA_MARKS), the pair in the day's common order. Without `eras`, one for each score, the
+ * squares go alone.
  */
 export function dayShareText(
-  d: Played & { date: string; era?: Era; common?: readonly number[] | null; daily?: DailyNumbers | null },
+  d: Played & { date: string; era?: Daily; common?: readonly number[] | null; daily?: DailyNumbers | null; eras?: readonly Era[] | null },
   url: string,
 ): string {
+  const marks = d.eras && d.eras.length === d.scores.length ? inCommonOrder(d.eras.map((e) => ERA_MARKS[e]), d.common) : undefined;
   return [
     headLine(shareDate(d.date), d.era),
     ...(d.daily ? [`🔥 ${Math.round(d.daily.streak)} | Avg. Score: ${Math.round(d.daily.average)}`] : []),
-    squaresLine(inCommonOrder(d.scores, d.common), d.total),
+    squaresLine(inCommonOrder(d.scores, d.common), d.total, marks),
     "",
     url,
     HASHTAG,
   ].join("\n");
 }
 
-/** The scores (in the player's order) in the day's common order, when `common` is an order of them; else as they are. */
-function inCommonOrder(scores: readonly number[], common: readonly number[] | null | undefined): readonly number[] {
-  if (!common || common.length !== scores.length) return scores;
+/** The maps' items (in the player's order) in the day's common order, when `common` is an order of them; else as they are. */
+function inCommonOrder<T>(items: readonly T[], common: readonly number[] | null | undefined): readonly T[] {
+  if (!common || common.length !== items.length) return items;
   const sorted = [...common].sort((a, b) => a - b);
-  if (!sorted.every((k, i) => k === i + 1)) return scores;
-  return common.map((k) => scores[k - 1]);
+  if (!sorted.every((k, i) => k === i + 1)) return items;
+  return common.map((k) => items[k - 1]);
 }
 
 /**
@@ -185,7 +211,7 @@ function inCommonOrder(scores: readonly number[], common: readonly number[] | nu
  * `days` names the count as days, as it reads once dailies are five maps (a day is all five).
  */
 export function statsShareText(
-  s: { current: number; best: number; played: number; average: number | null; era?: Era; range?: Range; days?: boolean },
+  s: { current: number; best: number; played: number; average: number | null; era?: Daily; range?: Range; days?: boolean },
   url: string,
 ): string {
   return [

@@ -4,12 +4,14 @@
 // first, each with its years and two links: its daily and its random rounds, at /era/<era> and /era/<era>/random
 // (src/app/era/), the modern era's too (/era/modern, docs/all-eras-daily.md, section 5; the home page and /random play
 // it as well, for now). The page it is on is marked as current, by its era and kind, whatever its address.
-// The round opens it from its Change era button, which shows only when the data holds an older era.
+// The round opens it from its Change era button, which shows only when the data holds an older era. Its first entry is
+// the All eras daily, the home page (docs/all-eras-daily.md, sections 4 and 5): five maps a day, each from one era,
+// with its Daily link only (its random sets wait, section 7).
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";
 import { ERA_NAMES, dailyPath, randomPath } from "../game/eras";
-import type { Era } from "../game/eras";
+import type { Daily } from "../game/eras";
 import { eraTitle } from "../game/years";
 import type { EraRange } from "../lib/api";
 import { keepTabInside } from "./HowToPlay";
@@ -20,8 +22,8 @@ type Props = {
   onClose: () => void;
   /** The eras the data holds, with their years. */
   eras: EraRange[];
-  /** The page's own era and kind, marked as the current page. */
-  era: Era;
+  /** The page's own daily (an era, or "all" for the All eras daily) and kind, marked as the current page. */
+  era: Daily;
   kind: "daily" | "random";
 };
 
@@ -48,6 +50,24 @@ export function Eras({ open, onClose, eras, era, kind }: Props) {
         </h2>
         <p>Each era has its own daily map, random rounds and stats.</p>
         <ul className={styles.list}>
+          <li className={styles.era}>
+            <div>
+              <h3 className={styles.name}>All eras</h3>
+              <p className={styles.about}>Five maps a day, each from one era.</p>
+            </div>
+            <div className={styles.links}>
+              <Link
+                href={dailyPath("all")}
+                prefetch={false}
+                className={styles.link}
+                aria-label="Daily, All eras"
+                aria-current={era === "all" && kind === "daily" ? "page" : undefined}
+                onClick={onClose}
+              >
+                Daily
+              </Link>
+            </div>
+          </li>
           {eras.map((e) => {
             const here = e.era === era;
             return (

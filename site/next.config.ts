@@ -17,6 +17,16 @@ const nextConfig: NextConfig = {
   // The image optimizer off: the site shows no image through next/image, and with it on /_next/image fetches any
   // address on the site (the API's GET routes among them) for whoever asks. Off, that address answers 404.
   images: { unoptimized: true },
+  // Addresses that moved when the All eras daily took the home page (docs/all-eras-daily.md, section 5). /all, the
+  // address the design first gave it, goes to the home page for good (308). /random, the Modern random rounds' old
+  // address, goes to their own page for now (307, not cached), so it stays free for the All eras daily's own random
+  // sets if they come (section 7). Both are answered before the proxy and before any page.
+  async redirects() {
+    return [
+      { source: "/all", destination: "/", permanent: true },
+      { source: "/random", destination: "/era/modern/random", permanent: false },
+    ];
+  },
   // The fixed security headers on every answer, files and the not-found page included. The Content Security Policy
   // holds a nonce made per answer, so src/proxy.ts sends it. Read when the server starts (`next dev`) or when the site
   // is built (`next build`, always production), so Strict-Transport-Security is never sent by `next dev`.
