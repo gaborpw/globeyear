@@ -277,10 +277,19 @@ test.describe("the globe", () => {
         if (type === "resize" && live.delete(fn)) w.__resize--;
         return remove(type, fn, o);
       }) as typeof window.removeEventListener;
+      // an observer counts once, from its first observe to its disconnect, however many elements it watches (the
+      // globe's watches its box and the room below --globe-top)
       const Original = window.ResizeObserver;
+      const observing = new WeakSet<ResizeObserver>();
       window.ResizeObserver = class extends Original {
-        observe(target: Element, options?: ResizeObserverOptions) { w.__observers++; super.observe(target, options); }
-        disconnect() { w.__observers = Math.max(0, w.__observers - 1); super.disconnect(); }
+        observe(target: Element, options?: ResizeObserverOptions) {
+          if (!observing.has(this)) { observing.add(this); w.__observers++; }
+          super.observe(target, options);
+        }
+        disconnect() {
+          if (observing.delete(this)) w.__observers--;
+          super.disconnect();
+        }
       };
     });
     await open(page);

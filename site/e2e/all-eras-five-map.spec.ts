@@ -7,7 +7,8 @@
 // guess bar and the reveal.
 //
 // With ALL_ERAS_SCREENS set to a folder, the phone (375 px) and desktop (1280 px) runs also save pictures of a map, its
-// reveal, an Ancient map and the day card there, for a person to look at.
+// reveal, an Ancient map and the day card there, for a person to look at; the runs in a wide font as well, their
+// pictures named "-wide".
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { devices } from "@playwright/test";
@@ -30,6 +31,13 @@ const SIZES = [
   { name: "phone-375", screens: true, use: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: devices["Pixel 7"].userAgent } },
   { name: "desktop-1280", screens: true, use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false, userAgent: devices["Desktop Chrome"].userAgent } },
 ];
+
+/**
+ * A wide font for the whole page, in place of the system's: Verdana where it is (a Mac, Windows), DejaVu Sans on Linux,
+ * whose system font CI's Chromium uses and which is about as wide. The page's lines must hold in it as in Apple's
+ * narrower one: in CI's font the era line once took a line more than on a Mac, and ran into the zoom buttons.
+ */
+const WIDE_FONT = `*, *::before, *::after { font-family: Verdana, "DejaVu Sans", sans-serif !important; }`;
 
 /** Nothing on the page scrolls. */
 const fits = (page: Page) => page.evaluate(() => document.scrollingElement!.scrollHeight <= window.innerHeight && window.scrollY === 0);
@@ -88,13 +96,21 @@ for (const size of SIZES) {
     test.use({ ...size.use, permissions: ["clipboard-read", "clipboard-write"] });
     test.skip(!HAS_ERAS, "the data has no older era: the home page plays the Modern daily");
 
-    test("a whole day: each map's era and years, its slider and box, its reveal; the day card, Share, the stats", async ({ page, baseURL }) => {
+    for (const wide of [false, true]) test(`a whole day${wide ? " in a wide font" : ""}: each map's era and years, its slider and box, its reveal; the day card, Share, the stats`, async ({ page, baseURL }) => {
       test.setTimeout(90_000);
       const screens = size.screens && process.env.ALL_ERAS_SCREENS ? process.env.ALL_ERAS_SCREENS : null;
       if (screens) mkdirSync(screens, { recursive: true });
-      const shot = (name: string) => (screens ? page.screenshot({ path: join(screens, `${size.name}-${name}.png`) }) : Promise.resolve());
+      const shot = (name: string) => (screens ? page.screenshot({ path: join(screens, `${size.name}${wide ? "-wide" : ""}-${name}.png`) }) : Promise.resolve());
 
       await page.goto("/");
+      // a constructed style sheet: the page's policy allows no inline style, and this needs none
+      if (wide) {
+        await page.evaluate((css) => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(css);
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        }, WIDE_FONT);
+      }
       // How to play, once more for everyone on the All eras daily: what it is, and where the Modern daily went
       const help = page.getByRole("dialog", { name: "How to play" });
       await expect(help).toContainText("each from one era");
