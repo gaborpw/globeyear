@@ -159,9 +159,11 @@ today's spread in `src/server/spread.ts`.
   `&era=all` asks for the All eras daily's day (docs/all-eras-daily.md): the same shape with `era: "all"`, `maps: 5`
   always, `range` the years of every era the data holds, and every round in `played` and `next` also naming its map's
   own `era` and that era's `range` (the years the guess must be in). Its five maps are drawn and stored on the day's
-  first request, each from one of the eras the data holds, at most two of one era; each player plays them in an order
-  of their own, as on any five-map day. `not_found`, before any player is made, while the data holds fewer than two
-  eras. `/api/daily` has no All eras day (`era=all` is `bad_request` there).
+  first request, each from one of the eras the data holds: at most two of one era when it holds three or four eras;
+  with two, at most three of one (the cap rises to what five maps need, and further while five different maps need
+  it: `slotsFor` in `src/server/all-eras-day.ts`). Each player plays them in an order of their own, as on any five-map
+  day. `not_found`, before any player is made, while the data holds fewer than two eras. `/api/daily` has no All eras
+  day (`era=all` is `bad_request` there).
 - `POST /api/random`: a new random puzzle. No body, `{}`, or `{ "era": "<era>" }`, with the same eras and answers as
   the daily's `era`. It stays a single round once random play is in sets, for a tab of the previous version; the stats
   count it as a one-map set.

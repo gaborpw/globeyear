@@ -139,7 +139,10 @@ describe("ensureAllErasDay", () => {
         await db.insert(allErasRound).values(kept.map((p, k) => rowAt(grown, n - 64, k + 1, p)));
         await db.insert(allErasRound).values(open.map((p, k) => rowAt(grown, n - 65, k + 1, p)));
         await ensureAllErasDay(n, { db, catalogues: [grown], rng: seeded(n), from: null });
-        const drawn = (await dayOf(db, n)).map(place);
+        // the whole day, five rounds of the one era (its cap rises to five), before its places are looked at
+        const rows = await dayOf(db, n);
+        expectWholeDay(rows, [grown], DAY_MAPS);
+        const drawn = rows.map(place);
         expect(drawn.filter((p) => kept.includes(p)), `day ${n}: ${drawn}`).toEqual([]);
         openShown += drawn.filter((p) => open.includes(p)).length;
       }

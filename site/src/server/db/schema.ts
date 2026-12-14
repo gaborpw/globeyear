@@ -47,8 +47,9 @@
 // is its map's own era, held to its round's by the foreign key on day, round and era, so scoring, the map files and the
 // reveal work as for any puzzle of that era. Not a mode key in day_round: the previous version reads day_round by era
 // alone, and would take a mixed day's rows for that era's. The changes to existing rules: puzzle_kind_check and
-// puzzle_round_no_check also take all_eras_round. No code serves the new kind yet: map, names and guess answer
-// not_found for any kind they do not know (src/server/rounds.ts), until the server's next pull request.
+// puzzle_round_no_check also take all_eras_round. The server serves the new kind (SERVED_KINDS in src/server/rounds.ts)
+// by the five-map day's rule: a round's map and names only for its player's next or played round. The builds between
+// this migration and that server change answered not_found for it, as for any kind they did not know.
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
