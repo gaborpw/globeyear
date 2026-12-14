@@ -5,8 +5,12 @@
 .round {
   --bar-h: 68px;
   /* The globe's zoom buttons on a tall screen (Globe.tsx): where they start, level with the line a tapped name takes,
-     and how far down the reveal's panel must keep clear for them (the 44 px buttons side by side, 8 px to spare). */
-  --zoom-top: calc(max(6px, env(safe-area-inset-top)) + 96px);
+     and how far down the reveal's panel must keep clear for them (the 44 px buttons side by side, 8 px to spare).
+     They start at --zoom-top-least, or lower when the row under the title ends lower (--row-end, measured by
+     Round.tsx): its line takes more lines in a font wider than Apple's (Linux's, an Android phone's), and ran into
+     the buttons in CI's (pull request 104). */
+  --zoom-top-least: calc(max(6px, env(safe-area-inset-top)) + 96px);
+  --zoom-top: max(var(--zoom-top-least), calc(var(--row-end, 0px) + 6px));
   --zoom-clear: calc(var(--zoom-top) + 52px);
   /* On a tall screen, the band at the top that the globe's disc keeps below (.globe): the header's two rows, then the
      tapped name and the zoom buttons on one line under them. */
@@ -223,7 +227,13 @@
   }
 
   .allEras {
-    --zoom-top: calc(max(6px, env(safe-area-inset-top)) + 112px);
+    --zoom-top-least: calc(max(6px, env(safe-area-inset-top)) + 112px);
+  }
+
+  /* and in a wide font the era's name or its years may not fit beside the buttons: they wrap rather than run past the
+     line's box (the years after the dash only, Round.tsx), and the zoom buttons keep below the line (--row-end) */
+  .row .mapEra {
+    white-space: normal;
   }
 }
 
@@ -261,9 +271,12 @@
     display: none;
   }
 
-  /* the All eras daily's line is four lines here: its day, the map's place, its era and the era's years */
+  /* the All eras daily's line is four lines here, its day, the map's place, its era and the era's years, or more in a
+     wide font: never cut short, as the zoom buttons keep below it (--row-end) */
   .allEras .row p {
-    -webkit-line-clamp: 4;
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
   }
 }
 
@@ -546,6 +559,11 @@ a.action {
    The same breakpoint as the reveal's; a phone on its side (under 500 px tall) keeps the header over the globe,
    whose room it could not spare. */
 @media (min-aspect-ratio: 5/4) and (min-height: 500px) {
+  /* the header is out of the globe's way here, so where its row ends moves nothing in the globe's box */
+  .round {
+    --zoom-top: var(--zoom-top-least);
+  }
+
   .stage {
     display: flex;
     flex-direction: column;

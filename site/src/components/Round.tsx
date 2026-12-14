@@ -486,9 +486,30 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
   // the era's years, "500–1491", once the puzzle has said them; the line gives them after the era's name
   const eraYears = round ? rangeText(round.puzzle.range) : null;
 
+  // Where the row under the title ends, below the stage's top, as --row-end on the round (Round.module.css). On a tall
+  // screen the header is laid over the globe, and the zoom buttons, the tapped name, the reveal's top and the band the
+  // globe keeps below follow --zoom-top, which keeps below that end: a line that takes more lines than the stylesheet
+  // allows for, in a font wider than Apple's (Linux's, an Android phone's), moves them down instead of running into
+  // them. Measured again whenever the row or the stage changes size.
+  const mainRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const main = mainRef.current, stage = stageRef.current, row = rowRef.current;
+    if (!main || !stage || !row || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const end = row.getBoundingClientRect().bottom - stage.getBoundingClientRect().top;
+      main.style.setProperty("--row-end", `${Math.ceil(end)}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <main className={era === "all" ? `${styles.round} ${styles.allEras}` : styles.round} data-one-screen="">
-      <div className={styles.stage}>
+    <main ref={mainRef} className={era === "all" ? `${styles.round} ${styles.allEras}` : styles.round} data-one-screen="">
+      <div ref={stageRef} className={styles.stage}>
         {status === "ready" && round ? (
           <div className={styles.globe}>
             {/* keyed by the puzzle, so the next map of a day starts a globe of its own */}
@@ -523,7 +544,7 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
             {account}
           </div>
           {/* Under the title, out of the header's row, so the tools keep their room on a phone (Round.module.css). */}
-          <div className={styles.row}>
+          <div ref={rowRef} className={styles.row}>
             {picker ? (
               <button type="button" className={styles.pill} aria-haspopup="dialog" onClick={() => setErasOpen(true)}>
                 Change era
@@ -552,9 +573,11 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
                         <span className={styles.mapEra} data-testid="map-era">
                           {ERA_NAMES[round.puzzle.era]}
                           {/* "Medieval (500–1491)" on one line; on a phone the years on a line of their own, no brackets */}
+                          {/* where a phone's font leaves no room for them on one line they break after the dash only:
+                              "1000 BC–" over "AD 499" */}
                           <span className={styles.eraYears} data-testid="map-era-years">
                             <span className={styles.paren}> (</span>
-                            {rangeText(round.puzzle.range)}
+                            {rangeText(round.puzzle.range).replaceAll(" ", "\u00a0")}
                             <span className={styles.paren}>)</span>
                           </span>
                         </span>

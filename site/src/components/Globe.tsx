@@ -70,6 +70,8 @@ const STEP_MS = 200;
 export function Globe({ map, names, view, theme, onPick, onFrame, controls = true }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // the room below the page's --globe-top, which the canvas is sized to (Globe.module.css)
+  const spaceRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   // Which zoom buttons have room to act: the one React state of the globe's, changed only at the limits.
   const [room, setRoom] = useState(() => zoomRoom(ZOOM_EXTENT[0]));
@@ -95,7 +97,7 @@ export function Globe({ map, names, view, theme, onPick, onFrame, controls = tru
 
   // The canvas, its size, and its input. Set up once; everything is taken down on unmount.
   useEffect(() => {
-    const box = boxRef.current, canvas = canvasRef.current;
+    const box = boxRef.current, canvas = canvasRef.current, space = spaceRef.current;
     const ctx = canvas?.getContext("2d");
     if (!box || !canvas || !ctx) return;
     let frameId = 0;
@@ -166,9 +168,11 @@ export function Globe({ map, names, view, theme, onPick, onFrame, controls = tru
       if (frameId) { cancelAnimationFrame(frameId); frameId = 0; }
       paint();
     };
-    // the box changes size with the window and when the bar under the globe grows or shrinks
+    // the box changes size with the window and when the bar under the globe grows or shrinks; the room below
+    // --globe-top also when the page moves that line, its box unchanged (the round's header taking another line)
     const observer = new ResizeObserver(resize);
     observer.observe(box);
+    if (space) observer.observe(space);
     // a move to a screen with another pixel ratio changes no box size, but does fire resize on the window
     window.addEventListener("resize", resize);
 
@@ -378,6 +382,7 @@ export function Globe({ map, names, view, theme, onPick, onFrame, controls = tru
 
   return (
     <div ref={boxRef} className={styles.box}>
+      <div ref={spaceRef} className={styles.space} aria-hidden="true" />
       <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="A globe with borders from an unknown year. Drag to turn it." />
       {/* beside the canvas, not on it, so a press here never reaches the drag or the tap on the globe */}
       {controls ? (
