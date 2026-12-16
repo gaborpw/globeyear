@@ -126,16 +126,19 @@ test("calls that cross keep their order: the last one wins", async () => {
   expect(await reminder.state()).toMatchObject({ on: false, hour: 7, minute: 15 });
 });
 
-test("the offer is made once", async () => {
+test("the offer is made until it has been shown, and never after", async () => {
   const { reminder } = phone();
-  expect(await reminder.offer()).toBe(true);
-  expect(await reminder.offer()).toBe(false);
+  expect(await reminder.mayOffer()).toBe(true);
+  // the player left before it was drawn
+  expect(await reminder.mayOffer()).toBe(true);
+  await reminder.offerShown();
+  expect(await reminder.mayOffer()).toBe(false);
 });
 
 test("no offer to a player who has it on already", async () => {
   const { reminder } = phone();
   await reminder.turnOn();
-  expect(await reminder.offer()).toBe(false);
+  expect(await reminder.mayOffer()).toBe(false);
 });
 
 test("a setting that does not read is the first one again", async () => {

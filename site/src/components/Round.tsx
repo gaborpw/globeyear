@@ -238,12 +238,30 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
   // the puzzle on screen, so a guess's answer that arrives after the round has moved on is dropped
   const current = useRef<string | null>(null);
   const startedAt = useRef(0);
+  // the app only: it came back to the screen while a round was loading, maybe into another day than the one asked for
+  const wokeLoading = useRef(false);
 
   useKeyboardFit();
+
+  /** Starts the round again from nothing: "Try again", or the next random round. */
+  const reload = useCallback(() => {
+    current.current = null;
+    setStatus("loading");
+    setRound(null);
+    setResult(null);
+    setMessage(null);
+    setPicked(null);
+    setFiveDay(null);
+    setDayShown(false);
+    setSettling(false);
+    nextMap.current = null;
+    setAttempt((n) => n + 1);
+  }, []);
 
   // Load the round: the puzzle, then its map and names together. Again on "Try again" and on a new random round.
   useEffect(() => {
     let cancelled = false;
+    wokeLoading.current = false;
     (async () => {
       try {
         // the date the daily is picked by: the reveal counts down to the midnight that ends it, even when the map
@@ -295,6 +313,11 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
           const done = five !== null ? five.next === null : puzzle.result !== null;
           const score = five !== null ? scoreOf(five.played) : (puzzle.result?.score ?? 0);
           device().dayProgress({ era, date: day, played: five !== null ? five.played.length : Number(done), total: five !== null ? DAY_MAPS : 1, score, done });
+          // asked after the line above, which tells the device what is played of this day: a day begun still opens
+          if (wokeLoading.current && device().startDate(era) !== day) {
+            reload();
+            return;
+          }
         }
         // a played daily opens on its reveal (or a finished day on its card), which shows the streak
         if (puzzle.kind === "daily" && puzzle.result) loadStats();
@@ -317,27 +340,12 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
     return () => {
       cancelled = true;
     };
-  }, [kind, era, pageEra, attempt, loadStats]);
+  }, [kind, era, pageEra, attempt, loadStats, reload]);
 
   // fresh numbers each time the sheet opens
   useEffect(() => {
     if (statsOpen) loadStats();
   }, [statsOpen, loadStats]);
-
-  /** Starts the round again from nothing: "Try again", or the next random round. */
-  const reload = useCallback(() => {
-    current.current = null;
-    setStatus("loading");
-    setRound(null);
-    setResult(null);
-    setMessage(null);
-    setPicked(null);
-    setFiveDay(null);
-    setDayShown(false);
-    setSettling(false);
-    nextMap.current = null;
-    setAttempt((n) => n + 1);
-  }, []);
 
   // the app only (useToday): a daily on screen after the midnight that ended it
   const today = useToday();
@@ -345,7 +353,11 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
   useEffect(
     () =>
       device().onWake(() => {
-        if (kind !== "daily" || round === null || inFlight.current) return;
+        if (kind !== "daily" || inFlight.current) return;
+        if (round === null) {
+          wokeLoading.current = true; // the load looks at the day itself once it is in
+          return;
+        }
         if (device().startDate(era) !== round.day) reload();
       }),
     [kind, era, round, reload],
@@ -723,6 +735,7 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
           day={round.day}
           streak={stats ? stats.daily.current : null}
           onRandom={playRandom}
+          onToday={late ? reload : null}
           focus={justGuessed}
           step={
             fiveDay !== null && round.mapNo !== null

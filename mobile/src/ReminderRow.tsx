@@ -1,5 +1,5 @@
 // The daily reminder on the account screen: on or off, and its time.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { ReminderSettingsLink } from "./ReminderSettingsLink";
 import { onWake } from "./open-day";
@@ -12,7 +12,18 @@ export function ReminderRow() {
   const [state, setState] = useState<ReminderState | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const show = useCallback(() => reminder.state().then(setState, () => {}), []);
+  // counts the reads and the times picked: a read that a later pick or read has overtaken must not put an old time back
+  const latest = useRef(0);
+
+  const show = useCallback(() => {
+    const mine = ++latest.current;
+    return reminder.state().then(
+      (read) => {
+        if (mine === latest.current) setState(read);
+      },
+      () => {},
+    );
+  }, []);
   useEffect(() => {
     void show();
     // back from Settings, where the answer may have changed
@@ -33,6 +44,7 @@ export function ReminderRow() {
     // emptied with iOS's Reset: the time stays as it was
     if (event.target.value === "" || state === null) return;
     // shown at once and the field left as it is: each wheel that turns comes here, and to disable it would shut the picker
+    latest.current += 1;
     setState({ ...state, hour, minute });
     void reminder.setTime(hour, minute).catch(() => {});
   };

@@ -100,14 +100,14 @@ export function createReminder({ notifications, store, doneToday, now }: Parts) 
         await keep({ hour, minute });
         await set();
       }),
-    /** Whether to offer the reminder now: true once, ever. */
-    offer: () =>
+    /** Whether to offer the reminder: until it has been on screen once, and never to a player who has it on. */
+    mayOffer: () =>
       inTurn(async () => {
         const { on, offered } = await kept();
-        if (on || offered) return false;
-        await keep({ offered: true });
-        return true;
+        return !on && !offered;
       }),
+    /** The offer is on screen: it is never made again, whatever the player answers. */
+    offerShown: () => inTurn(() => keep({ offered: true })),
   };
 }
 
