@@ -2,22 +2,30 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { device, setDevice } from "@/lib/device";
+import type { Device } from "@/lib/device";
 import { UpdateScreen } from "../src/UpdateScreen";
-import { askStatus, isTooOld, keptStatus } from "../src/status";
+import { isTooOld } from "../src/status";
 
-const web = device();
+// each test is a start of the app of its own: the last answer is also held in memory
+let web: Device;
+let setDevice: (next: Device) => void;
+let askStatus: typeof import("../src/status").askStatus;
+let keptStatus: typeof import("../src/status").keptStatus;
 /** A server that answers `body` with `status`. */
 const server = (body: unknown, status = 200) => setDevice({ ...web, kind: "app", send: async () => new Response(JSON.stringify(body), { status }) });
 
 const FIRST = { minVersion: "1.0.0", signIn: true, signedIn: false };
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ askStatus, keptStatus } = await import("../src/status"));
+  const own = await import("@/lib/device");
+  setDevice = own.setDevice;
+  web = own.device();
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
 });
 afterEach(() => {
-  setDevice(web);
   vi.unstubAllGlobals();
 });
 
@@ -69,6 +77,29 @@ test("storage that fails or holds something else is no answer", async () => {
   const answer = { minVersion: "1.0.0", signIn: false, signedIn: false };
   server(answer);
   expect(await askStatus()).toEqual(answer);
+});
+
+test("storage that cannot be written still leaves the last answer for as long as the app is open", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
+  const answer = { minVersion: "2.0.0", signIn: true, signedIn: true };
+  server(answer);
+  await askStatus();
+  setDevice({ ...web, kind: "app", send: () => Promise.reject(new Error("offline")) });
+  expect(await askStatus()).toEqual(answer);
+});
+
+test("an answer that comes after a later question was asked is dropped", async () => {
+  const waiting: Array<(signedIn: boolean) => void> = [];
+  const send = () =>
+    new Promise<Response>((resolve) => waiting.push((signedIn) => resolve(new Response(JSON.stringify({ ...FIRST, signedIn })))));
+  setDevice({ ...web, kind: "app", send });
+  const before = askStatus();
+  const after = askStatus(); // the player has signed out
+  waiting[1](false);
+  expect(await after).toEqual({ ...FIRST, signedIn: false });
+  waiting[0](true);
+  expect(await before).toEqual({ ...FIRST, signedIn: false });
+  expect(keptStatus()).toEqual({ ...FIRST, signedIn: false });
 });
 
 test("the update screen says what to do and has one button", () => {

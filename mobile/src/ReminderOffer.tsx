@@ -10,7 +10,7 @@ export function ReminderOffer() {
   const [view, setView] = useState<View>("none");
   useEffect(() => {
     let live = true;
-    void reminder.offer().then(
+    void reminder.mayOffer().then(
       (offer) => live && offer && setView("offer"),
       () => {},
     );
@@ -18,6 +18,11 @@ export function ReminderOffer() {
       live = false;
     };
   }, []);
+  // only once it is drawn: a player who left before that has not had the offer
+  const shown = view === "offer";
+  useEffect(() => {
+    if (shown) void reminder.offerShown().catch(() => {});
+  }, [shown]);
 
   const accept = async () => {
     setView("asking");

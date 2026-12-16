@@ -8,8 +8,10 @@ Needs Node 24, Xcode 27 and the site's packages installed (`npm ci --ignore-scri
 ```sh
 npm ci --ignore-scripts
 npm run check   # types, tests, and the packed screens
-npm run ios     # pack the screens and copy them into ios/, then build in Xcode
+VITE_API_ORIGIN=https://localhost:3443 npm run ios   # pack the screens into ios/ for the server below, then build in Xcode
 ```
+
+`npm run ios` on its own packs the app for players: it plays on globeyear.com, where every guess is a real one.
 
 ## The widget
 

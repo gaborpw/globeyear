@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request as ask } from "node:http";
 import { createServer } from "node:https";
 import { join } from "node:path";
+import { pipeline } from "node:stream";
 
 const PORT = 3443;
 const SITE = { host: "127.0.0.1", port: Number(process.env.SITE_PORT ?? 3000) };
@@ -32,7 +33,8 @@ createServer({ key: readFileSync(file("localhost.key")), cert: readFileSync(file
   const headers = { ...incoming.headers, "x-forwarded-host": incoming.headers.host, "x-forwarded-proto": "https", "x-forwarded-for": "127.0.0.1" };
   const onward = ask({ ...SITE, path: incoming.url, method: incoming.method, headers }, (from) => {
     answer.writeHead(from.statusCode ?? 502, from.headers);
-    from.pipe(answer);
+    // not from.pipe(answer), which leaves the app waiting when the site stops half way through an answer
+    pipeline(from, answer, () => {});
   });
   onward.on("error", () => answer.headersSent ? answer.destroy() : answer.writeHead(502).end());
   incoming.pipe(onward);

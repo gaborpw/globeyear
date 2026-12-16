@@ -18,8 +18,14 @@ function isStatus(value: unknown): value is AppStatus {
   return typeof minVersion === "string" && typeof signIn === "boolean" && typeof signedIn === "boolean";
 }
 
+/** The last answer since the app started, for when storage cannot hold it. */
+let last: AppStatus | null = null;
+/** How many times the site has been asked: only the newest question's answer counts. */
+let asked = 0;
+
 /** The last answer the site gave, at this start or an earlier one. */
 export function keptStatus(): AppStatus {
+  if (last !== null) return last;
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
     return isStatus(kept) ? kept : FIRST;
@@ -28,14 +34,19 @@ export function keptStatus(): AppStatus {
   }
 }
 
-/** Asks the site. Never rejects: any failure, or an answer of another shape, gives the last answer again. */
+/**
+ * Asks the site. Never rejects: any failure, or an answer of another shape, gives the last answer again. So does an
+ * answer overtaken by a later question: it may be from before the player signed out.
+ */
 export async function askStatus(): Promise<AppStatus> {
+  const mine = ++asked;
   try {
     const response = await device().send("/api/app");
     const answer: unknown = await response.json();
-    if (!response.ok || !isStatus(answer)) return keptStatus();
+    if (!response.ok || !isStatus(answer) || mine !== asked) return keptStatus();
     const { minVersion, signIn, signedIn } = answer;
     const status = { minVersion, signIn, signedIn };
+    last = status;
     try {
       localStorage.setItem(KEY, JSON.stringify(status));
     } catch {
