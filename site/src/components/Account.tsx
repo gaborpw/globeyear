@@ -12,6 +12,7 @@ import { useEffect, useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiFailure, TOO_MANY } from "@/lib/api";
 import { askDeleteCode, askSignInCode, deleteAccount, signIn, signOut, signOutEverywhere, whoAmI } from "@/lib/auth";
+import { BRING_STREAK, device, thisDevice } from "@/lib/device";
 import styles from "./Account.module.css";
 import { SEEN_ALL_KEY, markSeen } from "./HowToPlay";
 
@@ -24,7 +25,7 @@ function problem(e: unknown, typed = false): string {
     case "wrong_code":
       return "That code is wrong or has expired. Ask for a new one if it keeps failing.";
     case "bad_request":
-      return typed ? "That does not look like an email address. Check it and try again." : "That could not be sent as it is. Reload the page and try again.";
+      return typed ? "That does not look like an email address. Check it and try again." : `That could not be sent as it is. ${device().kind === "app" ? "Go back" : "Reload the page"} and try again.`;
     case "signed_out":
       return "You are signed out. Sign in again to go on.";
     case "not_found":
@@ -143,23 +144,13 @@ export function Account() {
         />
       );
     case "signed-out":
-      return (
-        <>
-          <p role="status" className={styles.done}>
-            {view.everywhere ? "Signed out on every browser." : "Signed out."} This browser now plays without an account,
-            starting afresh. Your games stay in your account for when you sign in again.
-          </p>
-          <p className="plain-back">
-            <Link href="/" prefetch={false}>Play today&apos;s puzzle</Link>
-          </p>
-        </>
-      );
+      return <SignedOut everywhere={view.everywhere} />;
     case "deleted":
       return (
         <>
           <p role="status" className={styles.done}>
-            Your account is deleted, with every game played with it. A last email confirms it. This browser now plays
-            without an account.
+            Your account is deleted, with every game played with it. A last email confirms it. This {thisDevice()} now
+            plays without an account.
           </p>
           <p className="plain-back">
             <Link href="/" prefetch={false}>Play today&apos;s puzzle</Link>
@@ -170,6 +161,21 @@ export function Account() {
 }
 
 type Common = { busy: boolean; error: string | null };
+
+export function SignedOut({ everywhere }: { everywhere: boolean }) {
+  const everyOne = device().kind === "app" ? "Signed out everywhere." : "Signed out on every browser.";
+  return (
+    <>
+      <p role="status" className={styles.done}>
+        {everywhere ? everyOne : "Signed out."} This {thisDevice()} now plays without an account, starting afresh. Your
+        games stay in your account for when you sign in again.
+      </p>
+      <p className="plain-back">
+        <Link href="/" prefetch={false}>Play today&apos;s puzzle</Link>
+      </p>
+    </>
+  );
+}
 
 function Problem({ error }: { error: string | null }) {
   return error === null ? null : (
@@ -196,7 +202,7 @@ function Field({ label, children, hint }: { label: string; children: (id: string
   );
 }
 
-function EmailStep({ busy, error, onSubmit }: Common & { onSubmit: (email: string) => void }) {
+export function EmailStep({ busy, error, onSubmit }: Common & { onSubmit: (email: string) => void }) {
   const [email, setEmail] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -208,6 +214,7 @@ function EmailStep({ busy, error, onSubmit }: Common & { onSubmit: (email: strin
         Signing in is optional. It keeps your stats and streaks when you change device. There is no password: we email
         you a code.
       </p>
+      {device().kind === "app" ? <p>{BRING_STREAK}</p> : null}
       <Field label="Email address">
         {(id) => (
           <input
@@ -217,8 +224,9 @@ function EmailStep({ busy, error, onSubmit }: Common & { onSubmit: (email: strin
             autoComplete="email"
             inputMode="email"
             maxLength={254}
-            // each step puts the focus in its first field, so it is not lost when the step before goes
-            autoFocus
+            // each step puts the focus in its first field, so it is not lost when the step before goes; not here in the
+            // app, whose account screen holds more than this form: its keyboard would cover the rest as it opens
+            autoFocus={device().kind === "web"}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -282,7 +290,7 @@ function CodeStep({ busy, error, email, onSubmit, onResend, onBack }: Common & {
   );
 }
 
-function Menu({ busy, error, email, act, setView, changed }: Common & {
+export function Menu({ busy, error, email, act, setView, changed }: Common & {
   email: string;
   act: (run: () => Promise<void>) => Promise<boolean>;
   setView: (v: View) => void;
@@ -295,7 +303,7 @@ function Menu({ busy, error, email, act, setView, changed }: Common & {
       </p>
       <Problem error={error} />
       <h2>Sign out</h2>
-      <p>This browser then plays without an account, starting afresh. Your games stay in your account.</p>
+      <p>This {thisDevice()} then plays without an account, starting afresh. Your games stay in your account.</p>
       <p className="plain-actions">
         <button type="button" className="plain-retry" disabled={busy} onClick={() => act(async () => {
           await signOut();

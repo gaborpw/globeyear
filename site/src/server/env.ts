@@ -2,7 +2,8 @@
 // anonymous player cookie, DAILY_EPOCH, the date of daily puzzle number 1, and FIVE_MAP_FROM, the date the five-map
 // daily starts (optional: unset, every day from DAILY_EPOCH is five maps; `off`, every day is one map). Server only: the secret is the key to every player's cookie.
 // Sign-in (docs/sign-in-design.md) adds two: SIGN_IN, its switch (on unless it is `off`), and
-// RESEND_API_KEY, the key the sign-in emails are sent with, another secret.
+// RESEND_API_KEY, the key the sign-in emails are sent with, another secret. The iPhone app (mobile/) adds
+// APP_MIN_VERSION, the oldest version of it that still works (optional: unset, all of them).
 //
 // All of them are checked when the server starts (src/instrumentation.ts), so a server without them fails at start-up, not
 // at its first player, and again where they are used: src/server/rounds.ts checks the epoch each time it numbers a
@@ -78,6 +79,22 @@ export function fiveMapFrom(env: Record<string, string | undefined> = process.en
 export function fiveMapDay(env: Record<string, string | undefined> = process.env): number | null {
   const from = fiveMapFrom(env);
   return from === null ? null : dailyNumber(from, dailyEpoch(env));
+}
+
+/** The app's first version, which APP_MIN_VERSION starts from: every version works. */
+const FIRST_APP_VERSION = "1.0.0";
+
+/**
+ * APP_MIN_VERSION from `env` (the process's environment by default): the oldest version of the iPhone app that still
+ * works with this server, as `1.2.0`; unset or empty, the first. Versions under it show only "Update Globeyear to keep
+ * playing" (mobile/src/UpdateScreen.tsx), so raise it only once the newer one is in the App Store. Throws for anything
+ * but three whole numbers with dots between.
+ */
+export function appMinVersion(env: Record<string, string | undefined> = process.env): string {
+  const value = env.APP_MIN_VERSION;
+  if (value === undefined || value === "") return FIRST_APP_VERSION;
+  if (!/^(0|[1-9]\d{0,5})(\.(0|[1-9]\d{0,5})){2}$/.test(value)) throw new Error("APP_MIN_VERSION is not a version in the form 1.0.0");
+  return value;
 }
 
 // SIGN_IN_ON and signInOn live in src/server/signin-flag.ts, so the proxy can read the switch too.

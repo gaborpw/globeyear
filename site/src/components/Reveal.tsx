@@ -19,6 +19,7 @@ import type { Era } from "../game/eras";
 import { offBy, shareText } from "../game/share";
 import { spanText, yearText } from "../game/years";
 import type { RoundResult } from "../lib/api";
+import { device } from "../lib/device";
 import { RevealDaily } from "./RevealDaily";
 import { ShareButton } from "./ShareButton";
 import { SlideLine } from "./SlideLine";
@@ -57,14 +58,14 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
   // the share links to the era's own page: its daily, or its random rounds
   const share = () => {
     const path = number === null ? randomPath(era) : dailyPath(era);
-    return shareText({ number, distance: result.distance, score: result.score, era, range }, window.location.origin + path);
+    return shareText({ number, distance: result.distance, score: result.score, era, range }, device().siteOrigin() + path);
   };
 
   // the daily's main action is sharing it; a random round's is the next one
   const primary = number === null ? "random" : "share";
 
   return (
-    <section className={`${styles.panel} ${open ? "" : styles.folded}`} aria-label="Your result">
+    <section className={`${styles.panel} ${open ? "" : styles.folded}`} aria-label="Your result" data-panel="">
       <div className={styles.head}>
         <p ref={scoreRef} className={styles.score} tabIndex={-1}>
           {result.score} / 100

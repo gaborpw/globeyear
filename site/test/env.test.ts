@@ -3,7 +3,7 @@
 // test/player.test.ts.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DEV_OUTBOX_KEY } from "../src/server/devflag";
-import { dailyEpoch, fiveMapDay, fiveMapFrom, resendApiKey, signInOn } from "../src/server/env";
+import { appMinVersion, dailyEpoch, fiveMapDay, fiveMapFrom, resendApiKey, signInOn } from "../src/server/env";
 import { register } from "../src/instrumentation";
 
 afterEach(() => {
@@ -108,6 +108,26 @@ describe("resendApiKey", () => {
   });
 });
 
+describe("appMinVersion", () => {
+  test("is 1.0.0 when unset or empty, and the version it names otherwise", () => {
+    expect(appMinVersion({})).toBe("1.0.0");
+    expect(appMinVersion({ APP_MIN_VERSION: "" })).toBe("1.0.0");
+    for (const good of ["1.0.0", "1.10.0", "12.0.3"]) expect(appMinVersion({ APP_MIN_VERSION: good })).toBe(good);
+  });
+
+  test("throws, naming the variable and not repeating the value, for anything but three whole numbers", () => {
+    for (const bad of ["1", "1.2", "v1.2.0", "1.2.0.0", "1.2.x", "01.2.0", "1.2.0-beta", " 1.2.0", "1.2.0\n", "9999999.0.0"]) {
+      let message = "";
+      try {
+        appMinVersion({ APP_MIN_VERSION: bad });
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message, JSON.stringify(bad)).toBe("APP_MIN_VERSION is not a version in the form 1.0.0");
+    }
+  });
+});
+
 describe("the start-up check", () => {
   // With a database the server also starts its hourly sweep (src/server/sweeper.ts); these tests check the settings
   // only, and must never sweep whatever database DATABASE_URL names here.
@@ -153,6 +173,16 @@ describe("the start-up check", () => {
     await expect(register()).rejects.toThrow("FIVE_MAP_FROM is not a real date");
     vi.stubEnv("FIVE_MAP_FROM", "2026-12-31");
     await expect(register()).rejects.toThrow("FIVE_MAP_FROM is before DAILY_EPOCH");
+  });
+
+  test("fails when APP_MIN_VERSION is not a version", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("PLAYER_COOKIE_SECRET", SECRET);
+    vi.stubEnv("DAILY_EPOCH", "2027-01-01");
+    vi.stubEnv("APP_MIN_VERSION", "1.2.0");
+    await expect(register()).resolves.toBeUndefined();
+    vi.stubEnv("APP_MIN_VERSION", "1.2");
+    await expect(register()).rejects.toThrow("APP_MIN_VERSION is not a version");
   });
 
   test("passes with sign-in dark and no Resend key, and with sign-in on and a key", async () => {

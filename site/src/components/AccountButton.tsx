@@ -12,12 +12,12 @@
 // A link handled by the app, not a full page load: going back from the account page finds the round as it was left,
 // the year being picked included (Round.tsx keeps it when the same puzzle comes again). A daily's guesses and a day's
 // or a set's progress are kept by the server anyway.
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { SESSION_COOKIE } from "@/server/session";
 import { signInOn } from "@/server/signin-flag";
+import { AccountLink } from "./AccountLink";
 import styles from "./Round.module.css";
 
 /** The link's name to a screen reader, signed out and signed in. */
@@ -28,16 +28,7 @@ async function AccountButton() {
   await connection();
   if (!signInOn()) return null;
   const signedIn = (await cookies()).has(SESSION_COOKIE);
-  const label = signedIn ? SIGNED_IN_LABEL : SIGN_IN_LABEL;
-  return (
-    <Link href="/account" prefetch={false} className={signedIn ? `${styles.account} ${styles.signedIn}` : styles.account} aria-label={label} title={label}>
-      {/* a head and shoulders: drawn in outline signed out, filled once signed in */}
-      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
-        <circle cx="10" cy="6.5" r="3.5" />
-        <path d="M3 17.5c0-3.6 3.1-6 7-6s7 2.4 7 6z" />
-      </svg>
-    </Link>
-  );
+  return <AccountLink signedIn={signedIn} label={signedIn ? SIGNED_IN_LABEL : SIGN_IN_LABEL} />;
 }
 
 /**
