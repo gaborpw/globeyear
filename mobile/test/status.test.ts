@@ -53,6 +53,9 @@ test("an answer is given back and kept for the next start", async () => {
   server(answer);
   expect(await askStatus()).toEqual(answer);
   expect(keptStatus()).toEqual(answer);
+  // the next start has only what was stored
+  vi.resetModules();
+  expect((await import("../src/status")).keptStatus()).toEqual(answer);
 });
 
 test("without an answer the last one stands", async () => {
