@@ -45,3 +45,10 @@ The session cookie of a signed-in player is kept the same way, over closing the 
 A server that took 26 seconds to answer gave "Can't reach Globeyear" after 15, and "Try again".
 
 Not checked yet: a real iPhone.
+
+## The icon
+
+Peter picked the painted globe on 16 December 2026. `icon/` holds its three drawings: light, dark (no ground, iOS adds
+its own) and tinted (greys). The PNGs in `ios/App/App/Assets.xcassets/AppIcon.appiconset` are those at 1024 px, and the
+launch screen's globe is the same drawing at 160 pt. The outlines are today's borders from Natural Earth (public
+domain), not a map from the game, so the icon gives no answer away.

@@ -5,6 +5,9 @@ import Capacitor
 private final class BridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WidgetRecordPlugin())
+        // The launch screen's paper, light or dark with the iPhone, until the page has drawn its own.
+        webView?.backgroundColor = UIColor(named: "LaunchPaper")
+        webView?.scrollView.backgroundColor = UIColor(named: "LaunchPaper")
     }
 }
 
