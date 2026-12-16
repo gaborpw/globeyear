@@ -16,6 +16,7 @@ import "server-only";
 import { cookies as requestCookies } from "next/headers";
 import { db as defaultDb } from "./db/client";
 import type { Db } from "./db/client";
+import { CONTACT_ADDRESS } from "../lib/contact";
 import { signInOn } from "./env";
 import { z } from "zod";
 import { ApiError, NO_STORE, answerError, report } from "./errors";
@@ -48,9 +49,6 @@ export type AuthDeps = {
   send?: (mail: Mail) => Promise<void>;
   limits?: SignInLimits;
 };
-
-/** Where the site's daily cap alert goes: the contact address the privacy page names, forwarded to Peter. */
-export const CONTACT_ADDRESS = "privacy@globeyear.com";
 
 /** The answer while sign-in is dark: 404 with no body, as for an address the site does not have. */
 function dark(): Response {

@@ -56,6 +56,12 @@
 // (a reload, or a later visit), and starts a new one when there is none (POST /api/random/set). The button under the
 // title reads "New set" until the fifth map is guessed (a fresh set in place of the open one; "Skip map" goes, as
 // skipping inside a set would let a player pick their maps), then "Play again".
+//
+// In the iPhone app (mobile/) a round outlives its day: the app sleeps for days and wakes where it was. The device names
+// the date a daily opens on (getOpenDay), which is yesterday's while that day is part played, and is told how far each
+// day gets. A day over but still on screen is labelled "Yesterday", and its day card offers today's maps. On waking, a
+// day the device would no longer open gives way to the one it would, though never while a guess is on its way. On the
+// site none of this happens.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -67,8 +73,9 @@ import type { Daily, Era } from "../game/eras";
 import { parseYear } from "../game/yearInput";
 import { nextRoundLabel } from "../game/nextRound";
 import { rangeText, yearText } from "../game/years";
-import { ApiFailure, TOO_MANY, getDaily, getDay, getPuzzleMap, getRandomSet, localDate, newRandom, newRandomSet, sendGuess } from "../lib/api";
+import { ApiFailure, TOO_MANY, getDaily, getOpenDay, getPuzzleMap, getRandomSet, localDate, newRandom, newRandomSet, sendGuess } from "../lib/api";
 import type { DayRound, EraRange, PlayedRound, PuzzleView, RoundResult } from "../lib/api";
+import { device } from "../lib/device";
 import { DayCard } from "./DayCard";
 import { Eras } from "./Eras";
 import { Globe } from "./Globe";
@@ -80,6 +87,7 @@ import { SetCard } from "./SetCard";
 import { Stats, useStats } from "./Stats";
 import { ThemeButton } from "./ThemeButton";
 import { useTheme } from "./useTheme";
+import { useToday } from "./useToday";
 import { YearPicker } from "./YearPicker";
 import styles from "./Round.module.css";
 
@@ -129,6 +137,9 @@ function puzzleOf(
   if (era === null) throw new ApiFailure(null);
   return { puzzleId: r.puzzleId, kind: day.kind, era, number: day.number, range: r.range ?? day.range, eras: day.eras, view: r.view, result };
 }
+
+/** The scores of `played` added up. */
+const scoreOf = (played: PlayedRound[]) => played.reduce((sum, p) => sum + p.result.score, 0);
 
 /** A guess's answer without the next round, as the reveal and the day's played rounds keep it. */
 function resultOnly({ guess, distance, score, span, clues }: RoundResult): RoundResult {
@@ -183,9 +194,10 @@ function useKeyboardFit(): void {
 
 /**
  * `account` is the header's account button (AccountSlot in AccountButton.tsx), which its page passes in: it is drawn by
- * the server for each request, and the round only gives it its place, after How to play.
+ * the server for each request, and the round only gives it its place, after How to play. `dayOffer` is the iPhone app's
+ * offer of a daily reminder, for the All eras daily's day card; the site has none.
  */
-export function Round({ kind, era: asked = "modern", account = null }: { kind: "daily" | "random"; era?: Daily; account?: ReactNode }) {
+export function Round({ kind, era: asked = "modern", account = null, dayOffer = null }: { kind: "daily" | "random"; era?: Daily; account?: ReactNode; dayOffer?: ReactNode }) {
   const router = useRouter();
   const [theme] = useTheme();
   // the daily this page plays: the one asked for, or the Modern daily in place of the All eras daily when the data holds
@@ -236,9 +248,10 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
       try {
         // the date the daily is picked by: the reveal counts down to the midnight that ends it, even when the map
         // arrives, or the guess is made, after that midnight
-        const day = kind === "daily" ? localDate() : null;
         // a daily asks for its day first: five maps from FIVE_MAP_FROM's day on, else one, played as it always was
-        const fives = day !== null ? await getDay(day, era) : null;
+        const opened = kind === "daily" ? await getOpenDay(era) : null;
+        const day = opened?.date ?? null;
+        const fives = opened?.day ?? null;
         let puzzle: PuzzleView;
         let five: FiveDay | null = null;
         let mapNo: number | null = null;
@@ -278,6 +291,11 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
         setDayShown(five !== null && five.next === null);
         setResult(puzzle.result);
         setJustGuessed(false);
+        if (day !== null) {
+          const done = five !== null ? five.next === null : puzzle.result !== null;
+          const score = five !== null ? scoreOf(five.played) : (puzzle.result?.score ?? 0);
+          device().dayProgress({ era, date: day, played: five !== null ? five.played.length : Number(done), total: five !== null ? DAY_MAPS : 1, score, done });
+        }
         // a played daily opens on its reveal (or a finished day on its card), which shows the streak
         if (puzzle.kind === "daily" && puzzle.result) loadStats();
         if (!again) {
@@ -321,6 +339,18 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
     setAttempt((n) => n + 1);
   }, []);
 
+  // the app only (useToday): a daily on screen after the midnight that ended it
+  const today = useToday();
+  const late = today !== null && round !== null && round.day !== null && round.day !== today;
+  useEffect(
+    () =>
+      device().onWake(() => {
+        if (kind !== "daily" || round === null || inFlight.current) return;
+        if (device().startDate(era) !== round.day) reload();
+      }),
+    [kind, era, round, reload],
+  );
+
   // a random set being played (null on the daily and on a single random round)
   const inSet = kind === "random" && fiveDay !== null;
 
@@ -346,6 +376,7 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
     if (parsed.ok) setYear(parsed.year);
   };
   const onYear = (value: number) => {
+    device().haptic("tick");
     setYear(value);
     setText(yearText(value, (range?.min ?? 0) < 0));
     setMessage(null);
@@ -365,6 +396,7 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
       return;
     }
     inFlight.current = true;
+    device().haptic("guess");
     setSending(true);
     setMessage(null);
     try {
@@ -388,6 +420,11 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
           nextMap.current = { puzzleId: next.puzzleId, files };
         }
       }
+      if (round.day !== null) {
+        const [played, total] = fiveDay !== null ? [fiveDay.played.length + 1, DAY_MAPS] : [1, 1];
+        device().dayProgress({ era, date: round.day, played, total, score: scoreOf(fiveDay?.played ?? []) + stored.score, done: next === null });
+      }
+      if (stored.score === 100) device().haptic("perfect");
       setResult(stored);
       setJustGuessed(true);
       // fresh stats after each guess, open or not; nothing reads the ones from before it meanwhile. On a five-map day
@@ -475,7 +512,7 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
   const closeEras = useCallback(() => setErasOpen(false), []);
 
   const tapped = round && picked !== null ? round.names[picked] : null;
-  const label = round ? (round.puzzle.number !== null ? `Daily #${round.puzzle.number}` : inSet ? SET_LABEL : "Random year") : null;
+  const label = round ? (round.puzzle.number !== null ? (late ? "Yesterday" : `Daily #${round.puzzle.number}`) : inSet ? SET_LABEL : "Random year") : null;
   // on a five-map day or in a random set, the map being played (or the last one, under the day or set card)
   const progress = round?.mapNo != null ? mapOf(round.mapNo) : null;
   // the era picker is offered once the data is known to hold an older era
@@ -671,6 +708,8 @@ export function Round({ kind, era: asked = "modern", account = null }: { kind: "
           streak={stats ? stats.daily.current : null}
           dailyAverage={stats ? stats.daily.average : null}
           onRandom={playRandom}
+          onToday={late ? reload : null}
+          offer={era === "all" ? dayOffer : null}
           justFinished={justGuessed}
         />
       ) : status === "ready" && round && result ? (

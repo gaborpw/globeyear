@@ -1,5 +1,5 @@
 # Typecheck and test on every pull request and push to main.
-# A change that touches only site/, docs/ or .github/workflows/site.yml skips this data build (paths-ignore below); the site has its own workflow.
+# A change that touches only site/, mobile/, docs/ or their workflows (site.yml, mobile.yml) skips this data build (paths-ignore below); the site and the iPhone app have their own.
 # Source files are cached by manifest hash, so only a manifest change downloads them.
 # Dependencies are installed with --ignore-scripts, as in the release workflow, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
 # Cost: about 14 Actions minutes a run since the older eras (PR 14, 3 December 2026: 13 minutes 43 seconds; their real-data test builds all 418 maps once).
@@ -10,14 +10,18 @@ on:
   pull_request:
     paths-ignore:
       - "site/**"
+      - "mobile/**"
       - "docs/**"
       - ".github/workflows/site.yml"
+      - ".github/workflows/mobile.yml"
   push:
     branches: [main]
     paths-ignore:
       - "site/**"
+      - "mobile/**"
       - "docs/**"
       - ".github/workflows/site.yml"
+      - ".github/workflows/mobile.yml"
 permissions:
   contents: read
 jobs:
