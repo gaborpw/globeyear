@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import type { FeatureCollection } from "geojson";
 import { beforeAll, describe, expect, test } from "vitest";
-import { holdingsIn, loadCliopatria, loadRealms, parseRelation, toSnapshot, withLandBase } from "../src/cliopatria.ts";
-import type { ClioRow, Realm } from "../src/cliopatria.ts";
+import { correctNames, holdingsIn, loadCliopatria, loadRealms, parseRelation, toSnapshot, withLandBase } from "../src/cliopatria.ts";
+import type { ClioRow, Correction, Realm } from "../src/cliopatria.ts";
 import { hasCliopatria, realCliopatria, sourcesRequired } from "../src/real.ts";
 
 type Json = { type: string; features: Array<{ type: string; properties: Record<string, unknown>; geometry: unknown }> };
@@ -221,6 +221,59 @@ describe("the empires table", () => {
     refusesRealms([realm({ source: "http://example.org" })], /row 0: source/);
     refusesRealms([{ ...realm(), extra: 1 }], /row 0/);
     refusesRealms({}, /a list/);
+  });
+});
+
+describe("the corrections table", () => {
+  let rows: ClioRow[];
+  beforeAll(() => {
+    rows = loadCliopatria(mini());
+  });
+  const correction = (change: Partial<Correction> = {}): Correction => ({
+    row: 4,
+    name: "Gamma",
+    from: -300,
+    to: 200,
+    corrected: "Delta",
+    note: "Gamma was called Delta then.",
+    sources: ["https://example.org/delta", "https://example.com/delta"],
+    ...change,
+  });
+  const refusesCorrections = (json: unknown, pattern: RegExp) => expect(() => correctNames(rows, json)).toThrow(pattern);
+
+  test("a corrected row takes its new name and keeps everything else; the other rows, and the rows given, are as they were", () => {
+    const out = correctNames(rows, [correction()]);
+    expect(out[4]).toEqual({ ...rows[4], name: "Delta" });
+    expect(out.filter((_, i) => i !== 4)).toEqual(rows.filter((_, i) => i !== 4));
+    expect(rows[4].name).toBe("Gamma");
+    expect(correctNames(rows, [])).toEqual(rows);
+  });
+  test("a row may take the name of another row of the same years: both are then one polity's land", () => {
+    const out = correctNames(rows, [correction({ corrected: "Beta" })]);
+    expect(holdingsIn(out, 100).map(h => [h.row, h.name])).toEqual([[3, "Beta"], [4, "Beta"]]);
+  });
+  test("a row may not take the name of a row whose years overlap its own but differ, which would break that name's run of years", () => {
+    refusesCorrections([correction({ corrected: "Alpha" })], /corrections row 0: .*Alpha.* years/);
+  });
+  test("the source row must be there, be a plain polity, and have the name and years the correction expects", () => {
+    refusesCorrections([correction({ row: 10 })], /corrections row 0: Cliopatria has no row 10/);
+    refusesCorrections([correction({ name: "Beta" })], /corrections row 0: Cliopatria's row 4 is Gamma, -300 to 200/);
+    refusesCorrections([correction({ from: -299 })], /corrections row 0: Cliopatria's row 4 is Gamma, -300 to 200/);
+    refusesCorrections([correction({ to: 199 })], /corrections row 0: Cliopatria's row 4 is Gamma, -300 to 200/);
+    refusesCorrections([correction({ row: 5, name: "(Alpha League)", from: -500, to: 0 })], /corrections row 0: .*not a plain polity/);
+    refusesCorrections([correction({ row: 6, name: "(Beta subject to Alpha)", from: -100, to: 0 })], /corrections row 0: .*not a plain polity/);
+    refusesCorrections([correction(), correction({ corrected: "Omega" })], /corrections row 1: .*row 4 twice/);
+  });
+  test("the new name is a plain name that differs from the old one", () => {
+    for (const corrected of ["", " Delta", "Gamma", "(Delta)"]) refusesCorrections([correction({ corrected })], /corrections row 0: corrected/);
+  });
+  test("a note and two different https pages are required, and nothing else is taken", () => {
+    refusesCorrections([correction({ note: " " })], /corrections row 0: note/);
+    refusesCorrections([correction({ sources: ["https://example.org/delta"] })], /corrections row 0: sources/);
+    refusesCorrections([correction({ sources: ["https://example.org/delta", "https://example.org/delta"] })], /corrections row 0: sources/);
+    refusesCorrections([correction({ sources: ["https://example.org/delta", "http://example.com"] })], /corrections row 0: sources/);
+    refusesCorrections([{ ...correction(), extra: 1 }], /corrections row 0/);
+    refusesCorrections({}, /a list/);
   });
 });
 

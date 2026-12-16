@@ -19,7 +19,7 @@ import type { Pins } from "./spans.ts";
 import { loadUnclaimed } from "./unclaimed.ts";
 import type { NoState } from "./unclaimed.ts";
 import type { Eras, Snapshot } from "./snapshots.ts";
-import { loadCliopatria, loadRealms } from "./cliopatria.ts";
+import { correctNames, loadCliopatria, loadRealms } from "./cliopatria.ts";
 import type { ClioRow, Realm } from "./cliopatria.ts";
 import { ERAS } from "./snapshots.ts";
 import { unzipOnly } from "./unzip.ts";
@@ -188,12 +188,12 @@ export function hasCliopatria(): boolean {
   return existsSync(path(CLIOPATRIA_ZIP)) && existsSync(path(CLIOPATRIA_LICENCE));
 }
 
-/** Every Cliopatria row, read once per process from the pinned zip (47 MB; 177 MB of GeoJSON inside) and checked. Throws when the zip is missing. */
+/** Every Cliopatria row, read once per process from the pinned zip (47 MB; 177 MB of GeoJSON inside) and checked, with the names data/cliopatria-corrections.json corrects. Throws when the zip is missing. */
 export function realCliopatria(): ClioRow[] {
   if (cachedClio) return cachedClio;
   if (!hasCliopatria()) throw new Error("cliopatria missing: run npm run fetch");
   const text = unzipOnly(readFileSync(path(CLIOPATRIA_ZIP)), "cliopatria.geojson").toString("utf8");
-  return (cachedClio = loadCliopatria(JSON.parse(text)));
+  return (cachedClio = correctNames(loadCliopatria(JSON.parse(text)), json("data/cliopatria-corrections.json")));
 }
 
 /** Where the Cliopatria files come from, read from the manifest so the pinned commit is written down once: the zip and the licence must name the same commit. */

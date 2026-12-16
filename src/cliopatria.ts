@@ -134,6 +134,53 @@ export function loadCliopatria(json: unknown): ClioRow[] {
   return rows;
 }
 
+// The corrections table, data/cliopatria-corrections.json (Peter's decision of 15 December 2026). Names are on the globe and in the clues, so a name the source
+// puts on land before the state existed misleads the player: Cliopatria calls Alexander's conquests "Ptolemaic Kingdom" from 331 BC. One row per source row:
+// - `row`, `name`, `from`, `to`: the source row, and the name and years it must have. The loader refuses any other, so a new Cliopatria release whose rows moved,
+//   or which fixed the name itself, stops the build instead of renaming the wrong land.
+// - `corrected`: the name it gets. Only names are corrected: the shape, years and area stay the source's. Two rows of one name are one polity's land, which the
+//   compiler merges, so their years must be the same wherever they overlap: a clue reads a name's years from its rows, one run after another.
+// - `note` says why, and `sources` are two or more https pages the dates rest on.
+
+export type Correction = { row: number; name: string; from: number; to: number; corrected: string; note: string; sources: string[] };
+
+const correctionShape = z.strictObject({
+  row: z.number(),
+  name: z.string(),
+  from: z.number(),
+  to: z.number(),
+  corrected: z.string(),
+  note: z.string(),
+  sources: z.array(z.string()),
+});
+
+/** The rows with the names data/cliopatria-corrections.json corrects. Throws `cliopatria-corrections row N: ...` (rows counted from 0) for the first problem found. */
+export function correctNames(rows: ClioRow[], json: unknown): ClioRow[] {
+  if (!Array.isArray(json)) throw new Error("cliopatria-corrections: expected a list of rows");
+  const corrected = new Map<number, string>();
+  json.forEach((raw: unknown, i) => {
+    const bad = (what: string) => new Error(`cliopatria-corrections row ${i}: ${what}`);
+    const parsed = correctionShape.safeParse(raw);
+    if (!parsed.success) throw bad(`is not { row, name, from, to, corrected, note, sources }: ${parsed.error.issues[0]?.path.join(".") || "shape"}`);
+    const c = parsed.data;
+    const row = rows.find(r => r.row === c.row);
+    if (row === undefined) throw bad(`Cliopatria has no row ${c.row}`);
+    if (row.name !== c.name || row.from !== c.from || row.to !== c.to) throw bad(`Cliopatria's row ${c.row} is ${row.name}, ${row.from} to ${row.to}, not ${c.name}, ${c.from} to ${c.to}`);
+    if (row.type !== "POLITY" || row.composite) throw bad(`Cliopatria's row ${c.row} is not a plain polity`);
+    if (corrected.has(c.row)) throw bad(`corrects row ${c.row} twice`);
+    if (c.corrected === "" || c.corrected !== c.corrected.trim() || c.corrected === c.name || c.corrected.startsWith("(")) throw bad("corrected is not a new plain name");
+    if (c.note.trim() === "") throw bad("note is blank");
+    if (new Set(c.sources).size < 2 || !c.sources.every(s => /^https:\/\/[^\s]+$/.test(s))) throw bad("sources are not two or more different https pages");
+    corrected.set(c.row, c.corrected);
+  });
+  const out = rows.map(r => (corrected.has(r.row) ? { ...r, name: corrected.get(r.row)! } : r));
+  json.forEach((c: Correction, i) => {
+    const other = out.find(r => r.name === c.corrected && r.row !== c.row && r.from <= c.to && c.from <= r.to && (r.from !== c.from || r.to !== c.to));
+    if (other) throw new Error(`cliopatria-corrections row ${i}: ${c.corrected} is also row ${other.row}, ${other.from} to ${other.to}: years that overlap ${c.from} to ${c.to} but differ`);
+  });
+  return out;
+}
+
 /** The plain polities that hold land in `year` (Globeyear's count: no year 0), each with its ruler, largest source area first (then by row). Rulers come from Cliopatria's 'subject to' relations and from the empires table (`realms`, checked by loadRealms so the two never disagree). */
 export function holdingsIn(rows: ClioRow[], year: number, realms: Realm[] = []): Holding[] {
   if (!Number.isInteger(year)) throw new Error(`year ${year} is not a whole number`);

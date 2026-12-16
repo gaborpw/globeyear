@@ -60,8 +60,9 @@ it:
 > (https://creativecommons.org/licenses/by/4.0/),
 > https://github.com/Seshat-Global-History-Databank/cliopatria. Changed by
 > Globeyear: clipped to Natural Earth's coastline, simplified, recoloured
-> (colonies in their empire's colour) and grouped into maps; land with no
-> recorded polity drawn from Natural Earth (public domain).
+> (colonies in their empire's colour), with some names corrected, and
+> grouped into maps; land with no recorded polity drawn from Natural Earth
+> (public domain).
 
 ### The atlases behind it
 
@@ -184,6 +185,35 @@ that overlap the eras, so none is skipped unread:
 - Each row has a note and a source. The sources are Britannica pages,
   read in a browser on 3 December 2026 (its pages refuse automated reads);
   the peer rows cite Cliopatria's own composites.
+
+### The corrections table (Peter, 15 December 2026)
+
+Names are on the globe and in the clues, so a name on land before that
+state existed misleads the player. `data/cliopatria-corrections.json` has
+one row for each source row whose name is corrected:
+
+| Source row | Years | Cliopatria | Corrected |
+|---|---|---|---|
+| 441 | 331 to 327 BC | Ptolemaic Kingdom | Macedonian Empire |
+| 457 | 326 to 324 BC | Ptolemaic Kingdom | Macedonian Empire |
+| 473 | 318 to 316 BC | Seleucid Empire | Seleucus |
+
+- The first two are Alexander's conquests. Ptolemy became satrap of Egypt
+  in 323 BC, after Alexander's death, and king in 305 BC. The land joins the
+  Macedonian homeland, which Cliopatria draws as a row of its own.
+- The third is Seleucus's satrapy of Babylonia. His empire is counted from
+  312 or 309 BC. It is named for him, as Cliopatria names the land of
+  Perdiccas, Laomedon and Polyperchon.
+- Only names change. Borders, years and the number of maps are the
+  source's. The three maps get new ids, and the index aliases the old ones.
+- Each row has a note and at least two sources, opened on 15 December 2026.
+  The loader refuses a row whose source name or years are not the ones
+  written down, so a new Cliopatria release cannot rename the wrong land.
+- Seen between 340 and 300 BC and left as they are: "Kingdom of Lysimachus"
+  from 323 BC (he held Thrace, but was not yet king), "Ptolemaic Kingdom"
+  from 307 BC (about two years before the title), and Persia as Achaemenid
+  until 327 BC (Alexander reached Persepolis in January 330 BC; a matter of
+  borders and years, not of a name).
 
 ### Overlaps
 

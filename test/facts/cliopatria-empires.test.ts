@@ -2,10 +2,9 @@
 // and who rules it. Each city is read on the 0.1-degree grid of src/raster.ts, the smaller polity keeping land two shapes share, as the compiler does.
 // The rulers are the ones the table's sources give (Britannica pages in the table's `source` and `note`); the names are Cliopatria's own.
 import { beforeAll, describe, expect, test } from "vitest";
-import { holdingsIn } from "../../src/cliopatria.ts";
 import type { ClioRow, Realm } from "../../src/cliopatria.ts";
-import { CELLS_PER_DEGREE, rasterise } from "../../src/raster.ts";
 import { hasCliopatria, realCliopatria, realRealms, sourcesRequired } from "../../src/real.ts";
+import { cliopatriaHolder } from "./helpers.ts";
 
 const real = hasCliopatria() || sourcesRequired();
 
@@ -17,17 +16,7 @@ describe.skipIf(!real)("colonies wear their empire's ruler, 1700 and 1800", () =
     realms = realRealms();
   });
 
-  /** Name and ruler of the polity holding the grid cell of [lon, lat] in `year`: the smallest holding that covers it. */
-  const at = (year: number, [lon, lat]: [number, number]): [string, string | null] | undefined => {
-    const j = Math.floor((lat + 90) * CELLS_PER_DEGREE), i = Math.floor((lon + 180) * CELLS_PER_DEGREE);
-    const covering = holdingsIn(rows, year, realms).filter(h => {
-      const runs = rasterise(h.geometry);
-      for (let k = 0; k < runs.length; k += 3) if (runs[k] === j && runs[k + 1] <= i && i < runs[k + 2]) return true;
-      return false;
-    });
-    const h = covering.at(-1);
-    return h && [h.name, h.ruler];
-  };
+  const at = (year: number, city: [number, number]) => cliopatriaHolder(rows, realms, year, city);
 
   test("Spain: Madrid is the homeland; Mexico City and Lima are colonies ruled by the Kingdom of Spain", () => {
     for (const year of [1700, 1800]) {
