@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "paths": {
+      "@/*": ["../site/src/*"],
+      "next/link": ["./src/stand-ins/link.tsx"],
+      "next/navigation": ["./src/stand-ins/navigation.ts"]
+    }
+  },
+  "include": ["src", "test", "vite.config.ts", "capacitor.config.ts"]
+}
