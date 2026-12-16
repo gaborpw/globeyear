@@ -15,6 +15,7 @@ export function AccountScreen({ signIn }: { signIn: boolean }) {
       <ul className="app-links">
         <li><Link href="/credits">Credits</Link></li>
         <li><Link href="/privacy">Privacy</Link></li>
+        <li><Link href="/support">Support</Link></li>
       </ul>
       <p className="app-version">Globeyear {version}</p>
     </Screen>
