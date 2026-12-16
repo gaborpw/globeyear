@@ -59,6 +59,13 @@ export const SET_COST = 5;
  */
 export const PUZZLE_FILE_ADDRESS_LIMIT: RateLimit = { max: 600, windowMs: 60_000 };
 
+/**
+ * Referral counts (POST /api/ref, src/server/referral.ts): 10 a minute per address. A page sends one only when it opens
+ * with `?ref=` in its address, so a visitor sends one per shared link they open; 10 leaves room for a household or an
+ * office following the same link, and keeps one client from running a tag's total up.
+ */
+export const REF_ADDRESS_LIMIT: RateLimit = { max: 10, windowMs: 60_000 };
+
 export type Limiter = {
   /**
    * True when this call is allowed: the calls of `key` so far in its window, plus this one's `cost` (1 unless given),

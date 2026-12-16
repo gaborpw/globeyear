@@ -12,11 +12,14 @@
 // Privacy Framework and its UK Extension; the framework's own list was not checked. The site and its database run in
 // Railway's region `sfo` (read from Railway's deployments on 5 December 2026), in the United States.
 //
+// Changed for the referral totals (src/server/referral.ts), dated by PRIVACY_CHANGED: one line on what is counted, "no
+// analytics beyond those daily totals", and how long the totals are kept. Nothing about accounts changed.
+//
 // Shown only once privacyPublished() (src/server/privacy.ts); under `next dev` the draft shows with its gaps marked.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PRIVACY_EFFECTIVE, PRIVACY_OPERATOR, privacyPublished } from "@/server/privacy";
+import { PRIVACY_CHANGED, PRIVACY_EFFECTIVE, PRIVACY_OPERATOR, privacyPublished } from "@/server/privacy";
 
 export const metadata: Metadata = {
   title: "Privacy · Globeyear",
@@ -38,7 +41,9 @@ export default function Privacy() {
       </p>
       <h1>Privacy</h1>
       <p className="plain-lead">Globeyear keeps as little about you as it can, and nothing that follows you elsewhere.</p>
-      <p>In effect from {effective}.</p>
+      <p>
+        In effect from {effective}.{PRIVACY_CHANGED !== null && ` Last changed ${PRIVACY_CHANGED}.`}
+      </p>
 
       <h2>Who runs Globeyear</h2>
       <p>
@@ -65,10 +70,16 @@ export default function Privacy() {
           To stop floods of requests, the server counts requests per network address in its memory for at most a minute.
           These counts are not stored and end when the server restarts.
         </li>
+        <li>
+          When you arrive from a link that carries a short source tag, like globeyear.com/?ref=hn, the site adds one to
+          that day&apos;s total for the tag and takes the tag out of the address bar. Only the daily totals are kept: no
+          cookie, no address, nothing that links the visit to you.
+        </li>
       </ul>
       <p>
-        Nothing else: no name, no account, no analytics, no advertising. The site&apos;s own logs never hold your address,
-        a cookie or what you typed. Railway, which hosts the site, may record network addresses in its own request logs.
+        Nothing else: no name, no account, no analytics beyond those daily totals, no advertising. The site&apos;s own
+        logs never hold your address, a cookie or what you typed. Railway, which hosts the site, may record network
+        addresses in its own request logs.
       </p>
 
       <h2>If you sign in</h2>
@@ -135,7 +146,10 @@ export default function Privacy() {
           Your games and your account are kept until you delete them. Globeyear does not delete them after a time without
           play.
         </li>
-        <li>Sessions, codes and counts end as described above.</li>
+        <li>
+          Sessions, codes and request counts end as described above. The daily totals per source tag are kept, since
+          they hold nothing about anyone.
+        </li>
         <li>
           Deleted data stays in the database&apos;s backups until they expire: up to 27 days. Resend&apos;s email log
           expires after 30 days.

@@ -137,6 +137,9 @@ describe("tables", () => {
       "random_set.player_id uuid",
       "random_set.era text",
       "random_set.created_at timestamp with time zone",
+      "referral_count.day date",
+      "referral_count.tag text",
+      "referral_count.visits integer",
       "result.id uuid",
       "result.player_id uuid",
       "result.puzzle_id uuid",
@@ -184,7 +187,7 @@ describe("tables", () => {
         const tables = await db.execute<{ table_name: string }>(
           sql`select table_name from information_schema.tables where table_schema = 'public' order by 1`,
         );
-        expect(tables.map((t) => t.table_name)).toEqual(["account", "all_eras_round", "auth_limit", "daily", "day_round", "era_daily", "login_code", "player", "puzzle", "random_set", "result", "session"]);
+        expect(tables.map((t) => t.table_name)).toEqual(["account", "all_eras_round", "auth_limit", "daily", "day_round", "era_daily", "login_code", "player", "puzzle", "random_set", "referral_count", "result", "session"]);
         await newPlayer(db);
         return name;
       });

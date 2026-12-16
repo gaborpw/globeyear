@@ -25,6 +25,8 @@
 // The map and names of a puzzle make nothing and need no player, but each request reads files (or, for an unknown id,
 // writes a log line), so each route is counted per address only: 600 a minute (PUZZLE_FILE_ADDRESS_LIMIT), unknown
 // ids too.
+// A referral count (POST /api/ref) makes nothing but one day's total and needs no player: it is counted per address
+// only, 10 a minute (REF_ADDRESS_LIMIT), and reads and sets no cookie (src/server/referral.ts).
 // A known gap: a request is charged to its address (countAddress) before its player's own limit is checked (player()),
 // so a request the player's limit refuses has still used one of the address's. One pupil who sends 150 guesses in a
 // minute gets 30 through, and the 120 refused still spend the address's 150, so the class gets too_many for the rest
@@ -35,6 +37,7 @@ import { z } from "zod";
 import { isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
 import type { Era } from "../game/eras";
+import { REF_TAG } from "../lib/referral";
 import { findPlayer, getPlayer } from "./identity";
 import type { RequestPlayer } from "./identity";
 import type { CookieJar } from "./player";
@@ -47,10 +50,12 @@ import {
   PUZZLE_ADDRESS_LIMIT,
   PUZZLE_FILE_ADDRESS_LIMIT,
   PUZZLE_PLAYER_LIMIT,
+  REF_ADDRESS_LIMIT,
   SET_COST,
   limit,
 } from "./ratelimit";
 import { getRandomSet, newRandomSet, setsOn } from "./random-set";
+import { countReferral } from "./referral";
 import type { Limiter, RateLimit } from "./ratelimit";
 import { PUZZLE_ID, allErasHeld, dayNumber, erasOf, getAllErasDay, getDaily, getDay, getMap, getNames, guess, newRandom, parseGuess } from "./rounds";
 import type { RoundDeps } from "./rounds";
@@ -68,6 +73,7 @@ const ADDRESS_LIMITS = {
   puzzle: PUZZLE_ADDRESS_LIMIT,
   map: PUZZLE_FILE_ADDRESS_LIMIT,
   names: PUZZLE_FILE_ADDRESS_LIMIT,
+  ref: REF_ADDRESS_LIMIT,
 } satisfies Record<string, RateLimit>;
 
 /** Each bucket's limit per player: only the buckets whose requests have a player (the map and names have none). */
@@ -367,5 +373,26 @@ export async function guessPost(request: Request, deps: ApiDeps = {}): Promise<R
     }
   } catch (e) {
     return answerError(e, "POST /api/guess");
+  }
+}
+
+/** The body of POST /api/ref: exactly `{ "tag": "<tag>" }`, a tag as REF_TAG takes it. */
+const REF_BODY = z.object({ tag: z.string().regex(REF_TAG) }).strict();
+
+/**
+ * POST /api/ref with `{ "tag": "<tag>" }`: adds one visit to the tag's total for today (src/server/referral.ts). Answers
+ * 204 with no body, counted or not (a day past its cap of tags drops a new one), so the answer tells nothing. Reads no
+ * cookie, sets none and makes no player, so the count cannot be tied to a player.
+ */
+export async function refPost(request: Request, deps: ApiDeps = {}): Promise<Response> {
+  try {
+    checkPost(request);
+    countAddress(deps, "ref", clientIp(request.headers));
+    const body = REF_BODY.safeParse(parseJson(await readBody(request)));
+    if (!body.success) throw new ApiError("bad_request");
+    await countReferral(body.data.tag, deps);
+    return new Response(null, { status: 204, headers: { "Cache-Control": NO_STORE } });
+  } catch (e) {
+    return answerError(e, "POST /api/ref");
   }
 }

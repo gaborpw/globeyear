@@ -50,6 +50,9 @@
 // puzzle_round_no_check also take all_eras_round. The server serves the new kind (SERVED_KINDS in src/server/rounds.ts)
 // by the five-map day's rule: a round's map and names only for its player's next or played round. The builds between
 // this migration and that server change answered not_found for it, as for any kind they did not know.
+//
+// Migration 0011 adds one table that nothing else reads or points at: referral_count, the daily visit totals per source
+// tag (src/server/referral.ts, and the README's "Referral counts"). The previous version never touches it.
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -437,5 +440,24 @@ export const authLimit = pgTable(
     check("auth_limit_window_check", sql`${t.expiresAt} > ${t.windowStart}`),
     // Finds the counters whose window has ended, for the clean-up.
     index("auth_limit_expires_at_idx").on(t.expiresAt),
+  ],
+);
+
+/**
+ * How many visits came from links carrying each source tag, per day (src/server/referral.ts): one row per UTC day and
+ * tag, and nothing else. No cookie, address, player or time of day is kept with it, so a row cannot be linked to
+ * anyone. A tag is what REF_TAG in src/lib/referral.ts takes, checked by the database too.
+ */
+export const referralCount = pgTable(
+  "referral_count",
+  {
+    day: date("day").notNull(),
+    tag: text("tag").notNull(),
+    visits: integer("visits").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.day, t.tag] }),
+    check("referral_count_tag_check", sql`${t.tag} ~ '^[a-z0-9-]{1,24}$'`),
+    check("referral_count_visits_check", sql`${t.visits} >= 1`),
   ],
 );
