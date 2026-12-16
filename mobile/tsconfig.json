@@ -18,5 +18,5 @@
       "next/navigation": ["./src/stand-ins/navigation.ts"]
     }
   },
-  "include": ["src", "test", "vite.config.ts", "capacitor.config.ts"]
+  "include": ["src", "test", "scripts", "vite.config.ts", "capacitor.config.ts"]
 }

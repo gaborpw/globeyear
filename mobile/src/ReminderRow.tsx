@@ -12,14 +12,18 @@ export function ReminderRow() {
   const [state, setState] = useState<ReminderState | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // counts the reads and the times picked: a read that a later pick or read has overtaken must not put an old time back
-  const latest = useRef(0);
+  // counts the reads and the times picked: a read that a later read has overtaken is dropped, and one that a pick has
+  // overtaken must not put the old time back
+  const reads = useRef(0);
+  const picks = useRef(0);
 
   const show = useCallback(() => {
-    const mine = ++latest.current;
+    const mine = ++reads.current;
+    const picked = picks.current;
     return reminder.state().then(
       (read) => {
-        if (mine === latest.current) setState(read);
+        if (mine !== reads.current) return;
+        setState((shown) => (shown === null || picked === picks.current ? read : { ...read, hour: shown.hour, minute: shown.minute }));
       },
       () => {},
     );
@@ -44,7 +48,7 @@ export function ReminderRow() {
     // emptied with iOS's Reset: the time stays as it was
     if (event.target.value === "" || state === null) return;
     // shown at once and the field left as it is: each wheel that turns comes here, and to disable it would shut the picker
-    latest.current += 1;
+    picks.current += 1;
     setState({ ...state, hour, minute });
     void reminder.setTime(hour, minute).catch(() => {});
   };

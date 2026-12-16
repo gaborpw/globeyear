@@ -13,6 +13,18 @@ VITE_API_ORIGIN=https://localhost:3443 npm run ios   # pack the screens into ios
 
 `npm run ios` on its own packs the app for players: it plays on globeyear.com, where every guess is a real one.
 
+## On a real iPhone: TestFlight
+
+```sh
+npm run testflight            # the latest main alone: checks, builds, signs and uploads
+npm run testflight -- --try   # any copy: the same, without the upload
+```
+
+`scripts/testflight.ts` refuses a copy that is not exactly GitHub's latest main, and one that does not play on
+globeyear.com. The build number is how many commits main has. It needs Xcode signed in to the Apple account (Settings,
+Accounts) and the app's entry in App Store Connect (`com.globeyear.app`). Guesses made in a TestFlight build are real
+ones. What the app declares about privacy is in the two `PrivacyInfo.xcprivacy` files: change them with the privacy page.
+
 ## The widget
 
 `ios/App/GlobeyearWidget`. The app leaves a small record in storage the two share (`src/widget.ts`,
