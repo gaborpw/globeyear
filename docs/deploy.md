@@ -74,6 +74,7 @@ By name only. No value is ever written in the repository, in an issue, in a pull
 | `FIVE_MAP_FROM` | Optional, normally unset: every day is five maps. `off` for one map a day, or a date (see below) | Start |
 | `RESEND_API_KEY` | A Resend key with sending access to `mail.globeyear.com` only, made and pasted by Peter, sealed (see below) | Start and each sign-in email |
 | `SIGN_IN` | Normally unset: sign-in is on. `off` turns it off (see below) | Start and each request |
+| `APP_MIN_VERSION` | Optional, normally unset: every version of the iPhone app works. A version like `1.2.0` makes older ones ask the player to update; set it only once that version is in the App Store | Start and each request |
 
 Never set on the service:
 

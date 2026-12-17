@@ -19,7 +19,8 @@
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts"
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+    "icons": "node scripts/make-favicon.ts"
   },
   "dependencies": {
     "d3-drag": "3.0.1",

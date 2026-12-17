@@ -11,7 +11,7 @@ Peter's pick of 4 December (UTC): "Optional sign-in (Recommended)".
   (`site/src/server/player.ts`) and its stats.
 - Not public profiles, not a leaderboard, not visitor counting. No usernames, no display names, no pictures.
 - No prizes or public rankings on scores, ever: a daily's map can also turn up in random rounds, so a score is not
-  proof of skill (a known design limit, `docs/security-audit-gaps.md` and the site design, section 9).
+  proof of skill (a known design limit, Peter's private security-gaps note (kept outside the repository) and the site design, section 9).
 - A signed-in player sees what an anonymous one sees. Sign-in only changes where the stats are kept.
 
 Peter's answers to the six choices (4 December 2026) are in section 13. Where he chose other than the
@@ -285,7 +285,7 @@ PKCE verifier, then the token's signature, issuer, audience, expiry and `nonce`.
   owner holds only a map, a year, a view and its creation time, nothing that points to the person. The spread
   counts drop by the deleted results.
 - **Fixed first:** deleting a player used to cascade to *other* players' results on that player's random puzzles
-  (`docs/security-audit-gaps.md`). Migration 0003 (build step 1) empties the random puzzle's owner instead, so
+  (Peter's private security-gaps note (kept outside the repository)). Migration 0003 (build step 1) empties the random puzzle's owner instead, so
   others' results stay.
 - **Afterwards:** the device becomes a new anonymous player. A confirmation email is sent to the address (the last
   thing that uses it). Copies in Railway backups and Resend logs end when those expire (section 4); the privacy page

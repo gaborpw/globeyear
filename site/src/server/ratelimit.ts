@@ -66,6 +66,12 @@ export const PUZZLE_FILE_ADDRESS_LIMIT: RateLimit = { max: 600, windowMs: 60_000
  */
 export const REF_ADDRESS_LIMIT: RateLimit = { max: 10, windowMs: 60_000 };
 
+/**
+ * What the iPhone app asks at its start (GET /api/app): 300 a minute per address, so a class can open the app together.
+ * Apart from the sign-in routes' 30 a minute (AUTH_LIMIT, src/server/auth-api.ts), which that class would use up.
+ */
+export const APP_ADDRESS_LIMIT: RateLimit = { max: 300, windowMs: 60_000 };
+
 export type Limiter = {
   /**
    * True when this call is allowed: the calls of `key` so far in its window, plus this one's `cost` (1 unless given),

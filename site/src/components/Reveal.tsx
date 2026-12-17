@@ -19,6 +19,7 @@ import type { Era } from "../game/eras";
 import { offBy, shareText } from "../game/share";
 import { spanText, yearText } from "../game/years";
 import type { RoundResult } from "../lib/api";
+import { device } from "../lib/device";
 import { RevealDaily } from "./RevealDaily";
 import { ShareButton } from "./ShareButton";
 import { SlideLine } from "./SlideLine";
@@ -40,13 +41,15 @@ type Props = {
   /** The current daily streak, once known after this result; null until then, and for a random round. */
   streak: number | null;
   onRandom: () => void;
+  /** Opens today's maps, once a one-map daily shown is over (the iPhone app, after midnight): in random play's place. */
+  onToday?: (() => void) | null;
   /** Move focus to the score when it appears: true right after a guess, false when a played daily opens on it. */
   focus: boolean;
   /** On a map of a five-map day, the one button that goes on through the day, in place of Share and the rest. */
   step?: { label: string; onClick: () => void; busy: boolean } | null;
 };
 
-export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, onRandom, focus, step = null }: Props) {
+export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, onRandom, onToday = null, focus, step = null }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
 
@@ -57,14 +60,14 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
   // the share links to the era's own page: its daily, or its random rounds
   const share = () => {
     const path = number === null ? randomPath(era) : dailyPath(era);
-    return shareText({ number, distance: result.distance, score: result.score, era, range }, window.location.origin + path);
+    return shareText({ number, distance: result.distance, score: result.score, era, range }, device().siteOrigin() + path);
   };
 
   // the daily's main action is sharing it; a random round's is the next one
   const primary = number === null ? "random" : "share";
 
   return (
-    <section className={`${styles.panel} ${open ? "" : styles.folded}`} aria-label="Your result">
+    <section className={`${styles.panel} ${open ? "" : styles.folded}`} aria-label="Your result" data-panel="">
       <div className={styles.head}>
         <p ref={scoreRef} className={styles.score} tabIndex={-1}>
           {result.score} / 100
@@ -88,7 +91,7 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
           </ul>
         ) : null}
         <p className={styles.hint}>Tap a country to see its name.</p>
-        {step === null && number !== null && day !== null ? <RevealDaily puzzleId={puzzleId} day={day} score={result.score} streak={streak} justGuessed={focus} /> : null}
+        {step === null && number !== null && day !== null ? <RevealDaily puzzleId={puzzleId} day={day} score={result.score} streak={streak} justGuessed={focus} late={onToday !== null} /> : null}
         {step !== null ? (
           <div className={styles.actions}>
             <button type="button" className={styles.primary} onClick={step.onClick} disabled={step.busy} aria-busy={step.busy}>
@@ -98,8 +101,8 @@ export function Reveal({ result, era, range, bc, number, puzzleId, day, streak, 
         ) : (
           <div className={styles.actions}>
             <ShareButton label="Share" text={share} className={primary === "share" ? styles.primary : styles.secondary} copyClassName={styles.secondary} />
-            <button type="button" className={primary === "random" ? styles.primary : styles.secondary} onClick={onRandom}>
-              Play a random year
+            <button type="button" className={primary === "random" ? styles.primary : styles.secondary} onClick={onToday ?? onRandom}>
+              {onToday ? "Play today’s maps" : "Play a random year"}
             </button>
           </div>
         )}

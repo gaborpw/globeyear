@@ -4,11 +4,12 @@
 // application/json, with a body even when it has nothing to say (`{}`); the browser adds the Origin and
 // Sec-Fetch-Site headers the server checks.
 import { ApiFailure } from "./api";
+import { device } from "./device";
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { ...init, cache: "no-store", credentials: "same-origin" });
+    response = await device().send(path, init);
   } catch {
     throw new ApiFailure(null);
   }

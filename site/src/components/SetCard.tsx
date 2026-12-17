@@ -15,6 +15,7 @@ import { randomPath } from "../game/eras";
 import type { Era } from "../game/eras";
 import { setShareText } from "../game/share";
 import type { PlayedRound } from "../lib/api";
+import { device } from "../lib/device";
 import { ShareButton } from "./ShareButton";
 import styles from "./Reveal.module.css";
 
@@ -39,10 +40,10 @@ export function SetCard({ played, era, onAgain, justFinished }: Props) {
   }, [justFinished]);
 
   // the era's own random address, the modern one's /era/modern/random too
-  const share = () => setShareText({ ...summary, era }, window.location.origin + randomPath(era));
+  const share = () => setShareText({ ...summary, era }, device().siteOrigin() + randomPath(era));
 
   return (
-    <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your set">
+    <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your set" data-panel="">
       <div className={styles.head}>
         {/* focused when the set ends, so a screen reader reads the total and the average together, once */}
         <p ref={scoreRef} className={styles.score} tabIndex={-1}>

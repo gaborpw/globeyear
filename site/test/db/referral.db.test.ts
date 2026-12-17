@@ -99,7 +99,7 @@ describe("POST /api/ref", () => {
 
   test("refuses anything but exactly { tag } with a tag, and stores nothing for it", async () => {
     await withDb(async (db) => {
-      const d = deps(db);
+      // a fresh limiter for each body, so all twelve reach the body's check: the 10-a-minute limit is the quota test's
       for (const body of [
         { tag: "HN" },
         { tag: "hn!" },
@@ -114,7 +114,7 @@ describe("POST /api/ref", () => {
         "hn",
         "not json",
       ]) {
-        await expectError(await refPost(refRequest(body), d), 400, "bad_request");
+        await expectError(await refPost(refRequest(body), deps(db)), 400, "bad_request");
       }
       expect(await rows(db)).toEqual([]);
     });

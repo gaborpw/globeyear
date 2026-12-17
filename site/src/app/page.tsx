@@ -3,12 +3,13 @@
 // The page itself is the same static HTML for everyone and holds no puzzle: the round asks the API for the day once it
 // runs in the player's browser, for the player's own local date. When the data holds too few eras for an All eras day,
 // the round plays the Modern daily in its place.
+// Its preview card has a title and description of its own (HOME_TITLE and HOME_DESCRIPTION in src/lib/page-metadata.ts).
 import type { Metadata } from "next";
 import { AccountSlot } from "@/components/AccountButton";
 import { Round } from "@/components/Round";
-import { SITE_NAME, pageMetadata } from "@/lib/page-metadata";
+import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = pageMetadata({ title: SITE_NAME, path: "/" });
+export const metadata: Metadata = pageMetadata({ title: HOME_TITLE, path: "/", description: HOME_DESCRIPTION });
 
 export default function Home() {
   return <Round kind="daily" era="all" account={<AccountSlot />} />;

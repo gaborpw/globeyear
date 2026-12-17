@@ -18,11 +18,13 @@
 // "Map 1" ("Early modern" on two lines on a narrow phone), a screen reader hears "Map 1, Medieval: 84", and the share
 // text puts each map's era mark before its square and links the home page, the All eras daily's own.
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { daySummary } from "../game/day";
 import { ERA_NAMES, dailyPath } from "../game/eras";
 import type { Daily } from "../game/eras";
 import { dayShareText } from "../game/share";
 import type { PlayedRound } from "../lib/api";
+import { device } from "../lib/device";
 import { RevealDaily } from "./RevealDaily";
 import { ShareButton } from "./ShareButton";
 import styles from "./Reveal.module.css";
@@ -44,11 +46,15 @@ type Props = {
   /** The daily's average over every day played (the Stats sheet's), from the same stats; null as `streak` is. */
   dailyAverage: number | null;
   onRandom: () => void;
+  /** Opens today's maps, once the day shown is over (the iPhone app, after midnight): in Play random's place. */
+  onToday?: (() => void) | null;
+  /** The iPhone app's offer of a daily reminder, under the day's numbers; nothing on the site. */
+  offer?: ReactNode;
   /** True right after the day was finished here: the card takes focus, and only then is a milestone reached now. */
   justFinished: boolean;
 };
 
-export function DayCard({ played, common, era, day, streak, dailyAverage, onRandom, justFinished }: Props) {
+export function DayCard({ played, common, era, day, streak, dailyAverage, onRandom, onToday = null, offer = null, justFinished }: Props) {
   const [open, setOpen] = useState(true);
   const scoreRef = useRef<HTMLParagraphElement>(null);
   const summary = daySummary(played.map((p) => p.result.score));
@@ -66,11 +72,11 @@ export function DayCard({ played, common, era, day, streak, dailyAverage, onRand
   const share = () =>
     dayShareText(
       { ...summary, date: day, common, era, eras, daily: streak !== null && dailyAverage !== null ? { streak, average: dailyAverage } : null },
-      window.location.origin + (era === "all" ? "" : dailyPath(era)),
+      device().siteOrigin() + (era === "all" ? "" : dailyPath(era)),
     );
 
   return (
-    <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your day">
+    <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your day" data-panel="">
       <div className={styles.head}>
         {/* focused when the day ends, so a screen reader reads the total and the average together, once */}
         <p ref={scoreRef} className={styles.score} tabIndex={-1}>
@@ -103,12 +109,13 @@ export function DayCard({ played, common, era, day, streak, dailyAverage, onRand
             </li>
           ))}
         </ol>
-        <RevealDaily puzzleId={played[played.length - 1].puzzleId} day={day} score={average} streak={streak} justGuessed={justFinished} />
+        <RevealDaily puzzleId={played[played.length - 1].puzzleId} day={day} score={average} streak={streak} justGuessed={justFinished} late={onToday !== null} />
+        {offer}
         <div className={styles.actions}>
           <ShareButton label="Share" text={share} className={styles.primary} copyClassName={styles.secondary} />
           {/* the plan's words, and short, so Share and it keep one row on a 320 px phone */}
-          <button type="button" className={styles.secondary} onClick={onRandom}>
-            Play random
+          <button type="button" className={styles.secondary} onClick={onToday ?? onRandom}>
+            {onToday ? "Play today’s maps" : "Play random"}
           </button>
         </div>
       </div>

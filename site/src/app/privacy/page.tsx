@@ -19,20 +19,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PRIVACY_CHANGED, PRIVACY_EFFECTIVE, PRIVACY_OPERATOR, privacyPublished } from "@/server/privacy";
+import { PrivacyApp } from "@/components/PrivacyApp";
+import { CONTACT_ADDRESS as CONTACT } from "@/lib/contact";
+import {
+  PRIVACY_APP_EFFECTIVE,
+  PRIVACY_CHANGED,
+  PRIVACY_EFFECTIVE,
+  PRIVACY_OPERATOR,
+  privacyAppShown,
+  privacyPublished,
+} from "@/server/privacy";
 
 export const metadata: Metadata = {
   title: "Privacy · Globeyear",
   description: "What Globeyear keeps about you, why, for how long, and what you can do about it.",
 };
 
-const CONTACT = "privacy@globeyear.com";
-
 export default function Privacy() {
   const draft = process.env.NODE_ENV === "development";
   if (!privacyPublished() && !draft) notFound();
   const operator = PRIVACY_OPERATOR ?? "[name to come]";
-  const effective = PRIVACY_EFFECTIVE ?? "[date sign-in is switched on]";
+  const effective = PRIVACY_APP_EFFECTIVE ?? PRIVACY_EFFECTIVE ?? "[date sign-in is switched on]";
 
   return (
     <main className="plain">
@@ -107,6 +114,8 @@ export default function Privacy() {
         account already exists, the games played on that device without an account are deleted, and the device plays as
         your account.
       </p>
+
+      {privacyAppShown() || draft ? <PrivacyApp /> : null}
 
       <h2>Cookies</h2>
       <p>

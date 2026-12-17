@@ -22,6 +22,7 @@
 // site itself (src/server/security-headers.ts).
 
 import { forShareSheet } from "../game/share";
+import { device } from "./device";
 
 /**
  * What became of a share: sent through the share sheet, copied, the sheet ended with an AbortError (closed by the
@@ -67,21 +68,21 @@ export async function copy(text: string, from?: Element | null): Promise<boolean
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
 /** What shareDataFor reads of the browser: navigator itself, or a stand-in in the tests. */
-type Device = { userAgent: string; platform: string; maxTouchPoints: number };
+type Browser = { userAgent: string; platform: string; maxTouchPoints: number };
 
 /**
  * True on an iPhone, iPod or iPad. An iPad asks for desktop sites by default and then says it is a Mac, in its user
  * agent and its platform alike; a Mac has no touch screen, so more than one touch point tells the two apart.
  */
-const isIOS = (d: Device) =>
+const isIOS = (d: Browser) =>
   /iPhone|iPad|iPod/.test(d.userAgent) || /iPhone|iPad|iPod/.test(d.platform) || (/Mac/.test(d.platform) && d.maxTouchPoints > 1);
 
 /**
  * The data the share sheet gets for `text`: on an iPhone or iPad the whole text alone, so the sheet's Copy keeps the
  * address; elsewhere the address as its own url and every other line as the text, #globeyear included (forShareSheet).
  */
-export function shareDataFor(text: string, device: Device): ShareData {
-  return isIOS(device) ? { text } : forShareSheet(text);
+export function shareDataFor(text: string, on: Browser): ShareData {
+  return isIOS(on) ? { text } : forShareSheet(text);
 }
 
 /**
@@ -89,6 +90,15 @@ export function shareDataFor(text: string, device: Device): ShareData {
  * text; `from` is the button pressed.
  */
 export async function shareOrCopy(text: string, from?: Element | null): Promise<ShareOutcome> {
+  const sheet = device().share;
+  if (sheet) {
+    try {
+      return await sheet(text);
+    } catch {
+      // the app's own sheet did not open: the clipboard still works
+      return (await copy(text, from)) ? "copied" : "failed";
+    }
+  }
   if (typeof navigator.share === "function") {
     try {
       await navigator.share(shareDataFor(text, navigator));

@@ -1,0 +1,45 @@
+# Mobile: types, unit tests and the packed screens of the iPhone app in mobile/.
+# Runs on every pull request and push to main that changes mobile/, this file, or site/, whose screens the app packs: a change to a screen can break the app without touching mobile/.
+# The site's packages are installed too, as the screens import them (d3, topojson); React comes from mobile/ alone (vite.config.ts there).
+# It builds no iPhone app and runs no Swift: that needs a macOS runner, which costs ten times the minutes. The widget's Swift tests run in Xcode (mobile/README.md).
+# Cost: 1 Actions minute a run (31 seconds on pull request 111, 16 December 2026).
+# Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
+name: Mobile
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "site/**"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "site/**"
+      - ".github/workflows/mobile.yml"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            mobile/package-lock.json
+            site/package-lock.json
+      - name: Install the site's packages
+        working-directory: site
+        run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm audit --audit-level=high

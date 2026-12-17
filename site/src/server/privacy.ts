@@ -18,6 +18,17 @@ export const PRIVACY_EFFECTIVE: string | null = "9 December 2026";
  */
 export const PRIVACY_CHANGED: string | null = "16 December 2026";
 
+/**
+ * The date the page's part on the iPhone app (src/components/PrivacyApp.tsx) takes effect, as written at the top of the
+ * page in place of PRIVACY_EFFECTIVE, or null while Peter has not approved it: the part is then left out.
+ */
+export const PRIVACY_APP_EFFECTIVE: string | null = null;
+
+/** Whether the part on the iPhone app is shown. */
+export function privacyAppShown(effective = PRIVACY_APP_EFFECTIVE): boolean {
+  return effective !== null && effective.trim() !== "";
+}
+
 /** Whether the page is published: both gaps filled. */
 export function privacyPublished(operator = PRIVACY_OPERATOR, effective = PRIVACY_EFFECTIVE): boolean {
   return operator !== null && operator.trim() !== "" && effective !== null && effective.trim() !== "";
