@@ -457,6 +457,15 @@ border data follows. `src/app/not-found.tsx` answers an unknown address with sta
 `global-error.tsx` for a failure in the root layout) shows a plain sentence, never the error itself. The foot line of
 every page links to Credits.
 
+## Link previews
+
+Each playable page carries the tags a shared link's preview card is made from (Open Graph and Twitter's), built by
+`pageMetadata` in `src/lib/page-metadata.ts`, with every address absolute on https://globeyear.com. The home page has
+a title and description of its own (Peter, 14 December 2026): "Globeyear: guess the year from the world's borders" and
+"Five maps a day, 1000 BC to today. Free, no account." The era pages keep "Globeyear, modern daily" and the like, and
+"Guess the year of a world map." The picture is `src/app/opengraph-image.tsx`, a globe with no map and no year
+(`e2e/link-preview.spec.ts`).
+
 ## Map data
 
 The site serves the maps the data build at the root of the repository compiles. `npm run data` puts them in
