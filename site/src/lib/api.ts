@@ -13,6 +13,10 @@ import type { SetState, SetView } from "../server/random-set";
 import type { AllErasDayView, DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult } from "../server/rounds";
 import type { Spread } from "../server/spread";
 import type { Stats } from "../server/stats";
+import { device } from "./device";
+import { localDate } from "./local-date";
+
+export { localDate };
 
 export type { AllErasDayView, DayRound, DayView, EraRange, GuessResult, PlayedRound, PuzzleView, RoundResult, SetState, SetView, Spread, Stats };
 
@@ -49,8 +53,7 @@ function codeOf(body: unknown): string | null {
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    // no-store: every answer is per player and per moment (the API says so too)
-    response = await fetch(path, { ...init, cache: "no-store", credentials: "same-origin" });
+    response = await device().send(path, init);
   } catch {
     throw new ApiFailure(null);
   }
@@ -90,6 +93,25 @@ export async function getDay(date: string, era: Daily = "modern"): Promise<DayVi
     throw new ApiFailure(null);
   }
   return day;
+}
+
+/**
+ * The day a daily opens on, and its date: the date the device names (on the site always the player's own; in the iPhone
+ * app maybe yesterday's, while that day is part played). One the server no longer takes gives way to today's, and so
+ * does one it does not have part played: finished on the site meanwhile, or another player's, after a sign-in or out.
+ */
+export async function getOpenDay(era: Daily): Promise<{ date: string; day: DayView | AllErasDayView }> {
+  const date = device().startDate(era);
+  const today = localDate();
+  if (date !== today) {
+    try {
+      const day = await getDay(date, era);
+      if (day.played.length > 0 && day.next !== null) return { date, day };
+    } catch (e) {
+      if (!(e instanceof ApiFailure) || e.code !== "bad_date") throw e;
+    }
+  }
+  return { date: today, day: await getDay(today, era) };
 }
 
 /** POST /api/random: a new random puzzle of the era. */
@@ -164,16 +186,4 @@ export async function getSpread(puzzleId: string): Promise<Spread> {
     throw new ApiFailure(null);
   }
   return spread;
-}
-
-/**
- * The player's own calendar date, YYYY-MM-DD. Unlike everything in src/game/dates.ts, this reads LOCAL time on purpose
- * (getFullYear, getMonth, getDate): the daily changes at the player's own midnight, as Wordle's does (design section
- * 7), and the server takes any date within a day of its own UTC date.
- */
-export function localDate(now: Date = new Date()): string {
-  const year = String(now.getFullYear()).padStart(4, "0");
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }

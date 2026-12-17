@@ -12,6 +12,7 @@ import { reachedMilestone } from "../game/milestones";
 import { squares } from "../game/score";
 import { getSpread } from "../lib/api";
 import type { Spread } from "../lib/api";
+import { device } from "../lib/device";
 import styles from "./Reveal.module.css";
 
 type Props = {
@@ -23,6 +24,8 @@ type Props = {
   streak: number | null;
   /** True right after a guess made here: only then is a milestone reached now. */
   justGuessed: boolean;
+  /** True once the day shown is over and today's can be played from here (the iPhone app's day card). */
+  late?: boolean;
 };
 
 /** "Next puzzle in 5h 12m", counted to the player's own midnight that ends the daily's date, changing each minute. */
@@ -39,7 +42,7 @@ function NextPuzzle({ day }: { day: string }) {
     timer = window.setTimeout(tick, untilNextMinute(new Date()) + 50);
     return () => window.clearTimeout(timer);
   }, []);
-  return <p className={styles.next}>{nextPuzzleText(now, day)}</p>;
+  return <p className={styles.next}>{nextPuzzleText(now, day, device().kind === "web")}</p>;
 }
 
 /**
@@ -52,7 +55,7 @@ export const FEW_PLAYERS = "Everyone’s scores show once a few more have played
 /** "1 player", "2 players". */
 const players = (n: number) => `${n} ${n === 1 ? "player" : "players"}`;
 
-function TodaySpread({ spread, score }: { spread: Spread; score: number }) {
+function TodaySpread({ spread, score, late }: { spread: Spread; score: number; late: boolean }) {
   const [open, setOpen] = useState(false);
   if (spread.beaten === null || spread.average === null) {
     return <p className={styles.few}>{FEW_PLAYERS}</p>;
@@ -61,13 +64,13 @@ function TodaySpread({ spread, score }: { spread: Spread; score: number }) {
   const mine = squares(score);
   return (
     <div className={styles.today}>
-      <p className={styles.beaten}>You scored higher than {spread.beaten}% of today&apos;s players</p>
+      <p className={styles.beaten}>You scored higher than {spread.beaten}% of {late ? "yesterday" : "today"}&apos;s players</p>
       <button type="button" className={styles.everyone} aria-expanded={open} aria-controls="reveal-everyone" onClick={() => setOpen((o) => !o)}>
         {open ? "Hide how everyone did" : "Show how everyone did"}
       </button>
       <div id="reveal-everyone" hidden={!open}>
-        <p className={styles.average}>Today&apos;s average: {spread.average}</p>
-        <ol className={styles.bars} aria-label="Today's scores, in squares out of 10">
+        <p className={styles.average}>{late ? "Yesterday" : "Today"}&apos;s average: {spread.average}</p>
+        <ol className={styles.bars} aria-label={`${late ? "Yesterday" : "Today"}'s scores, in squares out of 10`}>
           {spread.buckets.map((n, i) => (
             <li key={i} className={styles.barColumn}>
               <span className={styles.barTrack} aria-hidden="true">
@@ -85,7 +88,7 @@ function TodaySpread({ spread, score }: { spread: Spread; score: number }) {
   );
 }
 
-export function RevealDaily({ puzzleId, day, score, streak, justGuessed }: Props) {
+export function RevealDaily({ puzzleId, day, score, streak, justGuessed, late = false }: Props) {
   const [spread, setSpread] = useState<Spread | null>(null);
 
   useEffect(() => {
@@ -109,8 +112,8 @@ export function RevealDaily({ puzzleId, day, score, streak, justGuessed }: Props
     <>
       {milestone !== null ? <p className={styles.milestone}>New streak: {milestone} days</p> : null}
       <NextPuzzle day={day} />
-      {streak !== null && streak > 0 ? <p className={styles.keep}>Come back tomorrow to keep your {streak}-day streak</p> : null}
-      {spread ? <TodaySpread spread={spread} score={score} /> : null}
+      {streak !== null && streak > 0 ? <p className={styles.keep}>{late ? "Play today’s maps" : "Come back tomorrow"} to keep your {streak}-day streak</p> : null}
+      {spread ? <TodaySpread spread={spread} score={score} late={late} /> : null}
     </>
   );
 }

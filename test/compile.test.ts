@@ -318,7 +318,7 @@ describe.skipIf(!hasSources())("the real build", () => {
   test("every id of every recorded release (data/released-ids.json) still finds a map at each of its years, itself or through an alias", async () => {
     const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as { maps: Span[]; aliases: Alias[] };
     const released = realReleased();
-    expect(released.releases).toContain("v0.4.0");
+    expect(released.releases).toContain("v0.5.0");
     const lost: string[] = [];
     let checked = 0;
     for (const [id, ranges] of Object.entries(released.eras.modern)) {

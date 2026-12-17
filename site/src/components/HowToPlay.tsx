@@ -10,6 +10,7 @@
 // A tap outside the sheet (on the dimmed backdrop) closes it too.
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
+import { BRING_STREAK, device } from "../lib/device";
 import styles from "./HowToPlay.module.css";
 
 /** The localStorage key that says How to play has been seen on this device. */
@@ -94,7 +95,8 @@ export function keepTabInside(event: KeyboardEvent<HTMLDialogElement>): void {
  * their average, which is the day's score, and random play is in sets of five. The game as it is since then, in short
  * lines for a phone (Peter's phone test, 5 December 2026). The round opens the sheet on a first visit only once it
  * knows which (Round.tsx). `allEras` on the All eras daily (docs/all-eras-daily.md): each map's era, and where the
- * Modern daily went.
+ * Modern daily went. In the iPhone app, which has no addresses to go to, the web address goes, and a line says how a
+ * streak comes over from the site.
  */
 export function HowToPlay({
   open,
@@ -110,6 +112,7 @@ export function HowToPlay({
   allEras?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const app = device().kind === "app";
 
   useEffect(() => {
     const dialog = ref.current;
@@ -132,7 +135,7 @@ export function HowToPlay({
           <>
             <p>Five maps a day, each from one era. Each map says which era it is from: guess a year in that era.</p>
             <p>A guess inside the answer&rsquo;s span of years scores 100. Your day&rsquo;s score is the average of the five. Years before AD 1 are BC.</p>
-            <p>The Modern daily, with your streak, is under Change era, at globeyear.com/era/modern.</p>
+            <p>The Modern daily, with your streak, is under Change era{app ? "" : ", at globeyear.com/era/modern"}.</p>
           </>
         ) : fiveMaps ? (
           <>
@@ -147,6 +150,7 @@ export function HowToPlay({
           </>
         )}
         {olderEras && !allEras ? <p>Older eras: tap Change era. Years before AD 1 are BC.</p> : null}
+        {app ? <p>{BRING_STREAK}</p> : null}
         <button type="button" className={styles.close} onClick={onClose} autoFocus>
           Close
         </button>

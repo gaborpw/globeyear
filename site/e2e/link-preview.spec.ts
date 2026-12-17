@@ -1,5 +1,6 @@
 // The link preview card: the Open Graph and Twitter tags each playable page carries, so a link shared in a message or
 // a post (the share text links to these same pages, src/game/share.ts) shows the site's name, a line and a picture.
+// The home page has a title and description of its own (Peter, 14 December 2026); the era pages keep theirs.
 // Every address in the tags is absolute on https://globeyear.com (metadataBase in src/app/layout.tsx), never the host
 // the request came in on. The picture (src/app/opengraph-image.tsx) is built once, holds no map and no year, and
 // answers as a 1200 by 630 PNG.
@@ -7,19 +8,23 @@ import { expect, test } from "./fixtures";
 import { ERAS, ERA_NAMES, dailyPath, randomPath } from "../src/game/eras";
 
 const SITE = "https://globeyear.com";
+/** Written out here, not imported, so a change to the words in src/lib/page-metadata.ts has to change the test too. */
+const HOME_TITLE = "Globeyear: guess the year from the world's borders";
+const HOME_DESCRIPTION = "Five maps a day, 1000 BC to today. Free, no account.";
 const DESCRIPTION = "Guess the year of a world map.";
 
 /**
  * Each page a share text links to, from the same functions the share buttons use (dailyPath and randomPath), with the
  * title its tags carry: every era's, the modern era's own /era/modern and /era/modern/random included
  * (docs/all-eras-daily.md, section 5). The era pages are built for every era, with or without its maps. And the home
- * page, the All eras daily's ("Globeyear", og:url the site itself). /random is a redirect now (all-eras-five-map.spec.ts).
+ * page, the All eras daily's, with its own title and description (og:url the site itself). /random is a redirect now
+ * (all-eras-five-map.spec.ts).
  */
-const PAGES: Array<{ path: string; title: string }> = [
-  { path: "/", title: "Globeyear" },
+const PAGES: Array<{ path: string; title: string; description: string }> = [
+  { path: "/", title: HOME_TITLE, description: HOME_DESCRIPTION },
   ...ERAS.flatMap((era) => [
-    { path: dailyPath(era), title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} daily` },
-    { path: randomPath(era), title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} random year` },
+    { path: dailyPath(era), title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} daily`, description: DESCRIPTION },
+    { path: randomPath(era), title: `Globeyear, ${ERA_NAMES[era].toLowerCase()} random year`, description: DESCRIPTION },
   ]),
 ];
 
@@ -30,7 +35,10 @@ function metaTags(html: string): Map<string, string[]> {
     const key = /\b(?:property|name)="([^"]+)"/.exec(tag)?.[1];
     const content = /\bcontent="([^"]*)"/.exec(tag)?.[1];
     if (key === undefined || content === undefined) continue;
-    tags.set(key, [...(tags.get(key) ?? []), content.replaceAll("&amp;", "&")]);
+    // React writes & and the quotes as entities in an attribute (the home title's apostrophe as &#x27;); &amp; last, so
+    // an escaped entity's text is never decoded twice.
+    const text = content.replaceAll("&#x27;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+    tags.set(key, [...(tags.get(key) ?? []), text]);
   }
   return tags;
 }
@@ -43,7 +51,7 @@ function one(tags: Map<string, string[]>, key: string, where: string): string {
 }
 
 test.describe("link preview", () => {
-  for (const { path, title } of PAGES) {
+  for (const { path, title, description } of PAGES) {
     test(`${path} carries the Open Graph and Twitter tags, with absolute addresses on ${SITE}`, async ({ request }) => {
       // A forged host must change nothing: the addresses come from metadataBase, not from the request.
       const response = await request.get(path, { headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "http" } });
@@ -51,7 +59,8 @@ test.describe("link preview", () => {
       const tags = metaTags(await response.text());
 
       expect(one(tags, "og:title", path)).toBe(title);
-      expect(one(tags, "og:description", path)).toBe(DESCRIPTION);
+      expect(one(tags, "description", path)).toBe(description);
+      expect(one(tags, "og:description", path)).toBe(description);
       expect(one(tags, "og:type", path)).toBe("website");
       expect(one(tags, "og:site_name", path)).toBe("Globeyear");
       expect(one(tags, "og:url", path)).toBe(path === "/" ? SITE : `${SITE}${path}`);
@@ -65,7 +74,7 @@ test.describe("link preview", () => {
 
       expect(one(tags, "twitter:card", path)).toBe("summary_large_image");
       expect(one(tags, "twitter:title", path)).toBe(title);
-      expect(one(tags, "twitter:description", path)).toBe(DESCRIPTION);
+      expect(one(tags, "twitter:description", path)).toBe(description);
       expect(one(tags, "twitter:image", path)).toBe(image);
 
       // No address in any tag names another host, or plain http.

@@ -25,11 +25,12 @@ function midnightEnding(day: string): Date {
 /**
  * What the reveal says about the next daily, at `now`, for the daily of the local date `day` (the date the round asked
  * for it with): "Next puzzle in 5h 12m" up to the midnight that ends `day`, and once that has passed, that the next
- * puzzle is ready (the page still shows the old one until it is reloaded). Counting from the daily's own date, not
+ * puzzle is ready (the page still shows the old one until it is reloaded; `reload` false, in the iPhone app, which has
+ * a button for it, leaves that out). Counting from the daily's own date, not
  * from when the reveal opened, keeps a daily picked before midnight and shown after it from counting to the wrong one.
  */
-export function nextPuzzleText(now: Date, day: string): string {
-  if (now.getTime() >= midnightEnding(day).getTime()) return "The next puzzle is ready. Reload to play it.";
+export function nextPuzzleText(now: Date, day: string, reload = true): string {
+  if (now.getTime() >= midnightEnding(day).getTime()) return reload ? "The next puzzle is ready. Reload to play it." : "The next puzzle is ready.";
   const { hours, minutes } = untilMidnight(now);
   if (hours === 0 && minutes === 0) return "Next puzzle in less than a minute";
   return hours === 0 ? `Next puzzle in ${minutes}m` : `Next puzzle in ${hours}h ${minutes}m`;

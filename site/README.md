@@ -137,7 +137,7 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
 
 ## The game API
 
-The browser plays through ten routes in `src/app/api/`, each a few lines that hand the request to
+The browser plays through ten routes, and the iPhone app asks an eleventh (`GET /api/app`), in `src/app/api/`, each a few lines that hand the request to
 `src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, the stats in `src/server/stats.ts`, and
 today's spread in `src/server/spread.ts`.
 
@@ -218,6 +218,10 @@ today's spread in `src/server/spread.ts`.
   alone cannot supply the four results it would take to read another player's score back.
 - `GET /api/health`: `{ ok: true }` once the server has started and the map data in `data/` loads, for Railway's
   health check (`src/server/health.ts`). It reads no database, makes no player and is not rate limited.
+- `GET /api/app`: what the iPhone app (`mobile/`) asks when it starts: `{ minVersion, signIn, signedIn }`, the oldest
+  version of the app that still works (`APP_MIN_VERSION`, `1.0.0` unset), whether sign-in is on, and whether the
+  request has a session cookie (not checked here) (`src/server/app-status.ts`). It reads no database, makes no player,
+  and is limited to 300 a minute per address, apart from the sign-in routes' 30.
 
 Nothing sent before the guess is stored holds the year, the span, a clue or the map's id. A POST must be
 `Content-Type: application/json`, at most 2 KB, and, when it has an `Origin` header, come from the site's own host.
@@ -453,6 +457,21 @@ border data follows. `src/app/not-found.tsx` answers an unknown address with sta
 `global-error.tsx` for a failure in the root layout) shows a plain sentence, never the error itself. The foot line of
 every page links to Credits.
 
+## Link previews and icons
+
+Each playable page carries the tags a shared link's preview card is made from (Open Graph and Twitter's), built by
+`pageMetadata` in `src/lib/page-metadata.ts`, with every address absolute on https://globeyear.com. The home page has
+a title and description of its own (Peter, 14 December 2026): "Globeyear: guess the year from the world's borders" and
+"Five maps a day, 1000 BC to today. Free, no account." The era pages keep "Globeyear, modern daily" and the like, and
+"Guess the year of a world map." The picture is `src/app/opengraph-image.tsx`, a globe with no map and no year
+(`e2e/link-preview.spec.ts`).
+
+The icons are that globe on its own, drawn once in `src/lib/icon-art.ts`: `src/app/icon.tsx` (the tab, 32 pixels, and
+192 for a shortcut Chrome on Android adds to the home screen), `src/app/apple-icon.tsx` (an iPhone's home screen, 180
+pixels on the light paper) and `src/app/favicon.ico` (16, 32 and 48 pixels, at `/favicon.ico`). Next.js cannot generate
+a favicon, so that one is a committed file: after changing the drawing, run `npm run icons` and commit the new file;
+`test/icon.test.ts` fails while it is stale. `e2e/icons.spec.ts` checks every page names all four and each answers.
+
 ## Map data
 
 The site serves the maps the data build at the root of the repository compiles. `npm run data` puts them in
@@ -484,6 +503,7 @@ and only once the new files are checked, so a failed run leaves the old data in 
   `npm run db:generate -- --name <what-changed>`.
 - `npm run db:migrate`: applies the migrations in `drizzle/` to the database in `DATABASE_URL` (read from `.env` if
   there is one; real environment variables win).
+- `npm run icons`: writes `src/app/favicon.ico` from the icon's drawing (see "Link previews and icons" above).
 - `npm run test:e2e`: the browser tests in `e2e/` (Playwright, Chromium). Run `npm run build` first, and once
   `npx playwright install chromium`. They apply the migrations to the database in `DATABASE_URL` as set in the
   environment (Playwright does not read `.env`); only when it is unset, and outside CI, do they fall back to the local

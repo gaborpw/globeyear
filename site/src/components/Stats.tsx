@@ -19,12 +19,12 @@ import { statsShareText } from "../game/share";
 import { dailyTitle } from "../game/years";
 import { getStats, localDate } from "../lib/api";
 import type { Stats as PlayerStats } from "../lib/api";
+import { device, thisDevice } from "../lib/device";
 import { Calendar } from "./Calendar";
 import { keepTabInside } from "./HowToPlay";
 import { ShareButton } from "./ShareButton";
 import styles from "./Stats.module.css";
 
-export const KEPT_HERE = "Your progress is kept on this browser.";
 export const STREAK_RULE = "Play the daily before your midnight to keep your streak. Random rounds don't count.";
 /** The streak rule once dailies are five maps (docs/five-map-daily.md, section 5; Peter's answer A1). */
 export const FIVE_MAP_STREAK_RULE =
@@ -215,7 +215,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
       statsShareText(
         { current: daily.current, best: daily.best, played: daily.played, average: daily.average, era, range, days },
         // the All eras daily's page is the home page: the site's address alone, as its day's share text gives it
-        window.location.origin + (era === "all" ? "" : dailyPath(era)),
+        device().siteOrigin() + (era === "all" ? "" : dailyPath(era)),
       );
     body = (
       <>
@@ -247,7 +247,7 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
           {`Your stats: ${dailyTitle(era, range)}`}
         </h2>
         {body}
-        <p className={styles.kept}>{KEPT_HERE}</p>
+        <p className={styles.kept}>Your progress is kept on this {thisDevice()}.</p>
         <button type="button" className={styles.close} onClick={onClose} autoFocus>
           Close
         </button>
