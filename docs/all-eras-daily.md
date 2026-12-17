@@ -279,7 +279,7 @@ home page when it ships, so the Modern daily needs an address of its own.
   and no year) are true of every page and stay. `e2e/link-preview.spec.ts`
   checks the new pages. (Later, for Show HN: `/` got a title and a
   description of its own, Peter's words of 14 December 2026;
-  `site/README.md`, "Link previews".)
+  `site/README.md`, "Link previews and icons".)
 - **Sitemap, robots, canonical**: the site has none (no `sitemap.ts`,
   `robots.ts`, `public/` folder or `alternates`). og:url is its only address
   tag, and each page gives its own. Nothing to change.
