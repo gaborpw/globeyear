@@ -228,7 +228,9 @@ for (const size of SIZES) {
       // Peter, 16 December 2026: Play random on the All eras daily stays in all eras, never the Modern sets
       await page.locator("header").getByRole("button", { name: "Play random" }).click();
       await expect(page).toHaveURL(/\/random$/);
-      await expect(page.getByTestId("era-line")).toContainText("All eras · Random set");
+      // the daily's page leaves as the set's arrives: wait for the set's era line, then for it alone
+      await expect(page.getByTestId("era-line").filter({ hasText: "All eras · Random set" })).toBeVisible();
+      await expect(page.getByTestId("era-line")).toHaveCount(1);
       await expect(page.getByTestId("map-era")).toBeVisible();
     });
   });
