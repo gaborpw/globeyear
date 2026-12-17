@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { RefCount } from "@/components/RefCount";
 import { ThemeSync } from "@/components/useTheme";
 import { PALETTES } from "@/game/palette";
 import { THEME_SCRIPT } from "@/game/theme";
@@ -78,6 +79,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body>
         <ThemeSync />
+        {/* A shared link's ?ref= tag: counted once and taken out of the address (src/components/RefCount.tsx). */}
+        <RefCount />
         <div className="site">{children}</div>
         {/* The foot of every page (the plan's Global Constraints), with the Credits page (src/app/credits), and the
             Privacy page (src/app/privacy) once it is published, and the account page while sign-in is on. */}

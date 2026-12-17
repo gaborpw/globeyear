@@ -111,7 +111,8 @@ test.describe("security headers", () => {
     answers.push(["POST /api/guess (bad body)", await request.post("/api/guess", { data: { puzzleId, year: 19.5 } })]);
     answers.push(["GET /api/stats", await request.get(`/api/stats?date=${today()}`)]);
     answers.push(["GET /api/health", await request.get("/api/health")]);
-    expect(answers.map(([, r]) => r.status())).toEqual([200, 200, 200, 200, 404, 400, 200, 200]);
+    answers.push(["POST /api/ref", await request.post("/api/ref", { data: { tag: "e2e-headers" } })]);
+    expect(answers.map(([, r]) => r.status())).toEqual([200, 200, 200, 200, 404, 400, 200, 200, 204]);
     for (const [what, response] of answers) expectSecurityHeaders(response.headers(), what);
   });
 

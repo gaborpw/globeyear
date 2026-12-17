@@ -4,8 +4,9 @@
 // from everything else.
 //
 // What goes out: a date in the daily's and the stats' addresses, the puzzle's random id in the map's, names' and
-// spread's addresses, and the guess in a POST body. Never a map id: the page never has one. Every POST is application/json, as
-// the API requires, with a body even when it has nothing to say (`{}`).
+// spread's addresses, the guess in a POST body, and a shared link's source tag (sendRef). Never a map id: the page
+// never has one. Every POST is application/json, as the API requires, with a body even when it has nothing to say
+// (`{}`).
 import type { PlayFile } from "../components/globe/draw";
 import type { Daily, Era } from "../game/eras";
 import type { Names } from "../components/globe/labels";
@@ -187,3 +188,18 @@ export async function getSpread(puzzleId: string): Promise<Spread> {
   }
   return spread;
 }
+
+/**
+ * POST /api/ref: one visit for a shared link's source tag (src/lib/referral.ts; the server's side is
+ * src/server/referral.ts). Sent without cookies (credentials "omit"), so the count never reaches the server alongside
+ * the player cookie, and with keepalive, so it still goes if the visitor leaves the page at once. It never fails: the
+ * page does not wait for it, and nothing depends on whether it was counted.
+ */
+export async function sendRef(tag: string): Promise<void> {
+  try {
+    await fetch("/api/ref", { ...post({ tag }), cache: "no-store", credentials: "omit", keepalive: true });
+  } catch {
+    // not counted: the server could not be reached, which the visitor need not hear about
+  }
+}
+

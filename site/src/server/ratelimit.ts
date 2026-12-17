@@ -60,6 +60,13 @@ export const SET_COST = 5;
 export const PUZZLE_FILE_ADDRESS_LIMIT: RateLimit = { max: 600, windowMs: 60_000 };
 
 /**
+ * Referral counts (POST /api/ref, src/server/referral.ts): 10 a minute per address. A page sends one only when it opens
+ * with `?ref=` in its address, so a visitor sends one per shared link they open; 10 leaves room for a household or an
+ * office following the same link, and keeps one client from running a tag's total up.
+ */
+export const REF_ADDRESS_LIMIT: RateLimit = { max: 10, windowMs: 60_000 };
+
+/**
  * What the iPhone app asks at its start (GET /api/app): 300 a minute per address, so a class can open the app together.
  * Apart from the sign-in routes' 30 a minute (AUTH_LIMIT, src/server/auth-api.ts), which that class would use up.
  */

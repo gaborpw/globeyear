@@ -137,7 +137,7 @@ On by default since 5 December 2026 (`FIVE_MAP_FROM` unset; `off` turns it off),
 
 ## The game API
 
-The browser plays through ten routes, and the iPhone app asks an eleventh (`GET /api/app`), in `src/app/api/`, each a few lines that hand the request to
+The browser plays through eleven routes, and the iPhone app asks a twelfth (`GET /api/app`), in `src/app/api/`, each a few lines that hand the request to
 `src/server/api.ts`; the rounds themselves are in `src/server/rounds.ts`, the stats in `src/server/stats.ts`, and
 today's spread in `src/server/spread.ts`.
 
@@ -218,6 +218,8 @@ today's spread in `src/server/spread.ts`.
   alone cannot supply the four results it would take to read another player's score back.
 - `GET /api/health`: `{ ok: true }` once the server has started and the map data in `data/` loads, for Railway's
   health check (`src/server/health.ts`). It reads no database, makes no player and is not rate limited.
+- `POST /api/ref` with `{ tag }`: one visit for a shared link's source tag ("Referral counts" below). It answers 204
+  with no body, counted or not, reads and sets no cookie, makes no player, and is limited to 10 a minute per address.
 - `GET /api/app`: what the iPhone app (`mobile/`) asks when it starts: `{ minVersion, signIn, signedIn }`, the oldest
   version of the app that still works (`APP_MIN_VERSION`, `1.0.0` unset), whether sign-in is on, and whether the
   request has a session cookie (not checked here) (`src/server/app-status.ts`). It reads no database, makes no player,
@@ -236,6 +238,41 @@ address is the second `X-Forwarded-For` entry from the right, the one before Rai
 (`TRUSTED_PROXY_HOPS` and `clientIp` in `src/server/http.ts`, `docs/deploy.md`); a header with fewer entries, as
 `next start` alone sets, is one key for every such request. An IPv6 address counts by its /64, since one client
 usually holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address.
+
+## Referral counts
+
+A link to any page can carry a source tag, such as `https://globeyear.com/?ref=hn`, to count how many visits each
+place you post it in brings. Only the total per UTC day and tag is kept, in the table `referral_count`: no cookie, no
+address, no player and no time of day (the privacy page says so, under "If you play without an account").
+
+- A tag is 1 to 24 lower-case letters, digits or hyphens (`REF_TAG` in `src/lib/referral.ts`). Anything else, `HN`
+  included, is not counted. Use one tag per place: `hn`, `reddit-geography`, `newsletter`.
+- The page counts it (`src/components/RefCount.tsx`, in the root layout): it takes `ref` out of the address bar, then
+  sends the tag to `POST /api/ref` once, without cookies. A reload, going back, or a link copied from the page does not
+  carry the tag, so none of them counts again. Link previews (Slack, Discord, X, Hacker News's crawler) run no script,
+  so they are not counted; nor is a visitor with scripts off, who cannot play anyway.
+- It counts visits, not people: opening the link twice counts twice. One address adds at most 10 a minute.
+- A day keeps at most 200 tags (`REF_TAGS_PER_DAY` in `src/server/referral.ts`), so made-up tags cannot fill the
+  table: past that, a tag already seen that day still counts and a new one is dropped.
+
+To read the totals, open the Railway project, then the Postgres service, then its Data tab, and open the table
+`referral_count`. Or, from anywhere that can reach the database (`psql "$DATABASE_URL"`), the last 14 days by tag:
+
+```sql
+select day, tag, visits
+from referral_count
+where day >= current_date - 14
+order by day desc, visits desc;
+```
+
+and each tag's total over all days:
+
+```sql
+select tag, sum(visits) as visits, min(day) as first_day, max(day) as last_day
+from referral_count
+group by tag
+order by visits desc;
+```
 
 ## The globe
 
