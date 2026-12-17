@@ -363,7 +363,7 @@ Peter chose this on 2 December 2026, after research into how MapTap, Worldle, Kr
 
 Peter's choice (2 December 2026): the full audit runs once, when the site is built and before it goes on any public address.
 
-**Stopped, 3 December 2026 (Peter: too expensive to finish).** The run stopped in its hunting phase; no finding was independently validated. Its partial report stays at `~/security-audit-skill/globeyear/run-1/REPORT.md`, marked incomplete. This gate on Task 12 is lifted (design section 17, item 11). The three leads and the main hardening notes were fixed in PRs 18, 19 and 20; what was never reviewed is listed as an accepted gap in `docs/security-audit-gaps.md`.
+**Stopped, 3 December 2026 (Peter: too expensive to finish).** The run stopped in its hunting phase; no finding was independently validated. Its partial report stays at `~/security-audit-skill/globeyear/run-1/REPORT.md`, marked incomplete. This gate on Task 12 is lifted (design section 17, item 11). The three leads and the main hardening notes were fixed in PRs 18, 19 and 20; what was never reviewed is listed as an accepted gap in Peter's private security-gaps note (kept outside the repository).
 
 - [ ] **Step 1: Run Peter's `security-audit` skill in full audit mode** on the repository (standard profile). It reads the code, launches its own checking agents and writes its report under `~/security-audit-skill/globeyear/`, outside the repository. It changes no code and touches nothing live.
 - [ ] **Step 2: Every `confirmed` finding is fixed before Task 12,** each fix with a test that fails without it, through the same pull-request flow. Every `needs_validation` item goes to Peter with what would settle it.

@@ -464,7 +464,7 @@ These replace what the sections above say where they differ.
     marked incomplete) stands as it is. This replaces item 9's "full
     audit" and lifts the gate Task 11b of the site plan put on Task 12.
     What it never reviewed is an accepted gap, not clean coverage:
-    `docs/security-audit-gaps.md` lists each area and which were hardened
+    Peter's private security-gaps note (kept outside the repository) lists each area and which were hardened
     anyway.
 12. **Occupied countries show their occupier (3 December 2026).** Peter
     played a 1947 round and took occupied Germany for a mistake: nothing
