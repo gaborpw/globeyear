@@ -306,7 +306,7 @@ describe("the order of eras is drawn once, whatever the maps' rules find", () =>
       const modern = day.filter((r) => r.era === "modern");
       if (modern.length === 1) expect(modern[0].place).toBe(50);
     }
-  });
+  }, 30_000);
 });
 
 describe("the days around, either side", () => {

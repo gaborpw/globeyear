@@ -1,4 +1,8 @@
-// Helpers for the fact tests the research tasks write: who held an atom on a 31 December, whether a polity existed, and whether a region is fully covered.
+// Helpers for the fact tests the research tasks write: who held an atom on a 31 December, whether a polity existed, whether a region is fully covered,
+// and who holds a place on a Cliopatria map.
+import { holdingsIn } from "../../src/cliopatria.ts";
+import type { ClioRow, Realm } from "../../src/cliopatria.ts";
+import { CELLS_PER_DEGREE, rasterise } from "../../src/raster.ts";
 import type { Problem } from "../../src/world.ts";
 import { checkCoverage, worldAt } from "../../src/world.ts";
 import type { Holder } from "../../src/world.ts";
@@ -39,4 +43,16 @@ export function regionCoverage(region: Region): Problem[] {
     .map((e) => ({ ...e, atoms: e.atoms.filter((id) => ids.has(id)) }))
     .filter((e) => e.atoms.length > 0);
   return checkCoverage(periods, atoms, unclaimedIds().filter((id) => ids.has(id)), coverageFrom(region), lastFullYear(), noState);
+}
+
+/** Name and ruler of the Cliopatria polity holding the grid cell of [lon, lat] in `year`: the smallest holding that covers it, as the compiler draws it. */
+export function cliopatriaHolder(rows: ClioRow[], realms: Realm[], year: number, [lon, lat]: [number, number]): [string, string | null] | undefined {
+  const j = Math.floor((lat + 90) * CELLS_PER_DEGREE), i = Math.floor((lon + 180) * CELLS_PER_DEGREE);
+  const covering = holdingsIn(rows, year, realms).filter(h => {
+    const runs = rasterise(h.geometry);
+    for (let k = 0; k < runs.length; k += 3) if (runs[k] === j && runs[k + 1] <= i && i < runs[k + 2]) return true;
+    return false;
+  });
+  const h = covering.at(-1);
+  return h && [h.name, h.ruler];
 }

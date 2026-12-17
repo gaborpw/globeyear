@@ -90,14 +90,43 @@ describe.skipIf(!real)("the older eras built from Cliopatria", () => {
     }
   });
 
-  test("every day of data release v0.2.0 still finds its map as itself: no older era's map was renamed since, so no era has an alias", () => {
+  // The maps data/cliopatria-corrections.json renamed after v0.5.0, old id to the span it still has. Every other id of the older eras is as v0.2.0 had it.
+  const CORRECTED = [
+    { id: "mac77530862d3", startYear: -318, endYear: -316 },
+    { id: "mbe81c2f29daa", startYear: -326, endYear: -324 },
+    { id: "mcbf5b3217ea0", startYear: -331, endYear: -327 },
+  ];
+
+  test("every day of data release v0.2.0 still finds its map: as itself, or through an alias for the three maps whose names were corrected", () => {
     const v020 = JSON.parse(readFileSync(new URL("./fixtures/v0.2.0-spans.json", import.meta.url), "utf8")) as { eras: Record<Era, Span[]> };
     for (const era of ERAS) {
       const ix = index.get(era)!;
-      expect(ix.aliases, era).toEqual([]);
+      const renamed = era === "classical-ancient" ? CORRECTED : [];
+      expect(ix.aliases.map(({ id, startYear, endYear }) => ({ id, startYear, endYear })), era).toEqual(renamed);
       expect(v020.eras[era].length, era).toBe({ "classical-ancient": 151, medieval: 151, "early-modern": 116 }[era]);
-      for (const s of v020.eras[era]) for (const year of [s.startYear, s.endYear]) expect(resolve(ix.maps, ix.aliases, s.id, year), `${era} ${s.id} ${year}`).toBe(s.id);
+      for (const s of v020.eras[era]) {
+        const now = ix.maps.find(m => m.startYear === s.startYear && m.endYear === s.endYear);
+        expect(now, `${era} ${s.startYear}`).toBeDefined();
+        expect(now!.id === s.id, `${era} ${s.startYear}`).toBe(!renamed.some(r => r.id === s.id));
+        for (const year of [s.startYear, s.endYear]) expect(resolve(ix.maps, ix.aliases, s.id, year), `${era} ${s.id} ${year}`).toBe(now!.id);
+      }
     }
+  });
+
+  test("the maps of 331 to 316 BC name Alexander's land Macedonian Empire, as one shape, and no successor's kingdom before its time, on the globe or in a clue", () => {
+    const maps = index.get("classical-ancient")!.maps;
+    const at = (year: number) => maps.find(m => m.startYear === year)!;
+    const names = (year: number) => reveal.get(key("classical-ancient", at(year).id))!.names.map(n => n.name);
+    for (const year of [-331, -326, -323, -318]) {
+      expect(names(year).filter(n => n === "Macedonian Empire"), `${year}`).toHaveLength(1);
+      for (const kingdom of ["Ptolemaic Kingdom", "Seleucid Empire"]) {
+        expect(names(year), `${year}`).not.toContain(kingdom);
+        expect(at(year).clues.join(), `${year}`).not.toContain(kingdom);
+      }
+    }
+    expect(at(-331).clues).toEqual(["Nanda Empire (333 BC to 319 BC)", "Achaemenid Empire (550 BC to 327 BC)", "Cyrenaica (331 BC to 292 BC)"]);
+    expect(at(-326).clues).toEqual(["Nanda Empire (333 BC to 319 BC)", "Kingdom of Armenia (326 BC to 211 BC)"]);
+    expect(at(-318).clues).toEqual(["Seleucus (318 BC to 316 BC)"]);
   });
 
   test("each era's folder holds exactly a play and a reveal file per map id, and the licence and credit sit beside the eras", async () => {

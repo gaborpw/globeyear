@@ -48,8 +48,8 @@ export function CreditsText({ firstYear: from }: { firstYear: number }) {
             https://github.com/Seshat-Global-History-Databank/cliopatria
           </a>
           . Changed by Globeyear: clipped to Natural Earth&apos;s coastline, simplified, recoloured (colonies in their
-          empire&apos;s colour) and grouped into maps; land with no recorded polity drawn from Natural Earth (public
-          domain).
+          empire&apos;s colour), with some names corrected, and grouped into maps; land with no recorded polity drawn
+          from Natural Earth (public domain).
         </li>
       </ul>
       <p>The border data and the code that builds it are not published, so that every puzzle&apos;s answer stays secret.</p>

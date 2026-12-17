@@ -21,7 +21,7 @@ function words(element: Parameters<typeof renderToStaticMarkup>[0]): string {
 
 // CLIOPATRIA_CREDIT in the data build (src/compile-eras.ts at the root), which this folder's own build cannot import
 const CREDIT =
-  'Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., "Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE", Scientific Data 12, 247, 2025, doi:10.1038/s41597-025-04516-9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://github.com/Seshat-Global-History-Databank/cliopatria. Changed by Globeyear: clipped to Natural Earth\'s coastline, simplified, recoloured (colonies in their empire\'s colour) and grouped into maps; land with no recorded polity drawn from Natural Earth (public domain).';
+  'Borders before 1880: Cliopatria v0.2.2, Seshat Global History Databank (Bennett et al., "Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE", Scientific Data 12, 247, 2025, doi:10.1038/s41597-025-04516-9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://github.com/Seshat-Global-History-Databank/cliopatria. Changed by Globeyear: clipped to Natural Earth\'s coastline, simplified, recoloured (colonies in their empire\'s colour), with some names corrected, and grouped into maps; land with no recorded polity drawn from Natural Earth (public domain).';
 
 const BRING_STREAK = "Already play on globeyear.com? Sign in there first, then here, and your streak comes with you.";
 
