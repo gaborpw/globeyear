@@ -90,8 +90,9 @@ describe("the slider", () => {
 });
 
 describe("the eras' addresses", () => {
-  test("every era is under /era/, the modern one too; the All eras daily is the home page", () => {
+  test("every era is under /era/, the modern one too; the All eras daily is the home page, its random sets /random", () => {
     expect(dailyPath("all")).toBe("/");
+    expect(randomPath("all")).toBe("/random");
     expect([dailyName("all"), dailyName("modern"), dailyName("early-modern")]).toEqual(["All eras", "Modern", "Early modern"]);
     expect([dailyPath("modern"), randomPath("modern")]).toEqual(["/era/modern", "/era/modern/random"]);
     expect([dailyPath("medieval"), randomPath("medieval")]).toEqual(["/era/medieval", "/era/medieval/random"]);

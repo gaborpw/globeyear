@@ -46,9 +46,9 @@ export function dailyPath(daily: Daily): string {
 }
 
 /**
- * The address of an era's random rounds: /era/<era>/random, the modern era's too (/random redirects there for now,
- * kept free for the All eras daily's own random sets, if they come: docs/all-eras-daily.md, section 7).
+ * The address of a daily's random rounds: /random for All eras' random sets, each map from one of the eras (Peter, 16
+ * December 2026: docs/all-eras-daily.md, section 7), and /era/<era>/random for an era's own, the modern era's too.
  */
-export function randomPath(era: Era): string {
-  return `/era/${era}/random`;
+export function randomPath(daily: Daily): string {
+  return daily === "all" ? "/random" : `/era/${daily}/random`;
 }

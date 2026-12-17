@@ -45,8 +45,14 @@
 // take that map's era's years only, the reveal writes its years, and the next map brings its own era and range. The
 // day card labels each map with its era, and its share text marks each square with its era and links the home page.
 // The Stats sheet is the All eras daily's own, How to play opens once more for everyone (a key of its own, with a line
-// on where the Modern daily went), Play random opens the Modern random sets, and the era picker marks All eras. When the
-// data holds fewer than two eras, the All eras day is not_found and the page plays the Modern daily in its place.
+// on where the Modern daily went), Play random opens All eras' own random sets, and the era picker marks All eras. When
+// the data holds fewer than two eras, the All eras day is not_found and the page plays the Modern daily in its place.
+//
+// All eras random sets (Peter, 16 December 2026: "if you do the 5 non era specific it won't choose a random of the eras
+// and default to modern"; docs/all-eras-daily.md, section 7), at /random: `kind` "random" with `era` "all". A set as
+// below, its five maps drawn as an All eras day's are, each map naming its own era and range as on the All eras daily
+// (the era line, the slider, the reveal), and the set card labelling each map with its era. Before the switch to sets,
+// or with too few eras for All eras, the page plays the Modern random rounds in their place.
 //
 // Random sets (docs/five-map-daily.md, section 5, "Random sets"; Peter's answer C2). A random page asks
 // GET /api/random/set first. Before the switch (`maps` 1) it plays one random map at a time, exactly as before. Once
@@ -203,7 +209,7 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
   // the daily this page plays: the one asked for, or the Modern daily in place of the All eras daily when the data holds
   // too few eras for it (its day is not_found)
   const [era, setEra] = useState<Daily>(asked);
-  /** The page's own era for what the All eras daily has none of: its random rounds and their page are the Modern era's. */
+  /** The page's own era for what All eras has none of (a one-map daily, single random rounds): the Modern era's. */
   const pageEra: Era = era === "all" ? "modern" : era;
   const [seen, markSeen] = useSeenHowToPlay(era === "all" ? SEEN_ALL_KEY : SEEN_KEY);
   const [helpAsked, setHelpAsked] = useState(false);
@@ -284,11 +290,12 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
         } else if (day !== null) puzzle = await getDaily(day, pageEra);
         else {
           // a random page asks whether random play is in sets: once it is, it resumes the open set or starts one
-          const sets = await getRandomSet(pageEra);
+          // All eras has random sets of its own (era "all"); single random rounds, before the switch, are Modern's
+          const sets = await getRandomSet(era);
           const fresh = freshSet.current;
           freshSet.current = false;
           if (sets.maps === DAY_MAPS) {
-            const set = (!fresh ? sets.set : null) ?? (await newRandomSet(pageEra));
+            const set = (!fresh ? sets.set : null) ?? (await newRandomSet(era));
             puzzle = puzzleOf({ kind: "random", era: set.era, number: null, range: set.range, eras: set.eras }, set.next, null);
             five = { played: set.played, next: set.next };
             mapNo = set.next.round;
@@ -327,7 +334,7 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
         }
         setStatus("ready");
       } catch (e) {
-        // the All eras daily's not_found is the data holding too few eras for it: the Modern daily plays in its place
+        // All eras' not_found is the data holding too few eras for it: the Modern daily (or random sets) play in its place
         if (era === "all" && codeOf(e) === "not_found") {
           if (!cancelled) setEra("modern");
           return;
@@ -367,15 +374,15 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
   const inSet = kind === "random" && fiveDay !== null;
 
   /**
-   * The daily goes to the era's random page and stays unanswered; a random round loads the next puzzle in place, and in
-   * a random set a fresh set, in place of the open one.
+   * The daily goes to the era's random page (All eras' own, /random, from the All eras daily) and stays unanswered; a
+   * random round loads the next puzzle in place, and in a random set a fresh set, in place of the open one.
    */
   const playRandom = useCallback(() => {
     if (kind === "random") {
       if (inSet) freshSet.current = true;
       reload();
-    } else router.push(randomPath(pageEra));
-  }, [kind, pageEra, inSet, reload, router]);
+    } else router.push(randomPath(era));
+  }, [kind, era, inSet, reload, router]);
 
   const range = round?.puzzle.range;
   // a year is picked once the box holds anything: the slider fills it, and so does typing; the box's text is the guess
@@ -710,7 +717,7 @@ export function Round({ kind, era: asked = "modern", account = null, dayOffer = 
       </div>
 
       {status === "ready" && round && result && inSet && dayShown ? (
-        <SetCard played={fiveDay.played} era={pageEra} onAgain={playRandom} justFinished={justGuessed} />
+        <SetCard played={fiveDay.played} era={era} onAgain={playRandom} justFinished={justGuessed} />
       ) : status === "ready" && round && result && fiveDay !== null && dayShown && round.day !== null && round.puzzle.number !== null ? (
         <DayCard
           played={fiveDay.played}

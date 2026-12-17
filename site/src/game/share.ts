@@ -60,7 +60,8 @@
 //
 // A random set's text (the set card's Share) has the same look with "Random set" in place of the date ("🌍 Modern ·
 // Random set 🌍", "🌍 Medieval · Random set 🌍") and no streak line, since the streak and the average belong to the
-// daily. Its address is the era's random page.
+// daily. Its address is the era's random page. An All eras set's ("🌍 All eras · Random set 🌍") marks each square with
+// its map's era, as the All eras daily's does, and links /random.
 //
 // A round's text and the stats' name their era (Peter, 3 December 2026): "Modern" as above, an older era with its years
 // as the page writes them ("Globeyear Medieval (500–1491) #12", "Globeyear Ancient (1000 BC–AD 499), random year",
@@ -257,7 +258,11 @@ function isWebAddress(line: string): boolean {
  *
  *   https://<site>/era/modern/random
  *   #globeyear
+ *
+ * An All eras set (`era` "all") gives each map's era in `eras`, in the set's order: each square then follows its era's
+ * mark (ERA_MARKS), as on the All eras daily. Without `eras`, one for each score, the squares go alone.
  */
-export function setShareText(d: Played & { era?: Era }, url: string): string {
-  return [headLine("Random set", d.era), squaresLine(d.scores, d.total), "", url, HASHTAG].join("\n");
+export function setShareText(d: Played & { era?: Daily; eras?: readonly Era[] | null }, url: string): string {
+  const marks = d.eras && d.eras.length === d.scores.length ? d.eras.map((e) => ERA_MARKS[e]) : undefined;
+  return [headLine("Random set", d.era), squaresLine(d.scores, d.total, marks), "", url, HASHTAG].join("\n");
 }

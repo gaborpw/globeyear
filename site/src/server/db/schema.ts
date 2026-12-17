@@ -181,12 +181,13 @@ export const randomSet = pgTable(
     playerId: uuid("player_id")
       .notNull()
       .references(() => player.id, { onDelete: "cascade" }),
-    era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern"] }).notNull(),
+    // an era, or "all" for an All eras set, whose rounds each name their own era (docs/all-eras-daily.md, section 7)
+    era: text("era", { enum: ["modern", "classical-ancient", "medieval", "early-modern", "all"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them
-    check("random_set_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern')`),
+    // every era, written out as CATALOGUE_ERAS in src/server/catalogue-schema.ts names them, and "all"
+    check("random_set_era_check", sql`${t.era} in ('modern', 'classical-ancient', 'medieval', 'early-modern', 'all')`),
     // Finds a player's latest set of an era (GET /api/random/set), and their sets when the player is deleted.
     index("random_set_player_era_idx").on(t.playerId, t.era, t.createdAt),
   ],

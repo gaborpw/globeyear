@@ -1,6 +1,6 @@
 // The modern daily's own address (docs/all-eras-daily.md, section 5): /era/modern and /era/modern/random, the era pages'
-// route taking the modern era too, since the All eras daily took the home page; /random redirects to the Modern random
-// page (e2e/all-eras-five-map.spec.ts). Checked at 320, 375 and 1280 px wide: the page loads, names its era, never
+// route taking the modern era too, since the All eras daily took the home page; /random is All eras' random sets now
+// (e2e/all-eras-five-map.spec.ts). Checked at 320, 375 and 1280 px wide: the page loads, names its era, never
 // scrolls, and its era picker, Play random, Stats sheet and share text point at the modern daily's own pages.
 import { devices } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
@@ -54,13 +54,11 @@ for (const size of SIZES) {
       else await expect(page.getByTestId("era-line")).toContainText(`Daily #${here.number}`);
     });
 
-    test("/era/modern/random plays a random round of the modern era, where /random now leads, and never scrolls", async ({ page }) => {
+    test("/era/modern/random plays a random round of the modern era, and never scrolls", async ({ page }) => {
       const view = await open(page, "/era/modern/random");
       expect([view.era, view.kind, view.number]).toEqual(["modern", "random", null]);
       await expect(page.getByTestId("era-line")).toContainText("Random year");
       expect(await fits(page)).toBe(true);
-      const old = await open(page, "/random", false);
-      expect([old.era, old.kind]).toEqual(["modern", "random"]);
     });
 
     test("the era picker, Play random, the Stats sheet and the share text point at the modern daily's own pages", async ({ page, baseURL }) => {

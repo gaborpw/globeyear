@@ -14,8 +14,7 @@ import type { APIResponse, Page } from "@playwright/test";
 import { EDGE_ADDRESS, expect, forwardedFor, test } from "./fixtures";
 
 const FOOT = "Borders are approximate, drawn for world scale";
-// /random redirects to /era/modern/random since the All eras daily took the home page: the page itself is checked
-const PAGES = ["/", "/era/modern", "/era/modern/random", "/credits", "/no-such-page"];
+const PAGES = ["/", "/random", "/era/modern", "/era/modern/random", "/credits", "/no-such-page"];
 
 /**
  * Whether the data holds an older era beside the modern one: the home page is then the All eras daily; with the modern

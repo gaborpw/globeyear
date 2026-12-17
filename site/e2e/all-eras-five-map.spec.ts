@@ -196,13 +196,13 @@ for (const size of SIZES) {
       expect(lines[2]).toContain(ERA_MARKS["classical-ancient"]);
       expect(lines[2].split(" = ")[0].split(" ")).toHaveLength(5);
 
-      // the All eras daily's own stats and streak, with no random line
+      // the All eras daily's own stats and streak, its random line counting All eras sets (none played here)
       await page.getByRole("button", { name: "Stats" }).click();
       const sheet = page.getByRole("dialog", { name: "Your stats: All eras" });
       await expect(sheet).toBeVisible();
       await expect(sheet.getByRole("heading", { name: "All eras daily" })).toBeVisible();
       await expect(sheet.locator("dl > div").filter({ has: page.getByText("Played", { exact: true }) }).locator("dd")).toHaveText("1");
-      await expect(sheet.getByText(/^Random/)).toHaveCount(0);
+      await expect(sheet.getByText(/^Random/)).toHaveText("Random sets: 0 played");
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
 
@@ -211,7 +211,7 @@ for (const size of SIZES) {
       await expect(page.getByRole("region", { name: "Your day" })).toBeVisible();
     });
 
-    test("the era picker puts All eras first, marked as this page; Play random opens the Modern random sets", async ({ page }) => {
+    test("the era picker puts All eras first, marked as this page; Play random opens All eras' own random sets", async ({ page }) => {
       await page.goto("/");
       await page.getByRole("dialog", { name: "How to play" }).getByRole("button", { name: "Close" }).click();
       await page.getByRole("button", { name: "Change era", exact: true }).click();
@@ -222,25 +222,27 @@ for (const size of SIZES) {
       await expect(all).toHaveAttribute("aria-current", "page");
       await expect(sheet.getByRole("link", { name: "Daily, Modern" })).toHaveAttribute("href", "/era/modern");
       await expect(sheet.getByRole("link", { name: "Daily, Modern" })).not.toHaveAttribute("aria-current", "page");
+      await expect(sheet.getByRole("link", { name: "Random, All eras" })).toHaveAttribute("href", "/random");
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
+      // Peter, 16 December 2026: Play random on the All eras daily stays in all eras, never the Modern sets
       await page.locator("header").getByRole("button", { name: "Play random" }).click();
-      await expect(page).toHaveURL(/\/era\/modern\/random$/);
+      await expect(page).toHaveURL(/\/random$/);
+      // the daily's page stays in the document, hidden, for Back (cacheComponents): only the visible era line counts
+      await expect(page.getByTestId("era-line").filter({ visible: true })).toContainText("All eras · Random set");
+      await expect(page.getByTestId("map-era").filter({ visible: true })).toBeVisible();
     });
   });
 }
 
 test.describe("the addresses that moved", () => {
-  test("/all goes home for good (308) and /random to the Modern random page for now (307)", async ({ page, request, baseURL }) => {
+  test("/all goes home for good (308); /random is All eras' random sets, a page of its own", async ({ page, request, baseURL }) => {
     const all = await request.get("/all", { maxRedirects: 0 });
     expect(all.status()).toBe(308);
     expect(new URL(all.headers()["location"], baseURL).pathname).toBe("/");
     const random = await request.get("/random", { maxRedirects: 0 });
-    expect(random.status()).toBe(307);
-    expect(new URL(random.headers()["location"], baseURL).pathname).toBe("/era/modern/random");
+    expect(random.status()).toBe(200);
     await page.goto("/all");
     await expect(page).toHaveURL(new URL("/", baseURL).href);
-    await page.goto("/random");
-    await expect(page).toHaveURL(/\/era\/modern\/random$/);
   });
 });

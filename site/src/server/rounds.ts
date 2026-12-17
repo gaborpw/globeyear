@@ -56,7 +56,7 @@ import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { acceptsLocalDate, dailyNumber, isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
-import type { Era, OlderEra } from "../game/eras";
+import type { Daily, Era, OlderEra } from "../game/eras";
 import { dayScore, distance as distanceOf, score as scoreOf } from "../game/score";
 import { dataDir, distinctIds, hasPlayFile, loadCatalogue, loadEra, playFile, reveal, spanFor } from "./catalogue";
 import type { Catalogue, MapEntry, Reveal } from "./catalogue";
@@ -489,6 +489,21 @@ function roundOf(row: PuzzleRow): number {
  */
 export const dayRoundOf = (row: PuzzleRow, round = roundOf(row)): DayRound => ({ round, puzzleId: row.id, view: { lon: row.viewLon, lat: row.viewLat } });
 
+/**
+ * A round of a random set as the page gets it: dayRoundOf, and in an All eras set (`setEra` "all") its own era and that
+ * era's range, as an All eras day's round has (dayRoundIn).
+ */
+export function setRoundOf(row: PuzzleRow, setEra: Daily, deps: RoundDeps): DayRound {
+  const view = dayRoundOf(row);
+  return setEra === "all" ? { ...view, era: row.era, range: rangeOf(catalogueFor(row.era, deps)) } : view;
+}
+
+/** The era of random set `setId`, as it was made: an era, or "all"; null when there is no such set. */
+async function setEraOf(setId: string, deps: RoundDeps): Promise<Daily | null> {
+  const [set] = await databaseOf(deps).select({ era: randomSet.era }).from(randomSet).where(eq(randomSet.id, setId)).limit(1);
+  return set?.era ?? null;
+}
+
 /** A round of a five-map day as the page gets it: dayRoundOf, and on an All eras day its own era and that era's range. */
 function dayRoundIn(row: PuzzleRow, round: number, deps: RoundDeps): DayRound {
   const view = dayRoundOf(row, round);
@@ -570,7 +585,7 @@ export async function getDay(playerId: string, localDate: string, deps: RoundDep
 }
 
 /** The catalogue of every era the data holds, the modern one first. */
-function heldCatalogues(deps: RoundDeps): Catalogue[] {
+export function heldCatalogues(deps: RoundDeps): Catalogue[] {
   return ERAS.flatMap((era) => {
     const c = eraCatalogue(era, deps);
     return c ? [c] : [];
@@ -722,7 +737,8 @@ export function spreadSubject(row: Pick<PuzzleRow, "id" | "kind" | "era" | "roun
  * every round before it in their own order (orderOfDay); the answer then also holds the next round in that order
  * (`next`, null after the fifth), whose id is sent only now, and after the fifth `common`. A round of a random set is
  * refused the same way until the set's rounds before it are played, and is not_found for anyone but the set's player,
- * and for them too once a newer set of its era has replaced the set (latestSet).
+ * and for them too once a newer set of the set's own era has replaced the set (latestSet): an All eras set's is "all",
+ * not its map's era.
  *
  * `spreadKeyOf` (spreadKey() in spread-count.ts, for this guess's address) is given when the guess may count in
  * today's spread: its browser sent its cookie back. On a one-map daily, or the player's first round of a five-map day
@@ -748,7 +764,9 @@ export async function guess(
   served(row);
   // a round of a random set is its player's alone: to anyone else it is not there
   const inSet = row.kind === "random" && row.setId !== null;
-  if (inSet && (row.playerId !== playerId || (await latestSet(playerId, row.era, deps)) !== row.setId)) throw new ApiError("not_found");
+  if (inSet && (row.playerId !== playerId || (await latestSet(playerId, (await setEraOf(row.setId!, deps)) ?? row.era, deps)) !== row.setId)) {
+    throw new ApiError("not_found");
+  }
   if (row.kind !== "random" && dayNumber(localDate, deps) !== dayOf(row)) throw new ApiError("bad_date");
   const entry = await liveEntry(row, deps);
   // the year must be in the puzzle's own era; parseGuess took any era's
@@ -830,10 +848,10 @@ export async function guess(
 }
 
 /**
- * The id of the player's latest random set of `era`, the one open to play (a newer set replaces it), or null when they
+ * The id of the player's latest random set of `era` ("all" for All eras sets), the one open to play (a newer set replaces it), or null when they
  * have none. GET /api/random/set resumes it, and a guess on any other set's round is not_found.
  */
-export async function latestSet(playerId: string, era: Era, deps: RoundDeps): Promise<string | null> {
+export async function latestSet(playerId: string, era: Daily, deps: RoundDeps): Promise<string | null> {
   const [latest] = await databaseOf(deps)
     .select({ id: randomSet.id })
     .from(randomSet)
@@ -849,12 +867,13 @@ export async function latestSet(playerId: string, era: Era, deps: RoundDeps): Pr
  */
 export async function nextInSet(row: Pick<PuzzleRow, "setId">, s: number, deps: RoundDeps): Promise<DayRound | null> {
   if (s >= DAY_MAPS || row.setId === null) return null;
-  const [nextRow] = await databaseOf(deps)
-    .select()
+  const [next] = await databaseOf(deps)
+    .select({ puzzle, era: randomSet.era })
     .from(puzzle)
+    .innerJoin(randomSet, eq(randomSet.id, puzzle.setId))
     .where(and(eq(puzzle.setId, row.setId), eq(puzzle.roundNo, s + 1)))
     .limit(1);
-  if (!nextRow) return null;
-  await liveEntry(nextRow, deps);
-  return dayRoundOf(nextRow);
+  if (!next) return null;
+  await liveEntry(next.puzzle, deps);
+  return setRoundOf(next.puzzle, next.era, deps);
 }

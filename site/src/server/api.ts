@@ -36,7 +36,7 @@ import "server-only";
 import { z } from "zod";
 import { isLocalDate } from "../game/dates";
 import { ERAS } from "../game/eras";
-import type { Era } from "../game/eras";
+import type { Daily, Era } from "../game/eras";
 import { REF_TAG } from "../lib/referral";
 import { findPlayer, getPlayer } from "./identity";
 import type { RequestPlayer } from "./identity";
@@ -239,6 +239,30 @@ export async function spreadGet(request: Request, puzzleId: string, deps: ApiDep
 /** A random puzzle's body: nothing, or the era (the modern one unless named), and no other key. */
 const RANDOM_BODY = z.strictObject({ era: ERA.optional() });
 
+/** A random set's body: as a random puzzle's, or the era "all" for an All eras set (docs/all-eras-daily.md, section 7). */
+const SET_BODY = z.strictObject({ era: DAILY.optional() });
+
+/**
+ * The `era` of GET /api/random/set: one of the four, or "all" for All eras sets; the modern one when it names none.
+ * Given twice, or not one of these, is bad_request. Reads no database.
+ */
+function setEraFrom(request: Request): Daily {
+  const given = new URL(request.url).searchParams.getAll("era");
+  if (given.length === 0) return "modern";
+  const era = DAILY.safeParse(given[0]);
+  if (given.length > 1 || !era.success) throw new ApiError("bad_request");
+  return era.data;
+}
+
+/** A set's era when the data holds it ("all": two eras at least, as the All eras daily), else not_found. Reads no database. */
+function heldSet(era: Daily, deps: ApiDeps): Daily {
+  if (era === "all") {
+    if (!allErasHeld(deps)) throw new ApiError("not_found");
+    return era;
+  }
+  return held(era, deps);
+}
+
 /**
  * POST /api/random, with no body, `{}` or `{ "era": "<era>" }`: a new random puzzle of that era (the modern one unless
  * named) for this player, as a PuzzleView. not_found for an era the data does not hold.
@@ -260,7 +284,7 @@ export async function randomPost(request: Request, deps: ApiDeps = {}): Promise<
 
 /**
  * POST /api/random/set, with no body, `{}` or `{ "era": "<era>" }`: a new random set of five maps of that era (the
- * modern one unless named) for this player, as a SetView (src/server/random-set.ts) with round 1 as its next round. It
+ * modern one unless named; "all" for an All eras set, each map from one of the eras) for this player, as a SetView (src/server/random-set.ts) with round 1 as its next round. It
  * replaces any set of the era left open. Counted as five new puzzles, the puzzles it writes. not_found for an era the
  * data does not hold, and while sets are off (before FIVE_MAP_FROM's day), when random play is one map at a time.
  */
@@ -271,9 +295,9 @@ export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promi
     if (!setsOn(deps)) throw new ApiError("not_found");
     countAddress(deps, "puzzle", clientIp(request.headers), SET_COST);
     const text = await readBody(request);
-    const body = RANDOM_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
+    const body = SET_BODY.safeParse(text.trim() === "" ? {} : parseJson(text));
     if (!body.success) throw new ApiError("bad_request");
-    const era = held(body.data.era ?? "modern", deps);
+    const era = heldSet(body.data.era ?? "modern", deps);
     const { id: me } = await player(deps, "puzzle", SET_COST);
     return json(await newRandomSet(me, deps, era));
   } catch (e) {
@@ -282,7 +306,7 @@ export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promi
 }
 
 /**
- * GET /api/random/set[?era=<era>]: `{ maps, set }` (SetState in src/server/random-set.ts): `maps` 5 once sets are on,
+ * GET /api/random/set[?era=<era>] ("all" for All eras sets): `{ maps, set }` (SetState in src/server/random-set.ts): `maps` 5 once sets are on,
  * with this player's unfinished set of the era to resume (its played rounds and the next), or null; `maps` 1 while
  * random play is one map at a time, and then no player is made. not_found for an era the data does not hold. Counted
  * with the new puzzles, once.
@@ -290,7 +314,7 @@ export async function randomSetPost(request: Request, deps: ApiDeps = {}): Promi
 export async function randomSetGet(request: Request, deps: ApiDeps = {}): Promise<Response> {
   try {
     countAddress(deps, "puzzle", clientIp(request.headers));
-    const era = held(eraOf(request), deps);
+    const era = heldSet(setEraFrom(request), deps);
     if (!setsOn(deps)) return json({ maps: 1, set: null });
     const { id: me } = await player(deps, "puzzle");
     return json(await getRandomSet(me, deps, era));

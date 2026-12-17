@@ -33,6 +33,16 @@ describe("setShareText", () => {
     expect(setShareText(daySummary(peter), site)).toBe(["🌍 Modern · Random set 🌍", "🟩🟨🟧🟩🟥 = 372", "", "https://globeyear.com/era/modern/random", "#globeyear"].join("\n"));
   });
 
+  test("an All eras set marks each square with its map's era, in the set's order, and links /random", () => {
+    const allUrl = "https://globeyear.com/random";
+    const eras = ["medieval", "modern", "classical-ancient", "early-modern", "medieval"] as const;
+    expect(setShareText({ ...daySummary(peter), era: "all", eras }, allUrl)).toBe(
+      ["🌍 All eras · Random set 🌍", "🏰🟩 🏢🟨 🏺🟧 ⛵🟩 🏰🟥 = 372", "", allUrl, "#globeyear"].join("\n"),
+    );
+    // without one era per map, the squares go alone
+    expect(setShareText({ ...daySummary(peter), era: "all", eras: eras.slice(0, 4) }, allUrl).split("\n")[1]).toBe("🟩🟨🟧🟩🟥 = 372");
+  });
+
   test("an older era puts its name first, with no years, and links to its own random page", () => {
     const eraUrl = "https://globeyear.com/era/medieval/random";
     expect(setShareText({ ...daySummary([0, 49, 50, 75, 90]), era: "medieval" }, eraUrl)).toBe(

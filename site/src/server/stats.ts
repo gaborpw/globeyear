@@ -32,19 +32,21 @@
 // The All eras daily (docs/all-eras-daily.md, section 6) has stats of its own, asked for as the era "all": its days are
 // counted as five-map days are (a day once all five of its rounds, puzzle kind all_eras_round with its day in
 // puzzle.all_eras_day, have this player's results), whatever eras its maps are of, and no era's own stats count them.
-// It has no random play: its random line is always none played.
+// Its random line counts its own random sets (era "all" in random_set), as an era's counts the era's; each set counts
+// under its own era only, so an All eras set's rounds are in no era's random line.
 //
 // Random play is counted in finished sets (docs/five-map-daily.md, section 5, "Random sets"): a set counts once all
 // five of its rounds have this player's results, with the mean of its five scores, rounded (dayScore), and an
 // unfinished set never counts. A single random round (POST /api/random, before the switch or from an old tab) is a
 // one-map set with its one score, as a one-map day is for the daily.
 import "server-only";
-import { and, count, eq, isNotNull, isNull, min, sql } from "drizzle-orm";
+import { and, count, eq, isNull, min, sql } from "drizzle-orm";
 import type { Era } from "../game/eras";
 import { dayScore, squares } from "../game/score";
 import { streaks } from "../game/streak";
 import { db as defaultDb } from "./db/client";
-import { puzzle, result } from "./db/schema";
+import type { Db } from "./db/client";
+import { puzzle, randomSet, result } from "./db/schema";
 import { DAY_MAPS } from "./day-schedule";
 import { dayNumber } from "./rounds";
 import type { RoundDeps } from "./rounds";
@@ -120,13 +122,8 @@ export async function getStats(playerId: string, localDate: string, deps: StatsD
       .where(and(theirs("random"), isNull(puzzle.setId))),
     // The random sets this player finished: all five rounds have a result (one per round, one puzzle per round), each
     // set's total, so its score is rounded as the daily's day score is.
-    database
-      .select({ total: sql<number>`sum(${result.score})`.mapWith(Number) })
-      .from(result)
-      .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
-      .where(and(theirs("random"), isNotNull(puzzle.setId)))
-      .groupBy(puzzle.setId)
-      .having(sql`count(*) = ${DAY_MAPS}`),
+    // Only the era's own sets: an All eras set's rounds of this era are the All eras stats' (setsOf).
+    setsOf(database, playerId, era),
   ]);
   // each set's score, the mean of its five rounded (dayScore), beside each single round's own
   const setScores = sets.map((s) => Math.round(s.total / DAY_MAPS));
@@ -145,12 +142,30 @@ type OneMapDay = { number: number | null; score: number; distance: number; date:
 type FiveMapDay = { number: number | null; scores: number[]; distance: number; date: string | null };
 
 /**
- * The All eras daily's stats: its finished days, as five-map days (all five rounds with this player's results), and no
- * random play.
+ * The random sets of `era` ("all" for All eras sets) this player finished: all five rounds have a result (one per round,
+ * one puzzle per round), each set's total, so its score is rounded as the daily's day score is. A set counts under its
+ * own era, never its maps': an All eras set's medieval round is in no medieval set.
+ */
+function setsOf(database: Db, playerId: string, era: Era | "all") {
+  return database
+    .select({ total: sql<number>`sum(${result.score})`.mapWith(Number) })
+    .from(result)
+    .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
+    .innerJoin(randomSet, eq(randomSet.id, puzzle.setId))
+    .where(and(eq(result.playerId, playerId), eq(puzzle.kind, "random"), eq(randomSet.era, era)))
+    .groupBy(puzzle.setId)
+    .having(sql`count(*) = ${DAY_MAPS}`);
+}
+
+/**
+ * The All eras daily's stats: its finished days, as five-map days (all five rounds with this player's results), and
+ * its random sets finished (Peter, 16 December 2026: docs/all-eras-daily.md, section 7), as an era's are.
  */
 async function allErasStats(playerId: string, localDate: string, deps: StatsDeps): Promise<Stats> {
   const today = dayNumber(localDate, deps);
-  const fives = await (deps.db ?? defaultDb())
+  const database = deps.db ?? defaultDb();
+  const [fives, sets] = await Promise.all([
+    database
     .select({
       number: puzzle.allErasDay,
       scores: sql<number[]>`array_agg(${result.score})`,
@@ -161,8 +176,12 @@ async function allErasStats(playerId: string, localDate: string, deps: StatsDeps
     .innerJoin(puzzle, eq(result.puzzleId, puzzle.id))
     .where(and(eq(result.playerId, playerId), eq(puzzle.kind, "all_eras_round")))
     .groupBy(puzzle.allErasDay)
-    .having(sql`count(*) = ${DAY_MAPS}`);
-  return { daily: dailyStats([], fives, today), random: { played: 0, average: null } };
+    .having(sql`count(*) = ${DAY_MAPS}`),
+    setsOf(database, playerId, "all"),
+  ]);
+  const setScores = sets.map((s) => Math.round(s.total / DAY_MAPS));
+  const total = setScores.reduce((a, b) => a + b, 0);
+  return { daily: dailyStats([], fives, today), random: { played: setScores.length, average: averageOf(total, setScores.length) } };
 }
 
 /**

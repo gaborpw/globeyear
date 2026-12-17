@@ -4,17 +4,19 @@
 import { useSyncExternalStore } from "react";
 import { device } from "@/lib/device";
 import { isEra } from "@/game/eras";
-import type { Daily, Era } from "@/game/eras";
+import type { Daily } from "@/game/eras";
 
 export type Screen =
   | { at: "round"; kind: "daily"; era: Daily }
-  | { at: "round"; kind: "random"; era: Era }
+  | { at: "round"; kind: "random"; era: Daily }
   | { at: "account" }
   | { at: "credits" }
   | { at: "outside"; path: string };
 
 export function screenFor(path: string): Screen {
   if (path === "/") return { at: "round", kind: "daily", era: "all" };
+  // All eras' random sets (randomPath("all") in site/src/game/eras.ts)
+  if (path === "/random") return { at: "round", kind: "random", era: "all" };
   if (path === "/account") return { at: "account" };
   if (path === "/credits") return { at: "credits" };
   const [, first, era, random, ...rest] = path.split("/");
