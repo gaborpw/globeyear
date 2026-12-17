@@ -75,7 +75,7 @@ type Props = {
   onRetry: () => void;
   /**
    * The daily whose stats these are, named over them, and its years once known: an era's, or "all", the All eras daily's
-   * own (docs/all-eras-daily.md, section 6), named with no years and with no random line (it has no random play).
+   * own (docs/all-eras-daily.md, section 6), named with no years, its random line counting All eras random sets.
    */
   era?: Daily;
   range?: { min: number; max: number };
@@ -233,7 +233,8 @@ export function Stats({ open, onClose, stats, failed, onRetry, era = "modern", r
         {/* the player's own date as the stats are drawn: the calendar's last month */}
         <Calendar days={daily.days} today={localDate()} />
         <Spread buckets={daily.buckets} />
-        {era === "all" ? null : <p className={styles.random}>{randomLine(stats.random, days)}</p>}
+        {/* All eras' line counts its own random sets (Peter, 16 December 2026: docs/all-eras-daily.md, section 7) */}
+        <p className={styles.random}>{randomLine(stats.random, era === "all" || days)}</p>
         <ShareButton label="Share stats" text={share} className={styles.share} />
       </>
     );

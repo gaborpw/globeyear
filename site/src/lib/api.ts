@@ -120,8 +120,8 @@ export function newRandom(era: Era = "modern"): Promise<PuzzleView> {
   return call<PuzzleView>("/api/random", post(era === "modern" ? {} : { era }));
 }
 
-/** `?era=<era>` for an older era, nothing for the modern one: the query of an address that takes no date. */
-const eraOnly = (era: Era) => (era === "modern" ? "" : `?era=${encodeURIComponent(era)}`);
+/** `?era=<era>` for an older era or "all", nothing for the modern one: the query of an address that takes no date. */
+const eraOnly = (era: Daily) => (era === "modern" ? "" : `?era=${encodeURIComponent(era)}`);
 
 /** A random set's answer, checked: the page walks its rounds, so an answer in any other shape is no answer. */
 function checkedSet(set: SetView): SetView {
@@ -136,14 +136,17 @@ function checkedSet(set: SetView): SetView {
  * and, if so, the player's unfinished set of the era to resume (null when there is none). With `maps` 1 the page plays
  * one random map at a time, through newRandom, as it always has.
  */
-export async function getRandomSet(era: Era = "modern"): Promise<SetState> {
+export async function getRandomSet(era: Daily = "modern"): Promise<SetState> {
   const state = await call<SetState>(`/api/random/set${eraOnly(era)}`);
   if (state.maps !== 1 && state.maps !== 5) throw new ApiFailure(null);
   return { maps: state.maps, set: state.set === null || state.maps === 1 ? null : checkedSet(state.set) };
 }
 
-/** POST /api/random/set: a new random set of the era, in place of any left open, with round 1 as its next round. */
-export async function newRandomSet(era: Era = "modern"): Promise<SetView> {
+/**
+ * POST /api/random/set: a new random set of the era ("all" for an All eras set), in place of any left open, with round
+ * 1 as its next round.
+ */
+export async function newRandomSet(era: Daily = "modern"): Promise<SetView> {
   return checkedSet(await call<SetView>("/api/random/set", post(era === "modern" ? {} : { era })));
 }
 

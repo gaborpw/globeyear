@@ -2,11 +2,11 @@
 // The era picker: a sheet over the game, as How to play and Stats are (a native modal <dialog> named by its heading,
 // Tab kept inside it, closed by Close, Escape or a tap outside). It lists every era the data holds, the modern one
 // first, each with its years and two links: its daily and its random rounds, at /era/<era> and /era/<era>/random
-// (src/app/era/), the modern era's too (/era/modern, docs/all-eras-daily.md, section 5; the home page and /random play
-// it as well, for now). The page it is on is marked as current, by its era and kind, whatever its address.
+// (src/app/era/), the modern era's too (/era/modern, docs/all-eras-daily.md, section 5). The page it is on is marked as
+// current, by its era and kind, whatever its address.
 // The round opens it from its Change era button, which shows only when the data holds an older era. Its first entry is
-// the All eras daily, the home page (docs/all-eras-daily.md, sections 4 and 5): five maps a day, each from one era,
-// with its Daily link only (its random sets wait, section 7).
+// All eras (docs/all-eras-daily.md, sections 4, 5 and 7): its daily, the home page, five maps a day each from one era,
+// and its random sets at /random, five maps each from one era (Peter, 16 December 2026).
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";
@@ -53,7 +53,7 @@ export function Eras({ open, onClose, eras, era, kind }: Props) {
           <li className={styles.era}>
             <div>
               <h3 className={styles.name}>All eras</h3>
-              <p className={styles.about}>Five maps a day, each from one era.</p>
+              <p className={styles.about}>Five maps, each from one era.</p>
             </div>
             <div className={styles.links}>
               <Link
@@ -65,6 +65,16 @@ export function Eras({ open, onClose, eras, era, kind }: Props) {
                 onClick={onClose}
               >
                 Daily
+              </Link>
+              <Link
+                href={randomPath("all")}
+                prefetch={false}
+                className={styles.link}
+                aria-label="Random, All eras"
+                aria-current={era === "all" && kind === "random" ? "page" : undefined}
+                onClick={onClose}
+              >
+                Random
               </Link>
             </div>
           </li>

@@ -1,0 +1,2 @@
+ALTER TABLE "random_set" DROP CONSTRAINT "random_set_era_check";--> statement-breakpoint
+ALTER TABLE "random_set" ADD CONSTRAINT "random_set_era_check" CHECK ("random_set"."era" in ('modern', 'classical-ancient', 'medieval', 'early-modern', 'all'));

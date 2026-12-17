@@ -9,11 +9,8 @@ describe("next.config.ts", () => {
     expect(nextConfig.images?.unoptimized).toBe(true);
   });
 
-  test("sends /all to the home page for good (308), and /random to the Modern random page for now (307)", async () => {
-    // docs/all-eras-daily.md, section 5: the All eras daily took the home page, and /random stays free for its own sets
-    expect(await nextConfig.redirects!()).toEqual([
-      { source: "/all", destination: "/", permanent: true },
-      { source: "/random", destination: "/era/modern/random", permanent: false },
-    ]);
+  test("sends /all to the home page for good (308), and leaves /random to All eras' random sets", async () => {
+    // docs/all-eras-daily.md, sections 5 and 7: the All eras daily took the home page, and /random is its random sets'
+    expect(await nextConfig.redirects!()).toEqual([{ source: "/all", destination: "/", permanent: true }]);
   });
 });

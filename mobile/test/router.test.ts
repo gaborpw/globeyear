@@ -15,6 +15,7 @@ test.each([
   ["/era/medieval", { at: "round", kind: "daily", era: "medieval" }],
   ["/era/modern/random", { at: "round", kind: "random", era: "modern" }],
   ["/era/classical-ancient/random", { at: "round", kind: "random", era: "classical-ancient" }],
+  ["/random", { at: "round", kind: "random", era: "all" }],
   ["/account", { at: "account" }],
   ["/credits", { at: "credits" }],
 ])("%s is a screen of the app", (path, screen) => {

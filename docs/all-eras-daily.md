@@ -229,8 +229,9 @@ Hence:
 - **How to play** on `/` adds: "Each map says which era it is from. Guess a
   year in that era.", and on the first visit after the switch the line about
   Modern in section 5.
-- **Play random** on `/` opens Modern's random sets (`/era/modern/random`)
-  until All eras has its own (section 7).
+- **Play random** on `/` opens All eras' own random sets at `/random`
+  (section 7). Until 16 December 2026 it opened Modern's
+  (`/era/modern/random`).
 
 ## 5. The home page, and Modern's own address
 
@@ -365,13 +366,33 @@ frames.
 
 ## 7. Random sets
 
-Peter, 10 December 2026, answer D: "Later, if players ask". Not built now;
-each era keeps its random sets, Modern's at `/era/modern/random`. What it
-would take, when asked for: a set whose era is "all" (`random_set`'s era check
-widened in a migration of its own), five rounds drawn by a day's rules, and
-the guess's set check reading the set's own era, since it asks
-`latestSet(player, row.era)` today, which would be the map's era. Its page
-would be `/random`, which the redirect of section 5 keeps free.
+Peter, 10 December 2026, answer D: "Later, if players ask". Asked for on
+16 December 2026, after his first TestFlight game: "if you do the 5 non era
+specific it won't choose a random of the eras and default to modern. Fix
+this". Built as planned here:
+
+- **The set**: a `random_set` whose era is "all" (its check widened in
+  migration 0012). Its five rounds are drawn by `allErasDay` with no days
+  around and no era dailies, so a set keeps a day's rules inside itself: at
+  most two maps of one era, no map twice, the eras' gaps. Each round is a
+  `random` puzzle of its own map's era.
+- **The page**: `/random` (the 307 to `/era/modern/random` is gone), and
+  `randomPath("all")`. Play random on `/` goes there; the era picker's All
+  eras row has Daily and Random. Each round names its era and range, as on
+  the All eras daily: the era line reads "All eras · Random set · Map 3 of 5
+  · Medieval (500–1491)". The set card labels each map with its era, and its
+  share text marks each square with its era and links `/random`.
+- **The guess**: the set check reads the set's own era, "all", not the map's.
+  A newer All eras set replaces the open one; an era's set does not, nor the
+  other way round.
+- **Stats**: a set counts under its own era only. All eras' Stats sheet gets
+  its random line ("Random sets: 2 played, average 71"); an era's random line
+  never counts an All eras set's rounds.
+- **The API**: `GET /api/random/set?era=all` and `POST /api/random/set` with
+  `{"era":"all"}`, not_found while the data holds fewer than two eras (the
+  page then plays Modern's random rounds, as the daily falls back).
+  `POST /api/random` (a single round) takes no "all".
+- **The iPhone app** shows `/random` as a screen of its own.
 
 ## 8. Edge cases
 
@@ -460,7 +481,7 @@ PR 4, and All eras appears only with PR 5.
    the design spec. Live after it: All eras is the home page. Peter can hold
    this merge until the day he wants it out.
 
-All eras random sets are not planned (section 7).
+All eras random sets came later, on 16 December 2026 (section 7).
 
 ## 10. Decisions for Peter
 

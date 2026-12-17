@@ -9,10 +9,13 @@
 // Share sends the set's text (setShareText): the day's look (Peter, 10 December 2026) with "Random set" in place of the
 // date and no streak line, a coloured square per map and the total, then the address and #globeyear; never a year, a
 // span or a clue.
+//
+// An All eras set (Peter, 16 December 2026, docs/all-eras-daily.md, section 7) labels each column with its map's era, as
+// the All eras day card does, and its text marks each square with its era and links /random.
 import { useEffect, useRef, useState } from "react";
 import { daySummary } from "../game/day";
-import { randomPath } from "../game/eras";
-import type { Era } from "../game/eras";
+import { ERA_NAMES, randomPath } from "../game/eras";
+import type { Daily } from "../game/eras";
 import { setShareText } from "../game/share";
 import type { PlayedRound } from "../lib/api";
 import { device } from "../lib/device";
@@ -22,7 +25,8 @@ import styles from "./Reveal.module.css";
 type Props = {
   /** The set's rounds, all five, in order, with their results. */
   played: PlayedRound[];
-  era: Era;
+  /** The set's era, or "all" for an All eras set, whose rounds each name their own era. */
+  era: Daily;
   /** Starts a new set in place of this one. */
   onAgain: () => void;
   /** True right after the set was finished here: the card takes focus. */
@@ -39,8 +43,11 @@ export function SetCard({ played, era, onAgain, justFinished }: Props) {
     if (justFinished) scoreRef.current?.focus();
   }, [justFinished]);
 
-  // the era's own random address, the modern one's /era/modern/random too
-  const share = () => setShareText({ ...summary, era }, device().siteOrigin() + randomPath(era));
+  // an All eras set's maps' eras, in the set's order, for the columns' labels and the text's marks
+  const eras = era === "all" && played.every((p) => p.era !== undefined) ? played.map((p) => p.era!) : null;
+
+  // the era's own random address, the modern one's /era/modern/random too, and /random for an All eras set
+  const share = () => setShareText({ ...summary, era, eras }, device().siteOrigin() + randomPath(era));
 
   return (
     <section className={`${styles.panel} ${styles.day} ${open ? "" : styles.folded}`} aria-label="Your set" data-panel="">
@@ -69,10 +76,10 @@ export function SetCard({ played, era, onAgain, justFinished }: Props) {
               <span className={styles.mapTrack} aria-hidden="true">
                 <span className={styles.mapBar} style={{ height: `${Math.max(2, score)}%` }} />
               </span>
-              <span className={styles.mapLabel} aria-hidden="true">
-                Map {i + 1}
+              <span className={eras ? `${styles.mapLabel} ${styles.mapEra}` : styles.mapLabel} aria-hidden="true">
+                {eras ? ERA_NAMES[eras[i]] : `Map ${i + 1}`}
               </span>
-              <span className={styles.hidden}>{`Map ${i + 1}: ${score}`}</span>
+              <span className={styles.hidden}>{eras ? `Map ${i + 1}, ${ERA_NAMES[eras[i]]}: ${score}` : `Map ${i + 1}: ${score}`}</span>
             </li>
           ))}
         </ol>
