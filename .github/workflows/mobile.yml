@@ -19,6 +19,10 @@ on:
       - ".github/workflows/mobile.yml"
 permissions:
   contents: read
+# A new push to a pull request cancels the run it replaces. Each commit on main has a group of its own, so a later merge never cancels its run.
+concurrency:
+  group: mobile-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest

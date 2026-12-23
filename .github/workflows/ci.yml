@@ -1,8 +1,11 @@
-# Typecheck and test on every pull request and push to main.
+# Typecheck and test on every pull request. A push to main only typechecks: the pull request already ran the tests on the same change,
+# the Site workflow builds the maps on main, and the release workflow runs the full check again before it publishes.
+# Once a week, and when started by hand, the full check runs on main, to catch what two merges break together.
 # A change that touches only site/, mobile/, docs/ or their workflows (site.yml, mobile.yml) skips this data build (paths-ignore below); the site and the iPhone app have their own.
 # Source files are cached by manifest hash, so only a manifest change downloads them.
 # Dependencies are installed with --ignore-scripts, as in the release workflow, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
-# Cost: about 14 Actions minutes a run since the older eras (PR 14, 3 December 2026: 13 minutes 43 seconds; their real-data test builds all 418 maps once).
+# Cost: 9 to 13 Actions minutes for the full check, about 1 on a push to main, and about 13 a week for the scheduled run (runs in December 2026).
+# Free while the repository is public; a private one pays by the minute. An earlier measure: about 14 minutes since the older eras (PR 14, 3 December 2026: 13 minutes 43 seconds; their real-data test builds all 418 maps once).
 # Before them, on the first run (2 December 2026, sources not yet cached): 3 minutes 1 second in all, of which 17 seconds fetched the sources and 152 seconds
 # ran the checks (the same tests took about 31 seconds on a laptop; with the eras about 193).
 name: CI
@@ -22,8 +25,16 @@ on:
       - "docs/**"
       - ".github/workflows/site.yml"
       - ".github/workflows/mobile.yml"
+  schedule:
+    # Mondays at 09:23 UTC.
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
 permissions:
   contents: read
+# A new push to a pull request cancels the run it replaces. Each commit on main has a group of its own, so a later merge never cancels its run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -36,9 +47,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      - if: github.event_name == 'push'
+        run: npm run typecheck
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: github.event_name != 'push'
         with:
           path: sources
           key: sources-${{ hashFiles('sources.manifest.json') }}
-      - run: npm run fetch
-      - run: npm run check
+      - if: github.event_name != 'push'
+        run: npm run fetch
+      - if: github.event_name != 'push'
+        run: npm run check
