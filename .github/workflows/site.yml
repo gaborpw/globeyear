@@ -1,8 +1,11 @@
 # Site: lint, typecheck and unit tests for the website in site/, then its production build and its browser tests against that build.
 # Runs on every pull request and push to main that changes site/, this file, or anything the map build at the root reads
 # (its code, data, source manifest and dependencies), because the site's build and browser tests use those maps.
+# On main it runs in full too: the live site deploys a commit only once this workflow passes on it (docs/deploy.md, Wait for CI).
 # The data build has its own checks (ci.yml); here it is only built: at the root, npm ci, the same sources cache as ci.yml,
 # npm run fetch and npm run build write dist/, and the site's npm run build copies it into site/data (its prebuild step, npm run data).
+# The built maps are cached under a hash of everything that build reads, so they are built again only when one of those files changes.
+# If the build starts to read another file, add it to the cache key below, or a run could test old maps.
 # A Postgres 17 service, with the same local-only database, user and password as site/docker-compose.yml, runs the database tests
 # (test/db/, part of npm run check): each test makes a database of its own there, migrates it and drops it.
 # Dependencies are installed with --ignore-scripts, as in ci.yml, so no package runs code at install time. Every action is pinned to a full commit, with its version in the comment after it.
@@ -10,8 +13,8 @@
 # The data build here makes everything, as the release does: the modern maps and the older eras (dist/eras/), which the site plays and its
 # browser tests check (e2e/eras.spec.ts). The older eras take the step from about 20 seconds to about 7 and a half minutes (7 minutes 23 seconds
 # on pull request 14).
-# Cost: about 12 minutes a run: the run on pull request 23 before the older eras were built here took 4 minutes 33 seconds, plus the eras'
-# build. The job's 30-minute limit leaves room for that.
+# Cost: 6 to 10 minutes to build the maps, only when they changed, and 5 to 9 minutes for the browser tests (runs in December 2026), plus
+# about 2 minutes for the rest. Free while the repository is public; a private one pays by the minute. The job's 30-minute limit leaves room for that.
 name: Site
 on:
   pull_request:
@@ -37,6 +40,10 @@ on:
       - "package-lock.json"
 permissions:
   contents: read
+# A new push to a pull request cancels the run it replaces. Each commit on main has a group of its own, so a later merge never cancels its run.
+concurrency:
+  group: site-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -73,20 +80,41 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             site/package-lock.json
-      # The map data, built at the root of the repository into dist/.
+      # The map data, built at the root of the repository into dist/, or taken from the cache when nothing it reads has changed this year.
+      # The maps end at the last full year (src/years.ts), so a new year needs new maps even when no file has changed.
+      - name: Read the year
+        id: date
+        run: echo "year=$(date -u +%Y)" >> "$GITHUB_OUTPUT"
+      - name: Look for maps already built from the same files
+        id: maps
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: dist
+          key: maps-node24-${{ steps.date.outputs.year }}-${{ hashFiles('src/**', 'scripts/**', 'data/**', 'sources.manifest.json', 'package.json', 'package-lock.json') }}
       - name: Install the data build
+        if: steps.maps.outputs.cache-hit != 'true'
         working-directory: .
         run: npm ci --ignore-scripts
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.maps.outputs.cache-hit != 'true'
         with:
           path: sources
           key: sources-${{ hashFiles('sources.manifest.json') }}
       - name: Fetch the map sources
+        if: steps.maps.outputs.cache-hit != 'true'
         working-directory: .
         run: npm run fetch
       - name: Build the map data
+        if: steps.maps.outputs.cache-hit != 'true'
         working-directory: .
         run: npm run build
+      # Saved here and not at the end of the job, so a failing test below doesn't throw the maps away.
+      - name: Keep the built maps
+        if: steps.maps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: dist
+          key: ${{ steps.maps.outputs.cache-primary-key }}
       # The site. Its npm run build runs npm run data first, which copies dist/ into site/data.
       - run: npm ci --ignore-scripts
       - run: npm run check
